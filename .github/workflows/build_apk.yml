@@ -34,6 +34,8 @@ jobs:
           if [ ! -d "android" ]; then
             flutter create . --platforms=android --project-name dompet_gua --org id.dompetgua
           fi
+          grep -q "android.permission.INTERNET" android/app/src/main/AndroidManifest.xml || \
+          sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
 
       - name: Install Dependencies
         run: flutter pub get
