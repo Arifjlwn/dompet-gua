@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons/lucide_icons.dart';
 import 'core/constants/app_colors.dart';
 import 'core/theme/app_theme.dart';
 
@@ -43,7 +42,7 @@ class _MainShellState extends State<MainShell> {
         backgroundColor: AppColors.primary,
         foregroundColor: AppColors.background,
         shape: const CircleBorder(),
-        child: const Icon(LucideIcons.plus, size: 28),
+        child: const Icon(Icons.add_rounded, size: 28),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       bottomNavigationBar: BottomAppBar(
@@ -53,11 +52,11 @@ class _MainShellState extends State<MainShell> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
-            _navItem(0, LucideIcons.home, 'Beranda'),
-            _navItem(1, LucideIcons.calendarClock, 'Cicilan'),
+            _navItem(0, Icons.home_rounded, 'Beranda'),
+            _navItem(1, Icons.calendar_month_rounded, 'Cicilan'),
             const SizedBox(width: 48),
-            _navItem(2, LucideIcons.bike, 'Ojol'),
-            _navItem(3, LucideIcons.barChart3, 'Analisa'),
+            _navItem(2, Icons.two_wheeler_rounded, 'Ojol'),
+            _navItem(3, Icons.bar_chart_rounded, 'Analisa'),
           ],
         ),
       ),
