@@ -8,6 +8,7 @@ import 'core/utils/cycle_date_helper.dart';
 import 'core/widgets/app_svg_icon.dart';
 import 'features/settings/presentation/settings_screen.dart';
 import 'features/settings/providers/settings_provider.dart';
+import 'features/dashboard/presentation/dashboard_screen.dart';
 
 class DompetGuaApp extends StatelessWidget {
   const DompetGuaApp({super.key});
@@ -85,13 +86,15 @@ class _MainShellState extends ConsumerState<MainShell> {
             },
           ),
           Expanded(
-            child: Center(
-              child: Text(
-                ['Beranda (Siap diisi)', 'Cicilan', 'Ojol', 'Analisa'][_index],
-                style: const TextStyle(color: AppColors.textSecondary),
-              ),
-            ),
-          ),
+         child: _index == 0
+             ? const DashboardScreen()
+             : Center(
+                 child: Text(
+                   ['', 'Cicilan (Fase 4)', 'Ojol (Fase 4)', 'Analisa (Fase 5)'][_index],
+                   style: const TextStyle(color: AppColors.textSecondary),
+                 ),
+               ),
+       ),
         ],
       ),
       floatingActionButton: FloatingActionButton(
