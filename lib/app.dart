@@ -1,6 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'core/constants/app_colors.dart';
+import 'core/constants/app_icons.dart';
 import 'core/theme/app_theme.dart';
+import 'core/utils/cycle_date_helper.dart';
+import 'core/widgets/app_svg_icon.dart';
+import 'features/settings/presentation/settings_screen.dart';
+import 'features/settings/providers/settings_provider.dart';
 
 class DompetGuaApp extends StatelessWidget {
   const DompetGuaApp({super.key});
@@ -16,33 +23,83 @@ class DompetGuaApp extends StatelessWidget {
   }
 }
 
-class MainShell extends StatefulWidget {
+class MainShell extends ConsumerStatefulWidget {
   const MainShell({super.key});
 
   @override
-  State<MainShell> createState() => _MainShellState();
+  ConsumerState<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
+class _MainShellState extends ConsumerState<MainShell> {
   int _index = 0;
-
-  final _pages = const [
-    Center(child: Text('Beranda (Fase 2)')),
-    Center(child: Text('Cicilan (Fase 3)')),
-    Center(child: Text('Ojol (Fase 4)')),
-    Center(child: Text('Analisa (Fase 5)')),
-  ];
 
   @override
   Widget build(BuildContext context) {
+    final settingsAsync = ref.watch(settingsProvider);
+    final fmt = DateFormat('dd MMM');
+
     return Scaffold(
-      body: SafeArea(child: _pages[_index]),
+      appBar: AppBar(
+        title: const Text('DompetGua', style: TextStyle(fontWeight: FontWeight.w800)),
+        actions: [
+          IconButton(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const SettingsScreen()),
+            ),
+            icon: const AppSvgIcon(AppIcons.settings, color: AppColors.textPrimary),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          settingsAsync.when(
+            loading: () => const LinearProgressIndicator(minHeight: 2),
+            error: (e, _) => Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text('Koneksi Supabase error: $e', style: const TextStyle(color: AppColors.danger, fontSize: 12)),
+            ),
+            data: (s) {
+              final c = CycleDateHelper.getCycle(payday: s.paydayDate);
+              final left = CycleDateHelper.daysLeft(payday: s.paydayDate);
+              return Container(
+                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const AppSvgIcon(AppIcons.calendar, size: 16, color: AppColors.primary),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Periode: ${fmt.format(c.start)} - ${fmt.format(c.end)}  |  $left hari lagi gajian',
+                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          Expanded(
+            child: Center(
+              child: Text(
+                ['Beranda (Siap diisi)', 'Cicilan', 'Ojol', 'Analisa'][_index],
+                style: const TextStyle(color: AppColors.textSecondary),
+              ),
+            ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: () {},
         backgroundColor: AppColors.primary,
         foregroundColor: AppColors.background,
         shape: const CircleBorder(),
-        child: const Icon(Icons.add_rounded, size: 28),
+        child: const AppSvgIcon(AppIcons.plus, size: 26, color: AppColors.background),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       bottomNavigationBar: BottomAppBar(
@@ -52,27 +109,28 @@ class _MainShellState extends State<MainShell> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
-            _navItem(0, Icons.home_rounded, 'Beranda'),
-            _navItem(1, Icons.calendar_month_rounded, 'Cicilan'),
+            _navItem(0, AppIcons.home, 'Beranda'),
+            _navItem(1, AppIcons.calendar, 'Cicilan'),
             const SizedBox(width: 48),
-            _navItem(2, Icons.two_wheeler_rounded, 'Ojol'),
-            _navItem(3, Icons.bar_chart_rounded, 'Analisa'),
+            _navItem(2, AppIcons.bike, 'Ojol'),
+            _navItem(3, AppIcons.chart, 'Analisa'),
           ],
         ),
       ),
     );
   }
 
-  Widget _navItem(int idx, IconData icon, String label) {
+  Widget _navItem(int idx, String svg, String label) {
     final active = _index == idx;
+    final color = active ? AppColors.primary : AppColors.textSecondary;
     return InkWell(
       onTap: () => setState(() => _index = idx),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: active ? AppColors.primary : AppColors.textSecondary, size: 22),
+          AppSvgIcon(svg, size: 21, color: color),
           const SizedBox(height: 4),
-          Text(label, style: TextStyle(fontSize: 11, color: active ? AppColors.primary : AppColors.textSecondary)),
+          Text(label, style: TextStyle(fontSize: 11, color: color)),
         ],
       ),
     );
