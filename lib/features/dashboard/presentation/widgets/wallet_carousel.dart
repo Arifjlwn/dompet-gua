@@ -6,7 +6,6 @@ import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/app_svg_icon.dart';
 import '../../../wallets/models/wallet_model.dart';
 import '../../../wallets/presentation/add_wallet_sheet.dart';
-import '../../../wallets/providers/wallet_provider.dart';
 
 class WalletCarousel extends ConsumerWidget {
   final List<WalletModel> wallets;

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../settings/providers/settings_provider.dart';
-import '../../../wallets/providers/wallet_provider.dart';
+import '../../settings/providers/settings_provider.dart';
+import '../../wallets/providers/wallet_provider.dart';
 import 'widgets/net_balance_card.dart';
 import 'widgets/wallet_carousel.dart';
 
