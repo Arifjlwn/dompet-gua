@@ -1,0 +1,24 @@
+name: dompet_gua
+description: Personal & Family Fintech Super-App
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^2.5.1
+  supabase_flutter: ^2.5.6
+  flutter_dotenv: ^5.1.0
+  google_fonts: ^6.2.1
+  intl: ^0.19.0
+  lucide_icons: ^0.257.0
+  fl_chart: ^0.68.0
+  nfc_manager: ^3.5.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - .env
