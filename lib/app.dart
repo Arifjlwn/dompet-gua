@@ -45,7 +45,7 @@ class _MainShellState extends ConsumerState<MainShell> {
           IconButton(
             onPressed: () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => const SettingsScreen()),
+              MaterialPageRoute(builder: (_) => SettingsScreen()),
             ),
             icon: const AppSvgIcon(AppIcons.settings, color: AppColors.textPrimary),
           ),
