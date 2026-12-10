@@ -9,6 +9,8 @@ import 'core/widgets/app_svg_icon.dart';
 import 'features/settings/presentation/settings_screen.dart';
 import 'features/settings/providers/settings_provider.dart';
 import 'features/dashboard/presentation/dashboard_screen.dart';
+import 'features/ojol/presentation/ojol_screen.dart';
+import 'features/transactions/presentation/add_transaction_sheet.dart';
 
 class DompetGuaApp extends StatelessWidget {
   const DompetGuaApp({super.key});
@@ -88,22 +90,32 @@ class _MainShellState extends ConsumerState<MainShell> {
           Expanded(
          child: _index == 0
              ? const DashboardScreen()
-             : Center(
-                 child: Text(
-                   ['', 'Cicilan (Fase 4)', 'Ojol (Fase 4)', 'Analisa (Fase 5)'][_index],
-                   style: const TextStyle(color: AppColors.textSecondary),
-                 ),
-               ),
+             : _index == 2
+                 ? const OjolScreen()
+                 : Center(
+                     child: Text(
+                       ['', 'Cicilan (Fase 5)', '', 'Analisa (Fase 5)'][_index],
+                       style: const TextStyle(color: AppColors.textSecondary),
+                     ),
+                   ),
        ),
         ],
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () {},
-        backgroundColor: AppColors.primary,
-        foregroundColor: AppColors.background,
-        shape: const CircleBorder(),
-        child: const AppSvgIcon(AppIcons.plus, size: 26, color: AppColors.background),
-      ),
+     onPressed: () => showModalBottomSheet(
+       context: context,
+       isScrollControlled: true,
+       backgroundColor: AppColors.surface,
+       shape: const RoundedRectangleBorder(
+         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+       ),
+       builder: (_) => const AddTransactionSheet(),
+     ),
+     backgroundColor: AppColors.primary,
+     foregroundColor: AppColors.background,
+     shape: const CircleBorder(),
+     child: const AppSvgIcon(AppIcons.plus, size: 26, color: AppColors.background),
+   ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       bottomNavigationBar: BottomAppBar(
         color: AppColors.surface,
