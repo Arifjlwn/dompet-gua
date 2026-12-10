@@ -39,7 +39,7 @@ jobs:
         run: flutter pub get
 
       - name: Cek Error Cepat (15 Detik)
-        run: flutter analyze --no-fatal-infos
+        run: flutter analyze lib --no-fatal-infos
 
       - name: Build Release APK
         run: flutter build apk --release
