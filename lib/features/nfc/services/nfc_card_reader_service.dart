@@ -19,14 +19,14 @@ class NfcCardReaderService {
   }) async {
     if (kIsWeb) {
       onError(
-        'NFC hardware hanya aktif di HP Android. Gunakan tombol Simulasi di kanan atas untuk preview.',
+        'NFC hardware hanya aktif di HP Android. Gunakan ikon + kartu di kanan atas untuk simulasi.',
       );
       return;
     }
 
     final available = await isHardwareAvailable();
     if (!available) {
-      onError('Sensor NFC tidak tersedia atau belum diaktifkan di pengaturan HP.');
+      onError('Sensor NFC belum aktif. Nyalakan NFC di pengaturan HP kamu terlebih dulu.');
       return;
     }
 
@@ -39,13 +39,13 @@ class NfcCardReaderService {
             onCardRead(parsed);
           } else {
             onError(
-              'Kartu terdeteksi, tetapi jenis kartu belum dikenali. Coba tempelkan ulang.',
+              'Kartu terdeteksi, tetapi jenis kartu belum dikenali. Tempelkan ulang.',
             );
           }
         } catch (_) {
           await NfcManager.instance.stopSession();
           onError(
-            'Gagal membaca kartu. Pastikan kartu tidak bergeser saat dipindai.',
+            'Kartu bergeser saat dibaca. Tahan kartu 1-2 detik di belakang HP.',
           );
         }
       },
@@ -125,29 +125,47 @@ class NfcCardReaderService {
     IsoDep isoDep,
     int currentBalance,
   ) async {
-    // Cek beberapa SFI standar Mandiri e-Money (SFI 2=0x14, SFI 1=0x0C, SFI 3=0x1C, SFI 4=0x24)
-    const candidateSfis = [0x14, 0x0C, 0x1C, 0x24];
-    int? activeP2;
+    // Kandidat perintah baca log Mandiri e-Money (P2=0x04 current EF adalah standar utama)
+    const probes = <({int cla, int ins, int p2, int le})>[
+      (cla: 0x00, ins: 0xB2, p2: 0x04, le: 0x1D),
+      (cla: 0x00, ins: 0xB2, p2: 0x04, le: 0x00),
+      (cla: 0x00, ins: 0xB6, p2: 0x00, le: 0x1D),
+      (cla: 0x00, ins: 0xB6, p2: 0x00, le: 0x00),
+      (cla: 0x00, ins: 0xB4, p2: 0x00, le: 0x1D),
+      (cla: 0x00, ins: 0xB8, p2: 0x00, le: 0x1D),
+      (cla: 0x80, ins: 0xB2, p2: 0x04, le: 0x00),
+      (cla: 0x00, ins: 0xB2, p2: 0x0C, le: 0x00),
+      (cla: 0x00, ins: 0xB2, p2: 0x14, le: 0x00),
+    ];
 
-    for (final p2 in candidateSfis) {
-      final probe = await _readRecordAutoLe(isoDep, 1, p2);
-      if (_isOk(probe) && probe.length >= 14) {
-        final body = probe.sublist(0, probe.length - 2);
+    ({int cla, int ins, int p2, int le})? activeCmd;
+
+    for (final cmd in probes) {
+      final res = await _sendLogCmd(isoDep, cmd.cla, cmd.ins, 1, cmd.p2, cmd.le);
+      if (_isOk(res) && res.length >= 14) {
+        final body = res.sublist(0, res.length - 2);
         if (!body.every((b) => b == 0x00 || b == 0xFF)) {
-          activeP2 = p2;
+          activeCmd = cmd;
           break;
         }
       }
     }
 
-    if (activeP2 == null) return [];
+    if (activeCmd == null) return [];
 
     final items = <NfcTransactionItem>[];
     final now = DateTime.now();
     int runningBalance = currentBalance;
 
-    for (int rec = 1; rec <= 20; rec++) {
-      final res = await _readRecordAutoLe(isoDep, rec, activeP2);
+    for (int rec = 1; rec <= 25; rec++) {
+      final res = await _sendLogCmd(
+        isoDep,
+        activeCmd.cla,
+        activeCmd.ins,
+        rec,
+        activeCmd.p2,
+        activeCmd.le,
+      );
       if (!_isOk(res) || res.length < 14) break;
 
       final data = res.sublist(0, res.length - 2);
@@ -169,12 +187,18 @@ class NfcCardReaderService {
     return items;
   }
 
-  Future<Uint8List> _readRecordAutoLe(IsoDep isoDep, int rec, int p2) async {
-    var res = await _send(isoDep, [0x00, 0xB2, rec, p2, 0x00]);
-    // Jika kartu membalas SW1=0x6C, SW2 berisi panjang exact byte yang diminta chip
+  Future<Uint8List> _sendLogCmd(
+    IsoDep isoDep,
+    int cla,
+    int ins,
+    int rec,
+    int p2,
+    int le,
+  ) async {
+    var res = await _send(isoDep, [cla, ins, rec, p2, le]);
     if (res.length >= 2 && res[res.length - 2] == 0x6C) {
       final exactLen = res[res.length - 1];
-      res = await _send(isoDep, [0x00, 0xB2, rec, p2, exactLen]);
+      res = await _send(isoDep, [cla, ins, rec, p2, exactLen]);
     }
     return res;
   }
@@ -185,14 +209,15 @@ class NfcCardReaderService {
     required DateTime fallbackTime,
     required int fallbackBalance,
   }) {
-    // Layout A: [0]=type, [1..4]=LE amount, [5..8]=LE balanceAfter, [9..14]=timestamp, [15..]=terminal
-    final typeA = data[0];
-    final amtA = _leInt(data, 1);
-    final balA = data.length >= 9 ? _leInt(data, 5) : 0;
+    // Layout 1 (Standar 29-byte e-Money):
+    // [0]=type, [1..4]=LE amount, [5..8]=LE balanceAfter, [9..14]=timestamp, [15..28]=SAM/terminal
+    final type1 = data[0];
+    final amt1 = _leInt(data, 1);
+    final bal1 = data.length >= 9 ? _leInt(data, 5) : 0;
 
-    if (amtA >= 100 && amtA <= 20000000 && balA <= 20000000) {
-      final isTopUp = typeA == 0x01 || typeA == 0x04;
-      final signed = isTopUp ? amtA : -amtA;
+    if (amt1 >= 100 && amt1 <= 20000000 && bal1 <= 20000000) {
+      final isTopUp = type1 == 0x01 || type1 == 0x04;
+      final signed = isTopUp ? amt1 : -amt1;
       final parsedTime = _tryParseTimestamp(data, 9) ?? fallbackTime;
       final terminal = _extractTerminalLabel(data, 15);
 
@@ -200,22 +225,23 @@ class NfcCardReaderService {
         id: 'chip_$index',
         title: isTopUp ? 'Top Up Saldo' : 'Pembayaran',
         amount: signed,
-        balanceAfter: balA > 0 ? balA : fallbackBalance,
+        balanceAfter: bal1 > 0 ? bal1 : fallbackBalance,
         timestamp: parsedTime,
         fromChip: true,
         location: terminal,
       );
     }
 
-    // Layout B: [0..3]=timestamp, [4]=type, [5..8]=LE amount, [9..12]=LE balanceAfter, [13..]=terminal
+    // Layout 2 (Timestamp di depan):
+    // [0..3]=timestamp, [4]=type, [5..8]=LE amount, [9..12]=LE balanceAfter, [13..]=terminal
     if (data.length >= 13) {
-      final typeB = data[4];
-      final amtB = _leInt(data, 5);
-      final balB = _leInt(data, 9);
+      final type2 = data[4];
+      final amt2 = _leInt(data, 5);
+      final bal2 = _leInt(data, 9);
 
-      if (amtB >= 100 && amtB <= 20000000 && balB <= 20000000) {
-        final isTopUp = typeB == 0x01 || typeB == 0x04;
-        final signed = isTopUp ? amtB : -amtB;
+      if (amt2 >= 100 && amt2 <= 20000000 && bal2 <= 20000000) {
+        final isTopUp = type2 == 0x01 || type2 == 0x04;
+        final signed = isTopUp ? amt2 : -amt2;
         final parsedTime = _tryParseTimestamp(data, 0) ?? fallbackTime;
         final terminal = _extractTerminalLabel(data, 13);
 
@@ -223,7 +249,7 @@ class NfcCardReaderService {
           id: 'chip_$index',
           title: isTopUp ? 'Top Up Saldo' : 'Pembayaran',
           amount: signed,
-          balanceAfter: balB > 0 ? balB : fallbackBalance,
+          balanceAfter: bal2 > 0 ? bal2 : fallbackBalance,
           timestamp: parsedTime,
           fromChip: true,
           location: terminal,
@@ -235,7 +261,33 @@ class NfcCardReaderService {
   }
 
   DateTime? _tryParseTimestamp(Uint8List data, int offset) {
-    // 1. Cek Unix timestamp 4-byte (LE atau BE) rentang 2015 - 2035
+    // 1. Format BCD YY MM DD HH MM SS (6 byte)
+    if (offset + 6 <= data.length) {
+      final yy = _bcdByte(data[offset]);
+      final mm = _bcdByte(data[offset + 1]);
+      final dd = _bcdByte(data[offset + 2]);
+      final hh = _bcdByte(data[offset + 3]);
+      final mi = _bcdByte(data[offset + 4]);
+      final ss = _bcdByte(data[offset + 5]);
+
+      if (_validDate(2000 + yy, mm, dd, hh, mi, ss)) {
+        return DateTime(2000 + yy, mm, dd, hh, mi, ss);
+      }
+
+      // 2. Format Raw Hex Byte YY MM DD HH MM SS
+      final rYy = data[offset];
+      final rMm = data[offset + 1];
+      final rDd = data[offset + 2];
+      final rHh = data[offset + 3];
+      final rMi = data[offset + 4];
+      final rSs = data[offset + 5];
+
+      if (_validDate(2000 + rYy, rMm, rDd, rHh, rMi, rSs)) {
+        return DateTime(2000 + rYy, rMm, rDd, rHh, rMi, rSs);
+      }
+    }
+
+    // 3. Unix timestamp 4-byte (LE / BE)
     if (offset + 4 <= data.length) {
       final leSec = _leInt(data, offset);
       if (leSec >= 1420070400 && leSec <= 2051222400) {
@@ -247,32 +299,22 @@ class NfcCardReaderService {
       }
     }
 
-    // 2. Cek format BCD YY MM DD HH MM SS (6 byte)
-    if (offset + 6 <= data.length) {
-      final yy = _bcdByte(data[offset]);
-      final mm = _bcdByte(data[offset + 1]);
-      final dd = _bcdByte(data[offset + 2]);
-      final hh = _bcdByte(data[offset + 3]);
-      final mi = _bcdByte(data[offset + 4]);
-      final ss = _bcdByte(data[offset + 5]);
-
-      if (yy >= 15 &&
-          yy <= 40 &&
-          mm >= 1 &&
-          mm <= 12 &&
-          dd >= 1 &&
-          dd <= 31 &&
-          hh >= 0 &&
-          hh <= 23 &&
-          mi >= 0 &&
-          mi <= 59 &&
-          ss >= 0 &&
-          ss <= 59) {
-        return DateTime(2000 + yy, mm, dd, hh, mi, ss);
-      }
-    }
-
     return null;
+  }
+
+  bool _validDate(int year, int month, int day, int hour, int min, int sec) {
+    return year >= 2015 &&
+        year <= 2040 &&
+        month >= 1 &&
+        month <= 12 &&
+        day >= 1 &&
+        day <= 31 &&
+        hour >= 0 &&
+        hour <= 23 &&
+        min >= 0 &&
+        min <= 59 &&
+        sec >= 0 &&
+        sec <= 59;
   }
 
   String? _extractTerminalLabel(Uint8List data, int startOffset) {
@@ -285,10 +327,12 @@ class NfcCardReaderService {
     ).trim();
     if (ascii.length >= 4) return ascii;
 
-    final hex = tail
+    final samHex = tail
+        .take(8)
         .map((b) => b.toRadixString(16).padLeft(2, '0').toUpperCase())
         .join();
-    return 'Terminal #$hex';
+    if (samHex.replaceAll('0', '').isEmpty) return null;
+    return 'Terminal • $samHex';
   }
 
   int _bcdByte(int b) {

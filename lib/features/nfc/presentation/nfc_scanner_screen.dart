@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
@@ -15,11 +16,87 @@ class NfcScannerScreen extends ConsumerStatefulWidget {
 class _NfcScannerScreenState extends ConsumerState<NfcScannerScreen> {
   final PageController _pageController = PageController();
   int _historyTab = 0; // 0 = Dari kartu (chip), 1 = Tersimpan (Smart Diff)
+  bool _isScanSheetOpen = false;
 
   @override
   void dispose() {
     _pageController.dispose();
     super.dispose();
+  }
+
+  void _openScanningSheet(NfcNotifier notifier) {
+    if (_isScanSheetOpen || !mounted) return;
+    _isScanSheetOpen = true;
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF06090F),
+      barrierColor: Colors.black.withValues(alpha: 0.72),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(
+                  width: 52,
+                  height: 52,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 4.5,
+                    color: Color(0xFF60A5FA),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                const Text(
+                  'Siap memindai',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Tempelkan kartu ke belakang ponsel.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 28),
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text(
+                    'Batal',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF60A5FA),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ).whenComplete(() {
+      _isScanSheetOpen = false;
+      if (mounted && ref.read(nfcProvider).isScanning) {
+        notifier.toggleScan();
+      }
+    });
+  }
+
+  void _closeScanningSheet() {
+    if (_isScanSheetOpen && mounted) {
+      Navigator.of(context, rootNavigator: false).pop();
+    }
   }
 
   @override
@@ -28,6 +105,26 @@ class _NfcScannerScreenState extends ConsumerState<NfcScannerScreen> {
     final notifier = ref.read(nfcProvider.notifier);
     final activeCard = nfcState.activeCard;
     final rp = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
+
+    ref.listen<NfcState>(nfcProvider, (prev, next) {
+      // 1. Sesi NFC hardware baru dimulai -> getar ringan & buka bottom sheet "Siap memindai"
+      if (next.isScanning && prev?.isScanning != true) {
+        HapticFeedback.lightImpact();
+        _openScanningSheet(notifier);
+      }
+
+      // 2. Sesi NFC selesai (berhasil baca kartu atau error) -> tutup bottom sheet
+      if (!next.isScanning && prev?.isScanning == true) {
+        _closeScanningSheet();
+        if (next.activeCard != null &&
+            (prev?.activeCard?.lastScannedAt != next.activeCard?.lastScannedAt)) {
+          // Getaran hardware kuat saat kartu berhasil dibaca!
+          HapticFeedback.heavyImpact();
+        } else if (next.feedbackMessage != null) {
+          HapticFeedback.vibrate();
+        }
+      }
+    });
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -44,6 +141,7 @@ class _NfcScannerScreenState extends ConsumerState<NfcScannerScreen> {
             icon: const Icon(Icons.add_card_rounded, color: AppColors.textSecondary),
             color: AppColors.surface,
             onSelected: (provider) {
+              HapticFeedback.mediumImpact();
               notifier.simulateTap(provider);
               if (_pageController.hasClients) {
                 _pageController.animateToPage(
@@ -74,7 +172,7 @@ class _NfcScannerScreenState extends ConsumerState<NfcScannerScreen> {
             _buildEmptyCardPlaceholder(nfcState.isScanning)
           else ...[
             SizedBox(
-              height: 215,
+              height: nfcState.isScanning ? 242 : 218,
               child: PageView.builder(
                 controller: _pageController,
                 itemCount: nfcState.cards.length,
@@ -84,6 +182,7 @@ class _NfcScannerScreenState extends ConsumerState<NfcScannerScreen> {
                   return _buildCardTile(
                     context: context,
                     card: card,
+                    isScanning: nfcState.isScanning,
                     hideBalance: nfcState.hideBalance,
                     rp: rp,
                     onToggleHide: notifier.toggleHideBalance,
@@ -121,30 +220,52 @@ class _NfcScannerScreenState extends ConsumerState<NfcScannerScreen> {
             child: ElevatedButton(
               onPressed: notifier.toggleScan,
               style: ElevatedButton.styleFrom(
-                backgroundColor: nfcState.isScanning ? AppColors.primary : Colors.white,
-                foregroundColor: AppColors.background,
+                backgroundColor: nfcState.isScanning
+                    ? const Color(0xFF1E293B)
+                    : Colors.white,
+                foregroundColor: nfcState.isScanning
+                    ? AppColors.textSecondary
+                    : const Color(0xFF090D16),
                 shape: const StadiumBorder(),
                 elevation: 0,
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const SizedBox(width: 24),
+                  if (nfcState.isScanning)
+                    const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.4,
+                        color: AppColors.textSecondary,
+                      ),
+                    )
+                  else
+                    const SizedBox(width: 22),
                   Text(
-                    nfcState.isScanning ? 'Menunggu Kartu... (Batal)' : 'Pindai kartu',
-                    style: const TextStyle(
+                    nfcState.isScanning ? 'Memindai...' : 'Pindai kartu',
+                    style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFF090D16),
+                      color: nfcState.isScanning
+                          ? AppColors.textSecondary
+                          : const Color(0xFF090D16),
                     ),
                   ),
-                  const Icon(Icons.contactless_rounded, color: Color(0xFF090D16), size: 22),
+                  Icon(
+                    Icons.contactless_rounded,
+                    color: nfcState.isScanning
+                        ? AppColors.textSecondary
+                        : const Color(0xFF090D16),
+                    size: 22,
+                  ),
                 ],
               ),
             ),
           ),
 
-          if (nfcState.feedbackMessage != null) ...[
+          if (nfcState.feedbackMessage != null && !nfcState.isScanning) ...[
             const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -155,8 +276,8 @@ class _NfcScannerScreenState extends ConsumerState<NfcScannerScreen> {
               ),
               child: Row(
                 children: [
-                  Icon(
-                    nfcState.isScanning ? Icons.nfc_rounded : Icons.info_outline_rounded,
+                  const Icon(
+                    Icons.info_outline_rounded,
                     size: 16,
                     color: AppColors.primary,
                   ),
@@ -183,7 +304,7 @@ class _NfcScannerScreenState extends ConsumerState<NfcScannerScreen> {
 
   Widget _buildEmptyCardPlaceholder(bool isScanning) {
     return Container(
-      height: 215,
+      height: 218,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: AppColors.surface,
@@ -224,6 +345,7 @@ class _NfcScannerScreenState extends ConsumerState<NfcScannerScreen> {
   Widget _buildCardTile({
     required BuildContext context,
     required NfcCardInfo card,
+    required bool isScanning,
     required bool hideBalance,
     required NumberFormat rp,
     required VoidCallback onToggleHide,
@@ -238,7 +360,9 @@ class _NfcScannerScreenState extends ConsumerState<NfcScannerScreen> {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(
+          color: isScanning ? accent.withValues(alpha: 0.6) : AppColors.border,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -330,17 +454,52 @@ class _NfcScannerScreenState extends ConsumerState<NfcScannerScreen> {
           ),
           const Spacer(),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              const Icon(Icons.access_time_rounded, size: 14, color: AppColors.textSecondary),
-              const SizedBox(width: 6),
               Expanded(
-                child: Text(
-                  'Terakhir dipindai ${dateFmt.format(card.lastScannedAt)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.access_time_rounded, size: 14, color: AppColors.textSecondary),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'Terakhir dipindai ${dateFmt.format(card.lastScannedAt)}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: AppColors.textSecondary,
+                              height: 1.3,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (isScanning) ...[
+                      const SizedBox(height: 6),
+                      const Row(
+                        children: [
+                          Icon(Icons.info_outline_rounded, size: 14, color: AppColors.textSecondary),
+                          SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'Tempelkan kartu ke belakang ponsel.',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
                 ),
               ),
+              const SizedBox(width: 8),
               if (card.provider.maxChipRecords > 0)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
