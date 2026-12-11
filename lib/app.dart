@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -23,6 +24,24 @@ class DompetGuaApp extends StatelessWidget {
       title: 'DompetGua',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.darkTheme,
+      scrollBehavior: const MaterialScrollBehavior().copyWith(
+        dragDevices: {
+          PointerDeviceKind.touch,
+          PointerDeviceKind.mouse,
+          PointerDeviceKind.trackpad,
+        },
+      ),
+      builder: (context, child) {
+        return ColoredBox(
+          color: const Color(0xFF060A12),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 430),
+              child: child ?? const SizedBox.shrink(),
+            ),
+          ),
+        );
+      },
       home: const MainShell(),
     );
   }
@@ -44,72 +63,81 @@ class _MainShellState extends ConsumerState<MainShell> {
     final fmt = DateFormat('dd MMM');
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       appBar: AppBar(
         title: const Text('DompetGua', style: TextStyle(fontWeight: FontWeight.w800)),
         actions: [
           IconButton(
             onPressed: () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => SettingsScreen()),
+              MaterialPageRoute(builder: (_) => const SettingsScreen()),
             ),
             icon: const AppSvgIcon(AppIcons.settings, color: AppColors.textPrimary),
           ),
         ],
       ),
-      body: Column(
-        children: [
-          settingsAsync.when(
-            loading: () => const LinearProgressIndicator(minHeight: 2),
-            error: (e, _) => Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                'Koneksi Supabase error: $e',
-                style: const TextStyle(color: AppColors.danger, fontSize: 12),
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            settingsAsync.when(
+              loading: () => const LinearProgressIndicator(minHeight: 2),
+              error: (e, _) => Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(
+                  'Koneksi Supabase error: $e',
+                  style: const TextStyle(color: AppColors.danger, fontSize: 12),
+                ),
+              ),
+              data: (s) {
+                final c = CycleDateHelper.getCycle(payday: s.paydayDate);
+                final left = CycleDateHelper.daysLeft(payday: s.paydayDate);
+                return Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const AppSvgIcon(AppIcons.calendar, size: 15, color: AppColors.primary),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          'Periode: ${fmt.format(c.start)} - ${fmt.format(c.end)}  •  $left hari gajian',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+            Expanded(
+              child: IndexedStack(
+                index: _index,
+                children: const [
+                  DashboardScreen(),
+                  InstallmentsScreen(),
+                  OjolScreen(),
+                  AnalyticsScreen(),
+                ],
               ),
             ),
-            data: (s) {
-              final c = CycleDateHelper.getCycle(payday: s.paydayDate);
-              final left = CycleDateHelper.daysLeft(payday: s.paydayDate);
-              return Container(
-                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const AppSvgIcon(AppIcons.calendar, size: 16, color: AppColors.primary),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Periode: ${fmt.format(c.start)} - ${fmt.format(c.end)}  |  $left hari lagi gajian',
-                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-          Expanded(
-            child: IndexedStack(
-              index: _index,
-              children: const [
-                DashboardScreen(),
-                InstallmentsScreen(),
-                OjolScreen(),
-                AnalyticsScreen(),
-              ],
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: () => showModalBottomSheet(
           context: context,
           isScrollControlled: true,
           backgroundColor: AppColors.surface,
+          constraints: const BoxConstraints(maxWidth: 430),
           shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           ),
@@ -122,6 +150,8 @@ class _MainShellState extends ConsumerState<MainShell> {
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       bottomNavigationBar: BottomAppBar(
+        height: 66,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         color: AppColors.surface,
         shape: const CircularNotchedRectangle(),
         notchMargin: 8,
@@ -130,7 +160,7 @@ class _MainShellState extends ConsumerState<MainShell> {
           children: [
             _navItem(0, AppIcons.home, 'Beranda'),
             _navItem(1, AppIcons.calendar, 'Cicilan'),
-            const SizedBox(width: 48),
+            const SizedBox(width: 52),
             _navItem(2, AppIcons.bike, 'Ojol'),
             _navItem(3, AppIcons.chart, 'Analisa'),
           ],
@@ -142,15 +172,30 @@ class _MainShellState extends ConsumerState<MainShell> {
   Widget _navItem(int idx, String svg, String label) {
     final active = _index == idx;
     final color = active ? AppColors.primary : AppColors.textSecondary;
-    return InkWell(
-      onTap: () => setState(() => _index = idx),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppSvgIcon(svg, size: 21, color: color),
-          const SizedBox(height: 4),
-          Text(label, style: TextStyle(fontSize: 11, color: color)),
-        ],
+    return Expanded(
+      child: InkWell(
+        onTap: () => setState(() => _index = idx),
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppSvgIcon(svg, size: 20, color: color),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                  color: color,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -42,6 +42,8 @@ jobs:
           fi
           grep -q "android.permission.INTERNET" android/app/src/main/AndroidManifest.xml || \
           sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
+          grep -q "android.permission.NFC" android/app/src/main/AndroidManifest.xml || \
+          sed -i 's/<application/<uses-permission android:name="android.permission.NFC"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
 
       - name: Build Release APK
         run: flutter build apk --release

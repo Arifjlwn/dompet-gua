@@ -55,67 +55,73 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
     final wallets = ref.watch(walletsProvider).valueOrNull ?? [];
     final activeWalletId = _walletId ?? (wallets.isNotEmpty ? wallets.first.id : null);
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20, 20, 20, MediaQuery.of(context).viewInsets.bottom + 24,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Catat Transaksi',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              _typeChip('expense', 'Keluar', AppColors.danger),
-              const SizedBox(width: 8),
-              _typeChip('income', 'Masuk', AppColors.secondary),
-              const SizedBox(width: 8),
-              _typeChip('side_income', 'Ojol', AppColors.primary),
-            ],
-          ),
-          const SizedBox(height: 14),
-          if (wallets.isEmpty)
-            const Text('Buat minimal 1 dompet dulu di Beranda.',
-                style: TextStyle(color: AppColors.danger, fontSize: 13))
-          else
-            DropdownButtonFormField<String>(
-              initialValue: activeWalletId,
-              decoration: _dec('Pilih Dompet'),
-              dropdownColor: AppColors.surface,
-              items: wallets
-                  .map((w) => DropdownMenuItem(value: w.id, child: Text(w.name)))
-                  .toList(),
-              onChanged: (v) => setState(() => _walletId = v),
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          20, 20, 20, MediaQuery.of(context).viewInsets.bottom + 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Catat Transaksi',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                _typeChip('expense', 'Keluar', AppColors.danger),
+                const SizedBox(width: 8),
+                _typeChip('income', 'Masuk', AppColors.secondary),
+                const SizedBox(width: 8),
+                _typeChip('side_income', 'Ojol', AppColors.primary),
+              ],
             ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _amountCtrl,
-            keyboardType: TextInputType.number,
-            decoration: _dec('Nominal (Rp)'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _noteCtrl,
-            decoration: _dec('Catatan (contoh: Bensin, Tarikan Sore, Belanja)'),
-          ),
-          const SizedBox(height: 18),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: AppColors.background,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            const SizedBox(height: 14),
+            if (wallets.isEmpty)
+              const Text('Buat minimal 1 dompet dulu di Beranda.',
+                  style: TextStyle(color: AppColors.danger, fontSize: 13))
+            else
+              DropdownButtonFormField<String>(
+                initialValue: activeWalletId,
+                isExpanded: true,
+                decoration: _dec('Pilih Dompet'),
+                dropdownColor: AppColors.surface,
+                items: wallets
+                    .map((w) => DropdownMenuItem(
+                          value: w.id,
+                          child: Text(w.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ))
+                    .toList(),
+                onChanged: (v) => setState(() => _walletId = v),
               ),
-              onPressed: (_saving || wallets.isEmpty) ? null : _submit,
-              child: Text(_saving ? 'Menyimpan...' : 'Simpan Transaksi',
-                  style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _amountCtrl,
+              keyboardType: TextInputType.number,
+              decoration: _dec('Nominal (Rp)'),
             ),
-          ),
-        ],
+            const SizedBox(height: 12),
+            TextField(
+              controller: _noteCtrl,
+              decoration: _dec('Catatan (contoh: Bensin, Tarikan Sore, Belanja)'),
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: AppColors.background,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+                onPressed: (_saving || wallets.isEmpty) ? null : _submit,
+                child: Text(_saving ? 'Menyimpan...' : 'Simpan Transaksi',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -136,6 +142,8 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
           alignment: Alignment.center,
           child: Text(
             label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: selected ? color : AppColors.textSecondary,
               fontWeight: FontWeight.w700,

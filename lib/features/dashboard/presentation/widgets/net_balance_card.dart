@@ -21,6 +21,7 @@ class NetBalanceCard extends StatelessWidget {
     final safe = totalBalance - unpaidInstallments;
 
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
@@ -39,9 +40,17 @@ class NetBalanceCard extends StatelessWidget {
             style: TextStyle(color: AppColors.textSecondary, fontSize: 11, letterSpacing: 1.2),
           ),
           const SizedBox(height: 6),
-          Text(
-            CurrencyFormatter.format(totalBalance),
-            style: const TextStyle(color: AppColors.textPrimary, fontSize: 30, fontWeight: FontWeight.w800),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              CurrencyFormatter.format(totalBalance),
+              style: const TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 30,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
           ),
           const SizedBox(height: 14),
           Container(
@@ -59,20 +68,26 @@ class NetBalanceCard extends StatelessWidget {
                   color: safe >= 0 ? AppColors.primary : AppColors.danger,
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  'Sisa Aman: ${CurrencyFormatter.format(safe)}',
-                  style: TextStyle(
-                    color: safe >= 0 ? AppColors.primary : AppColors.danger,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
+                Flexible(
+                  child: Text(
+                    'Sisa Aman: ${CurrencyFormatter.format(safe)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: safe >= 0 ? AppColors.primary : AppColors.danger,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           Text(
-            'Target Ojol Mingguan (1/${weeklyDivider}x) aktif di Fase 4',
+            'Cicilan 30 hari ke depan: ${CurrencyFormatter.format(unpaidInstallments)}  •  Target ${weeklyDivider}x/bln',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
           ),
         ],

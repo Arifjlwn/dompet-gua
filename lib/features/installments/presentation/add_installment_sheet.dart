@@ -46,63 +46,65 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20, 20, 20, MediaQuery.of(context).viewInsets.bottom + 24,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Tambah Kontrak Cicilan',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _titleCtrl,
-            decoration: _dec('Nama Cicilan (contoh: Motor, KPR, SPayLater)'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _amountCtrl,
-            keyboardType: TextInputType.number,
-            decoration: _dec('Nominal per Bulan (Rp)'),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _tenorCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: _dec('Tenor (Bulan)'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextField(
-                  controller: _dueDayCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: _dec('Tgl Jatuh Tempo (1-31)'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: AppColors.background,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              ),
-              onPressed: _saving ? null : _submit,
-              child: Text(_saving ? 'Menyimpan...' : 'Buat Jadwal Cicilan',
-                  style: const TextStyle(fontWeight: FontWeight.w700)),
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          20, 20, 20, MediaQuery.of(context).viewInsets.bottom + 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Tambah Kontrak Cicilan',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _titleCtrl,
+              decoration: _dec('Nama Cicilan (contoh: Motor, KPR, SPayLater)'),
             ),
-          ),
-        ],
+            const SizedBox(height: 12),
+            TextField(
+              controller: _amountCtrl,
+              keyboardType: TextInputType.number,
+              decoration: _dec('Nominal per Bulan (Rp)'),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _tenorCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: _dec('Tenor (Bulan)'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    controller: _dueDayCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: _dec('Jatuh Tempo (1-31)'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: AppColors.background,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+                onPressed: _saving ? null : _submit,
+                child: Text(_saving ? 'Menyimpan...' : 'Buat Jadwal Cicilan',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
