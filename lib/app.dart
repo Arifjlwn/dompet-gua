@@ -15,6 +15,7 @@ import 'features/ojol/presentation/ojol_screen.dart';
 import 'features/settings/presentation/settings_screen.dart';
 import 'features/settings/providers/settings_provider.dart';
 import 'features/transactions/presentation/add_transaction_sheet.dart';
+import 'features/nfc/presentation/nfc_scanner_screen.dart';
 
 class DompetGuaApp extends StatelessWidget {
   const DompetGuaApp({super.key});
@@ -69,6 +70,14 @@ class _MainShellState extends ConsumerState<MainShell> {
         centerTitle: false,
         title: const DompetGuaLogo(),
         actions: [
+          IconButton(
+            tooltip: 'Cek Saldo NFC',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const NfcScannerScreen()),
+            ),
+            icon: const Icon(Icons.contactless_rounded, color: AppColors.primary),
+          ),
           IconButton(
             onPressed: () => Navigator.push(
               context,
