@@ -1,20 +1,32 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
+import '../models/wallet_model.dart';
 import '../providers/wallet_provider.dart';
 
 class AddWalletSheet extends ConsumerStatefulWidget {
-  const AddWalletSheet({super.key});
+  final WalletModel? wallet;
+  const AddWalletSheet({super.key, this.wallet});
 
   @override
   ConsumerState<AddWalletSheet> createState() => _AddWalletSheetState();
 }
 
 class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
-  final _nameCtrl = TextEditingController();
-  final _balCtrl = TextEditingController(text: '0');
-  String _type = 'bank';
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _balCtrl;
+  late String _type;
   bool _saving = false;
+
+  bool get _isEdit => widget.wallet != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.wallet?.name ?? '');
+    _balCtrl = TextEditingController(text: '${widget.wallet?.balance ?? 0}');
+    _type = widget.wallet?.walletType ?? 'bank';
+  }
 
   @override
   void dispose() {
@@ -28,11 +40,28 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
     if (name.isEmpty) return;
     setState(() => _saving = true);
     final bal = int.tryParse(_balCtrl.text.trim()) ?? 0;
-    await ref.read(walletsProvider.notifier).addWallet(
-          name: name,
-          type: _type,
-          balance: bal,
-        );
+
+    if (_isEdit) {
+      await ref.read(walletsProvider.notifier).editWallet(
+            id: widget.wallet!.id,
+            name: name,
+            type: _type,
+            balance: bal,
+          );
+    } else {
+      await ref.read(walletsProvider.notifier).addWallet(
+            name: name,
+            type: _type,
+            balance: bal,
+          );
+    }
+    if (mounted) Navigator.pop(context);
+  }
+
+  Future<void> _delete() async {
+    if (!_isEdit) return;
+    setState(() => _saving = true);
+    await ref.read(walletsProvider.notifier).deleteWallet(widget.wallet!.id);
     if (mounted) Navigator.pop(context);
   }
 
@@ -46,8 +75,20 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Tambah Dompet / Kartu',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                _isEdit ? 'Edit / Koreksi Dompet' : 'Tambah Dompet / Kartu',
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+              if (_isEdit)
+                TextButton(
+                  onPressed: _saving ? null : _delete,
+                  child: const Text('Hapus', style: TextStyle(color: AppColors.danger)),
+                ),
+            ],
+          ),
           const SizedBox(height: 16),
           TextField(
             controller: _nameCtrl,
@@ -55,7 +96,7 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
-            value: _type,
+            initialValue: _type,
             decoration: _dec('Tipe Dompet'),
             dropdownColor: AppColors.surface,
             items: const [
@@ -70,7 +111,7 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
           TextField(
             controller: _balCtrl,
             keyboardType: TextInputType.number,
-            decoration: _dec('Saldo Awal (Rp)'),
+            decoration: _dec(_isEdit ? 'Koreksi Saldo (Rp)' : 'Saldo Awal (Rp)'),
           ),
           const SizedBox(height: 18),
           SizedBox(
@@ -83,8 +124,10 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
               ),
               onPressed: _saving ? null : _submit,
-              child: Text(_saving ? 'Menyimpan...' : 'Simpan Dompet',
-                  style: const TextStyle(fontWeight: FontWeight.w700)),
+              child: Text(
+                _saving ? 'Menyimpan...' : (_isEdit ? 'Simpan Perubahan' : 'Simpan Dompet'),
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
             ),
           ),
         ],

@@ -32,3 +32,24 @@ class WalletRepository {
     }).eq('id', id);
   }
 }
+
+Future<void> updateWallet({
+    required String id,
+    required String name,
+    required String walletType,
+    required int balance,
+  }) async {
+    await _client.from('wallets').update({
+      'name': name,
+      'wallet_type': walletType,
+      'balance': balance,
+      'updated_at': DateTime.now().toIso8601String(),
+    }).eq('id', id);
+  }
+
+  Future<void> archiveWallet(String id) async {
+    await _client.from('wallets').update({
+      'is_archived': true,
+      'updated_at': DateTime.now().toIso8601String(),
+    }).eq('id', id);
+  }
