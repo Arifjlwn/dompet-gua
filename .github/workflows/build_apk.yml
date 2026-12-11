@@ -1,72 +1,49 @@
 name: Build DompetGua APK
-
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
-
 jobs:
   build-android:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v5
-
-      - name: Setup Java 17
-        uses: actions/setup-java@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Setup Flutter SDK
-        uses: subosito/flutter-action@v2
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
         with:
-          channel: 'stable'
+          channel: stable
           cache: true
-
-      - name: Patch Gradle Repositories
+      - name: Patch Gradle
         run: |
-          FLUTTER_ROOT=$(dirname $(dirname $(which flutter)))
-          for f in "$FLUTTER_ROOT/packages/flutter_tools/gradle/build.gradle.kts" "$FLUTTER_ROOT/packages/flutter_tools/gradle/settings.gradle.kts"; do
-            if [ -f "$f" ]; then sed -i "s/gradlePluginPortal()/mavenCentral()\n        gradlePluginPortal()/g" "$f"; fi
+          FR=$(dirname $(dirname $(which flutter)))
+          for f in "$FR/packages/flutter_tools/gradle/build.gradle.kts" "$FR/packages/flutter_tools/gradle/settings.gradle.kts"; do
+            [ -f "$f" ] && sed -i "s/gradlePluginPortal()/mavenCentral()\\n        gradlePluginPortal()/g" "$f"
           done
-
-      - name: Fix Gradle
-        run: true && echo "allprojects{buildscript{repositories{mavenCentral();google();gradlePluginPortal()}}repositories{mavenCentral();google();gradlePluginPortal()}}" >/dev/null && sed -i "s/gradlePluginPortal()/mavenCentral();gradlePluginPortal()/g" $(dirname $(dirname $(which flutter)))/packages/flutter_tools/gradle/*.kts || true
-
-      - name: Create .env from Secrets
+      - name: Create Env
         run: |
           echo "SUPABASE_URL=${{ secrets.SUPABASE_URL }}" >> .env
           echo "SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}" >> .env
-
-      - name: Install Dependencies
-        run: flutter pub get
-
-      - name: Cek Error Cepat
-        run: flutter analyze lib --no-fatal-infos
-
-      - name: Generate & Patch Android Folder
+      - run: flutter pub get
+      - run: flutter analyze lib --no-fatal-infos
+      - name: Setup Android
         run: |
-          if [ ! -d "android" ]; then
-            flutter create . --platforms=android --project-name dompet_gua --org id.dompetgua
-          fi
-          echo "minSdkVersion 24" > android/app/build.gradle && flutter pub run flutter_launcher_icons:main && rm -f android/app/build.gradle
-          grep -q "android.permission.INTERNET" android/app/src/main/AndroidManifest.xml || sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
-          grep -q "android.permission.NFC" android/app/src/main/AndroidManifest.xml || sed -i 's/<application/<uses-permission android:name="android.permission.NFC"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
-          if [ -f "assets/icon/app_icon.png" ] && [ -f "flutter_launcher_icons.yaml" ]; then
+          [ -d android ] || flutter create . --platforms=android --project-name dompet_gua --org id.dompetgua
+          sed -i "s/android:label=\\"dompet_gua\\"/android:label=\\"DompetGua\\"/g" android/app/src/main/AndroidManifest.xml
+          grep -q INTERNET android/app/src/main/AndroidManifest.xml || sed -i "s/<application/<uses-permission android:name=\\"android.permission.INTERNET\\"\/>\\n    <application/" android/app/src/main/AndroidManifest.xml
+          grep -q NFC android/app/src/main/AndroidManifest.xml || sed -i "s/<application/<uses-permission android:name=\\"android.permission.NFC\\"\/>\\n    <application/" android/app/src/main/AndroidManifest.xml
+          if [ -f assets/icon/app_icon.png ] && [ -f flutter_launcher_icons.yaml ]; then
             echo "minSdkVersion 24" > android/app/build.gradle
             flutter pub run flutter_launcher_icons:main || true
             rm -f android/app/build.gradle
           fi
-          if [ -f "android/build.gradle.kts" ]; then printf '
-subprojects { plugins.withId("com.android.library") { extensions.configure<com.android.build.gradle.LibraryExtension> { compileSdk = maxOf(compileSdk ?: 36, 36) } } }
-' >> android/build.gradle.kts; fi
-
-      - name: Build Release APK
-        run: flutter build apk --release
-
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v5
+          if [ -f android/build.gradle.kts ]; then
+            echo "subprojects { plugins.withId(\\"com.android.library\\") { extensions.configure<com.android.build.gradle.LibraryExtension> { compileSdk = maxOf(compileSdk ?: 36, 36) } } }" >> android/build.gradle.kts
+          fi
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v5
         with:
           name: DompetGua-Android-APK
           path: build/app/outputs/flutter-apk/app-release.apk
