@@ -7,6 +7,7 @@ import 'core/constants/app_icons.dart';
 import 'core/theme/app_theme.dart';
 import 'core/utils/cycle_date_helper.dart';
 import 'core/widgets/app_svg_icon.dart';
+import 'core/widgets/dompet_gua_logo.dart';
 import 'features/analytics/presentation/analytics_screen.dart';
 import 'features/dashboard/presentation/dashboard_screen.dart';
 import 'features/installments/presentation/installments_screen.dart';
@@ -65,7 +66,8 @@ class _MainShellState extends ConsumerState<MainShell> {
     return Scaffold(
       resizeToAvoidBottomInset: false,
       appBar: AppBar(
-        title: const Text('DompetGua', style: TextStyle(fontWeight: FontWeight.w800)),
+        centerTitle: false,
+        title: const DompetGuaLogo(),
         actions: [
           IconButton(
             onPressed: () => Navigator.push(

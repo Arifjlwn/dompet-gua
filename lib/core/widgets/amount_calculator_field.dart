@@ -1,155 +1,226 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../constants/app_colors.dart';
-import '../utils/currency_formatter.dart';
+import '../utils/thousands_formatter.dart';
+
+class _MathExpressionFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    // Hanya izinkan angka 0-9 dan operator matematika (+ - * / × ÷)
+    final cleaned = newValue.text.replaceAll(RegExp(r'[^0-9+\-*/×÷]'), '');
+    if (cleaned.isEmpty) {
+      return const TextEditingValue(
+        text: '',
+        selection: TextSelection.collapsed(offset: 0),
+      );
+    }
+
+    // Format setiap segmen angka dengan titik ribuan secara otomatis
+    final formatted = cleaned.replaceAllMapped(RegExp(r'\d+'), (match) {
+      final numVal = int.tryParse(match.group(0)!) ?? 0;
+      return ThousandsSeparatorFormatter.formatNumber(numVal);
+    });
+
+    return TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: formatted.length),
+    );
+  }
+}
 
 class AmountCalculatorField extends StatefulWidget {
   final TextEditingController controller;
   final String label;
-
   const AmountCalculatorField({
     super.key,
     required this.controller,
     this.label = 'Nominal (Rp)',
   });
 
+  /// Helper statis untuk mengekstrak hasil akhir (termasuk jika user lupa tekan '=')
+  static int resolveAmount(String rawText) {
+    final cleaned = rawText
+        .replaceAll('.', '')
+        .replaceAll('×', '*')
+        .replaceAll('÷', '/')
+        .replaceAll(' ', '');
+    if (cleaned.isEmpty) return 0;
+
+    final tokens = RegExp(r'(\d+|[+\-*/])')
+        .allMatches(cleaned)
+        .map((m) => m.group(0)!)
+        .toList();
+    if (tokens.isEmpty) return 0;
+
+    final List<String> pass1 = [];
+    int i = 0;
+    while (i < tokens.length) {
+      final t = tokens[i];
+      if ((t == '*' || t == '/') &&
+          pass1.isNotEmpty &&
+          i + 1 < tokens.length) {
+        final left = double.tryParse(pass1.removeLast()) ?? 0;
+        final right = double.tryParse(tokens[i + 1]) ?? 0;
+        final res = t == '*' ? left * right : (right == 0 ? 0.0 : left / right);
+        pass1.add(res.round().toString());
+        i += 2;
+      } else {
+        pass1.add(t);
+        i++;
+      }
+    }
+
+    int total = int.tryParse(pass1.first) ?? 0;
+    int j = 1;
+    while (j + 1 < pass1.length) {
+      final op = pass1[j];
+      final val = int.tryParse(pass1[j + 1]) ?? 0;
+      if (op == '+') total += val;
+      if (op == '-') total -= val;
+      j += 2;
+    }
+    return total < 0 ? 0 : total;
+  }
+
   @override
   State<AmountCalculatorField> createState() => _AmountCalculatorFieldState();
 }
 
 class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
-  final _exprCtrl = TextEditingController();
-  bool _showCalc = false;
+  bool _showCalc = true;
 
-  @override
-  void initState() {
-    super.initState();
-    _exprCtrl.text = widget.controller.text;
-    _exprCtrl.addListener(_syncResult);
+  void _setFormattedFromRaw(String raw) {
+    final cleaned = raw.replaceAll(RegExp(r'[^0-9+\-*/×÷]'), '');
+    final formatted = cleaned.replaceAllMapped(RegExp(r'\d+'), (match) {
+      final numVal = int.tryParse(match.group(0)!) ?? 0;
+      return ThousandsSeparatorFormatter.formatNumber(numVal);
+    });
+    widget.controller.value = TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: formatted.length),
+    );
   }
 
-  @override
-  void dispose() {
-    _exprCtrl.removeListener(_syncResult);
-    _exprCtrl.dispose();
-    super.dispose();
+  void _addPreset(int addValue) {
+    final current = AmountCalculatorField.resolveAmount(widget.controller.text);
+    final next = current + addValue;
+    _setFormattedFromRaw('$next');
   }
 
-  void _syncResult() {
-    final val = _evaluate(_exprCtrl.text);
-    widget.controller.text = val > 0 ? '$val' : '';
-    setState(() {});
-  }
-
-  int _evaluate(String raw) {
-    final clean = raw.replaceAll(' ', '').replaceAll('x', '*').replaceAll('×', '*').replaceAll('÷', '/');
-    if (clean.isEmpty) return 0;
-
-    try {
-      final tokens = RegExp(r'(\d+\.?\d*|[+\-*/])').allMatches(clean).map((m) => m.group(0)!).toList();
-      if (tokens.isEmpty) return 0;
-
-      // Pass 1: * dan /
-      final pass1 = <String>[];
-      int i = 0;
-      while (i < tokens.length) {
-        final t = tokens[i];
-        if ((t == '*' || t == '/') && pass1.isNotEmpty && i + 1 < tokens.length) {
-          final prev = double.tryParse(pass1.removeLast()) ?? 0;
-          final next = double.tryParse(tokens[i + 1]) ?? 0;
-          final res = t == '*' ? (prev * next) : (next == 0 ? 0.0 : prev / next);
-          pass1.add('$res');
-          i += 2;
-        } else {
-          pass1.add(t);
-          i++;
-        }
-      }
-
-      // Pass 2: + dan -
-      double total = double.tryParse(pass1.first) ?? 0;
-      for (int j = 1; j < pass1.length; j += 2) {
-        if (j + 1 >= pass1.length) break;
-        final op = pass1[j];
-        final numVal = double.tryParse(pass1[j + 1]) ?? 0;
-        if (op == '+') total += numVal;
-        if (op == '-') total -= numVal;
-      }
-      return total < 0 ? 0 : total.round();
-    } catch (_) {
-      return int.tryParse(clean) ?? 0;
+  void _onKey(String key) {
+    final text = widget.controller.text;
+    if (key == 'C') {
+      widget.controller.clear();
+      return;
     }
-  }
+    if (key == 'DEL') {
+      if (text.isNotEmpty) {
+        _setFormattedFromRaw(text.substring(0, text.length - 1));
+      }
+      return;
+    }
+    if (key == '=') {
+      final res = AmountCalculatorField.resolveAmount(text);
+      _setFormattedFromRaw(res == 0 ? '' : '$res');
+      return;
+    }
 
-  void _append(String char) {
-    _exprCtrl.text = '${_exprCtrl.text}$char';
-  }
+    // Cegah dua operator berurutan
+    const ops = ['+', '-', '×', '÷'];
+    if (ops.contains(key)) {
+      if (text.isEmpty) return;
+      final lastChar = text[text.length - 1];
+      if (ops.contains(lastChar)) {
+        _setFormattedFromRaw(text.substring(0, text.length - 1) + key);
+        return;
+      }
+    }
 
-  void _addQuick(int add) {
-    final current = int.tryParse(widget.controller.text) ?? 0;
-    final next = current + add;
-    _exprCtrl.text = '$next';
+    _setFormattedFromRaw('$text$key');
   }
 
   @override
   Widget build(BuildContext context) {
-    final evaluated = int.tryParse(widget.controller.text) ?? 0;
-    final hasOperator = RegExp(r'[+\-*/x×÷]').hasMatch(_exprCtrl.text);
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         TextField(
-          controller: _exprCtrl,
-          keyboardType: TextInputType.text,
+          controller: widget.controller,
+          keyboardType: TextInputType.number,
+          inputFormatters: [_MathExpressionFormatter()],
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.4,
+          ),
           decoration: InputDecoration(
             labelText: widget.label,
-            hintText: 'Contoh: 25000 atau 15000+12000',
+            prefixText: 'Rp ',
+            prefixStyle: const TextStyle(
+              color: AppColors.primary,
+              fontWeight: FontWeight.w800,
+              fontSize: 18,
+            ),
             filled: true,
             fillColor: AppColors.surfaceLight,
-            suffixIcon: IconButton(
-              tooltip: 'Buka / Tutup Kalkulator',
-              onPressed: () => setState(() => _showCalc = !_showCalc),
-              icon: Icon(
-                Icons.calculate_rounded,
-                color: _showCalc ? AppColors.primary : AppColors.textSecondary,
-              ),
-            ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: const BorderSide(color: AppColors.border),
             ),
-          ),
-        ),
-        if (hasOperator && evaluated > 0)
-          Padding(
-            padding: const EdgeInsets.only(top: 6, left: 4),
-            child: Text(
-              '= ${CurrencyFormatter.format(evaluated)}',
-              style: const TextStyle(
-                color: AppColors.primary,
-                fontWeight: FontWeight.w800,
-                fontSize: 13,
+            suffixIcon: IconButton(
+              tooltip: _showCalc ? 'Sembunyikan Kalkulator' : 'Tampilkan Kalkulator',
+              icon: Icon(
+                Icons.calculate_rounded,
+                color: _showCalc ? AppColors.primary : AppColors.textSecondary,
               ),
+              onPressed: () => setState(() => _showCalc = !_showCalc),
             ),
           ),
+        ),
         const SizedBox(height: 8),
         Row(
           children: [
-            _quickChip('+10rb', () => _addQuick(10000)),
+            _presetChip('+10rb', () => _addPreset(10000)),
             const SizedBox(width: 6),
-            _quickChip('+20rb', () => _addQuick(20000)),
+            _presetChip('+20rb', () => _addPreset(20000)),
             const SizedBox(width: 6),
-            _quickChip('+50rb', () => _addQuick(50000)),
+            _presetChip('+50rb', () => _addPreset(50000)),
             const SizedBox(width: 6),
-            _quickChip('+100rb', () => _addQuick(100000)),
+            _presetChip('+100rb', () => _addPreset(100000)),
             const SizedBox(width: 6),
-            _quickChip('Reset', () => _exprCtrl.clear(), isDanger: true),
+            Expanded(
+              child: InkWell(
+                onTap: () => _onKey('C'),
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  decoration: BoxDecoration(
+                    color: AppColors.danger.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                        color: AppColors.danger.withValues(alpha: 0.6)),
+                  ),
+                  alignment: Alignment.center,
+                  child: const Text(
+                    'Reset',
+                    style: TextStyle(
+                      color: AppColors.danger,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
         if (_showCalc) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Container(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
               color: AppColors.background,
               borderRadius: BorderRadius.circular(14),
@@ -163,20 +234,29 @@ class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
                 const SizedBox(height: 6),
                 _calcRow(['1', '2', '3', '-']),
                 const SizedBox(height: 6),
-                Row(
-                  children: [
-                    _calcBtn('0'),
-                    const SizedBox(width: 6),
-                    _calcBtn('000'),
-                    const SizedBox(width: 6),
-                    _calcBtn('⌫', isAccent: true, onTap: () {
-                      if (_exprCtrl.text.isNotEmpty) {
-                        _exprCtrl.text = _exprCtrl.text.substring(0, _exprCtrl.text.length - 1);
-                      }
-                    }),
-                    const SizedBox(width: 6),
-                    _calcBtn('+', isAccent: true),
-                  ],
+                _calcRow(['0', '000', 'DEL', '+']),
+                const SizedBox(height: 6),
+                SizedBox(
+                  width: double.infinity,
+                  height: 34,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary.withValues(alpha: 0.2),
+                      foregroundColor: AppColors.primary,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        side: BorderSide(
+                            color: AppColors.primary.withValues(alpha: 0.5)),
+                      ),
+                    ),
+                    onPressed: () => _onKey('='),
+                    child: const Text(
+                      '= Hitung Hasil',
+                      style:
+                          TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -186,73 +266,65 @@ class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
     );
   }
 
-  Widget _quickChip(String label, VoidCallback onTap, {bool isDanger = false}) {
-    return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          decoration: BoxDecoration(
-            color: isDanger
-                ? AppColors.danger.withValues(alpha: 0.14)
-                : AppColors.surfaceLight,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: isDanger ? AppColors.danger.withValues(alpha: 0.4) : AppColors.border,
+  Widget _presetChip(String label, VoidCallback onTap) => Expanded(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 7),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceLight,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppColors.border),
             ),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              color: isDanger ? AppColors.danger : AppColors.textSecondary,
+            alignment: Alignment.center,
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ),
-      ),
-    );
-  }
+      );
 
-  Widget _calcRow(List<String> keys) {
-    return Row(
-      children: [
-        for (int i = 0; i < keys.length; i++) ...[
-          if (i > 0) const SizedBox(width: 6),
-          _calcBtn(keys[i], isAccent: i == 3),
-        ],
-      ],
-    );
-  }
-
-  Widget _calcBtn(String label, {bool isAccent = false, VoidCallback? onTap}) {
-    return Expanded(
-      child: InkWell(
-        onTap: onTap ?? () => _append(label),
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          height: 38,
-          decoration: BoxDecoration(
-            color: isAccent
-                ? AppColors.primary.withValues(alpha: 0.18)
-                : AppColors.surface,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 15,
-              color: isAccent ? AppColors.primary : Colors.white,
+  Widget _calcRow(List<String> keys) => Row(
+        children: keys.asMap().entries.map((entry) {
+          final idx = entry.key;
+          final k = entry.value;
+          final isOp = ['÷', '×', '-', '+', 'DEL'].contains(k);
+          return Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(right: idx == keys.length - 1 ? 0 : 6),
+              child: InkWell(
+                onTap: () => _onKey(k),
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: isOp
+                        ? AppColors.primary.withValues(alpha: 0.14)
+                        : AppColors.surfaceLight,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  alignment: Alignment.center,
+                  child: k == 'DEL'
+                      ? const Icon(Icons.backspace_outlined,
+                          size: 16, color: AppColors.primary)
+                      : Text(
+                          k,
+                          style: TextStyle(
+                            color: isOp ? AppColors.primary : Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                          ),
+                        ),
+                ),
+              ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
+          );
+        }).toList(),
+      );
 }

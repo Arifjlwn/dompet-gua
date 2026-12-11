@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/providers/custom_presets_provider.dart';
+import '../../../core/utils/currency_formatter.dart';
 import '../../../core/widgets/amount_calculator_field.dart';
 import '../../wallets/providers/wallet_provider.dart';
 import '../providers/transaction_provider.dart';
@@ -9,7 +11,8 @@ class AddTransactionSheet extends ConsumerStatefulWidget {
   const AddTransactionSheet({super.key});
 
   @override
-  ConsumerState<AddTransactionSheet> createState() => _AddTransactionSheetState();
+  ConsumerState<AddTransactionSheet> createState() =>
+      _AddTransactionSheetState();
 }
 
 class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
@@ -46,7 +49,18 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
   };
 
   @override
+  void initState() {
+    super.initState();
+    _amountCtrl.addListener(_onAmountChanged);
+  }
+
+  void _onAmountChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    _amountCtrl.removeListener(_onAmountChanged);
     _amountCtrl.dispose();
     _noteCtrl.dispose();
     super.dispose();
@@ -62,9 +76,55 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
     });
   }
 
+  Future<void> _openAddCategoryDialog() async {
+    final ctrl = TextEditingController();
+    final added = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Tambah Kategori Cepat',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        ),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          decoration: _dec('Contoh: Skincare, Kucing, Arisan'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: AppColors.background,
+            ),
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: const Text(
+              'Simpan',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+
+    if (added != null && added.isNotEmpty) {
+      await ref.read(customPresetsProvider.notifier).addCategory(_type, added);
+      if (mounted) {
+        setState(() => _selectedCategory = added);
+      }
+    }
+  }
+
   Future<void> _submit() async {
     final wallets = ref.read(walletsProvider).valueOrNull ?? [];
-    final amount = int.tryParse(_amountCtrl.text.trim()) ?? 0;
+    final amount = AmountCalculatorField.resolveAmount(_amountCtrl.text);
     if (wallets.isEmpty || amount <= 0) {
       setState(() => _errorMsg = 'Pilih dompet dan isi nominal lebih dari 0.');
       return;
@@ -126,17 +186,37 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
   @override
   Widget build(BuildContext context) {
     final wallets = ref.watch(walletsProvider).valueOrNull ?? [];
-    final activeWalletId = _walletId ?? (wallets.isNotEmpty ? wallets.first.id : null);
+    final activeWalletId =
+        _walletId ?? (wallets.isNotEmpty ? wallets.first.id : null);
+    final activeWallet = activeWalletId != null
+        ? wallets.firstWhere((w) => w.id == activeWalletId)
+        : null;
+
     final otherWallets = wallets.where((w) => w.id != activeWalletId).toList();
     final activeToId = (_toWalletId != null && _toWalletId != activeWalletId)
         ? _toWalletId
         : (otherWallets.isNotEmpty ? otherWallets.first.id : null);
+
     final categories = (_categoriesByType[_type] as List?) ?? [];
+    final customCats = ref.watch(customPresetsProvider).categoriesFor(_type);
+    final allCategories = [
+      ...categories,
+      ...customCats.map((c) => {'label': c, 'icon': Icons.label_outline_rounded}),
+    ];
+
+    final resolvedAmount = AmountCalculatorField.resolveAmount(_amountCtrl.text);
+    final isOutgoing = _type == 'expense' || _type == 'transfer';
+    final isInsufficient = isOutgoing &&
+        activeWallet != null &&
+        resolvedAmount > activeWallet.balance;
 
     return SafeArea(
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
-          20, 20, 20, MediaQuery.of(context).viewInsets.bottom + 24,
+          20,
+          20,
+          20,
+          MediaQuery.of(context).viewInsets.bottom + 24,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -156,7 +236,7 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
                 _typeChip('transfer', 'Transfer', const Color(0xFFA855F7)),
               ],
             ),
-            if (categories.isNotEmpty) ...[
+            if (allCategories.isNotEmpty) ...[
               const SizedBox(height: 14),
               const Text('KATEGORI CEPAT',
                   style: TextStyle(
@@ -168,43 +248,78 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: categories.map((cat) {
-                  final label = cat['label'] as String;
-                  final icon = cat['icon'] as IconData;
-                  final active = _selectedCategory == label;
-                  return InkWell(
-                    onTap: () => setState(() => _selectedCategory = label),
+                children: [
+                  ...allCategories.map((cat) {
+                    final label = cat['label'] as String;
+                    final icon = cat['icon'] as IconData;
+                    final active = _selectedCategory == label;
+                    return InkWell(
+                      onTap: () => setState(() => _selectedCategory = label),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: active
+                              ? AppColors.primary.withValues(alpha: 0.2)
+                              : AppColors.surfaceLight,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                              color:
+                                  active ? AppColors.primary : AppColors.border),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(icon,
+                                size: 14,
+                                color: active
+                                    ? AppColors.primary
+                                    : AppColors.textSecondary),
+                            const SizedBox(width: 6),
+                            Text(
+                              label,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: active ? AppColors.primary : Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+                  InkWell(
+                    onTap: _openAddCategoryDialog,
                     borderRadius: BorderRadius.circular(12),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 7),
                       decoration: BoxDecoration(
-                        color: active
-                            ? AppColors.primary.withValues(alpha: 0.2)
-                            : AppColors.surfaceLight,
+                        color: AppColors.primary.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                            color: active ? AppColors.primary : AppColors.border),
+                        border: Border.all(color: AppColors.primary),
                       ),
-                      child: Row(
+                      child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(icon,
-                              size: 14,
-                              color: active ? AppColors.primary : AppColors.textSecondary),
-                          const SizedBox(width: 6),
+                          Icon(Icons.add_rounded,
+                              size: 14, color: AppColors.primary),
+                          SizedBox(width: 4),
                           Text(
-                            label,
+                            'Kategori',
                             style: TextStyle(
                               fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: active ? AppColors.primary : Colors.white,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.primary,
                             ),
                           ),
                         ],
                       ),
                     ),
-                  );
-                }).toList(),
+                  ),
+                ],
               ),
             ],
             const SizedBox(height: 14),
@@ -215,12 +330,17 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
               DropdownButtonFormField<String>(
                 initialValue: activeWalletId,
                 isExpanded: true,
-                decoration: _dec(_type == 'transfer' ? 'Dari Dompet' : 'Pilih Dompet'),
+                decoration:
+                    _dec(_type == 'transfer' ? 'Dari Dompet' : 'Pilih Dompet'),
                 dropdownColor: AppColors.surface,
                 items: wallets
                     .map((w) => DropdownMenuItem(
                           value: w.id,
-                          child: Text(w.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          child: Text(
+                            '${w.name} (${CurrencyFormatter.format(w.balance)})',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ))
                     .toList(),
                 onChanged: (v) => setState(() => _walletId = v),
@@ -239,7 +359,11 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
                     items: otherWallets
                         .map((w) => DropdownMenuItem(
                               value: w.id,
-                              child: Text(w.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                              child: Text(
+                                '${w.name} (${CurrencyFormatter.format(w.balance)})',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ))
                         .toList(),
                     onChanged: (v) => setState(() => _toWalletId = v),
@@ -248,6 +372,25 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
             ],
             const SizedBox(height: 12),
             AmountCalculatorField(controller: _amountCtrl),
+            if (isInsufficient) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.danger.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.danger),
+                ),
+                child: Text(
+                  'Saldo ${activeWallet!.name} tidak cukup (${CurrencyFormatter.format(activeWallet.balance)}).',
+                  style: const TextStyle(
+                      color: AppColors.danger,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             TextField(
               controller: _noteCtrl,
@@ -279,17 +422,21 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   foregroundColor: AppColors.background,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14)),
                 ),
                 onPressed: (_saving ||
                         wallets.isEmpty ||
+                        isInsufficient ||
                         (_type == 'transfer' && otherWallets.isEmpty))
                     ? null
                     : _submit,
                 child: Text(
                   _saving
                       ? 'Memproses...'
-                      : (_type == 'transfer' ? 'Kirim Transfer' : 'Simpan Transaksi'),
+                      : (_type == 'transfer'
+                          ? 'Kirim Transfer'
+                          : 'Simpan Transaksi'),
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
@@ -309,7 +456,8 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
-            color: selected ? color.withValues(alpha: 0.22) : AppColors.surfaceLight,
+            color:
+                selected ? color.withValues(alpha: 0.22) : AppColors.surfaceLight,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: selected ? color : AppColors.border),
           ),
