@@ -16,16 +16,50 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
   final _amountCtrl = TextEditingController();
   final _noteCtrl = TextEditingController();
   String _type = 'expense';
+  String _selectedCategory = 'Makan & Minum';
   String? _walletId;
   String? _toWalletId;
   bool _saving = false;
   String? _errorMsg;
+
+  static const Map _categoriesByType = {
+    'expense': [
+      {'label': 'Makan & Minum', 'icon': Icons.restaurant_rounded},
+      {'label': 'Bensin & Parkir', 'icon': Icons.local_gas_station_rounded},
+      {'label': 'Tagihan & Listrik', 'icon': Icons.receipt_long_rounded},
+      {'label': 'Belanja', 'icon': Icons.shopping_bag_rounded},
+      {'label': 'Kopi & Jajan', 'icon': Icons.local_cafe_rounded},
+      {'label': 'Servis & Oli', 'icon': Icons.build_rounded},
+    ],
+    'income': [
+      {'label': 'Gaji Bulanan', 'icon': Icons.payments_rounded},
+      {'label': 'Bonus / THR', 'icon': Icons.card_giftcard_rounded},
+      {'label': 'Cashback / Bunga', 'icon': Icons.savings_rounded},
+      {'label': 'Lainnya', 'icon': Icons.add_circle_outline_rounded},
+    ],
+    'side_income': [
+      {'label': 'Tarikan Reguler', 'icon': Icons.two_wheeler_rounded},
+      {'label': 'Order Food / Express', 'icon': Icons.delivery_dining_rounded},
+      {'label': 'Insentif / Bonus Poin', 'icon': Icons.bolt_rounded},
+      {'label': 'Tips Pelanggan', 'icon': Icons.volunteer_activism_rounded},
+    ],
+  };
 
   @override
   void dispose() {
     _amountCtrl.dispose();
     _noteCtrl.dispose();
     super.dispose();
+  }
+
+  void _changeType(String newType) {
+    setState(() {
+      _type = newType;
+      final list = _categoriesByType[newType] as List?;
+      if (list != null && list.isNotEmpty) {
+        _selectedCategory = list.first['label'] as String;
+      }
+    });
   }
 
   Future<void> _submit() async {
@@ -66,14 +100,17 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
               note: _noteCtrl.text.trim(),
             );
       } else {
+        final rawNote = _noteCtrl.text.trim();
+        final formattedNote = rawNote.isEmpty
+            ? '[$_selectedCategory]'
+            : '[$_selectedCategory] $rawNote';
+
         await ref.read(transactionsProvider.notifier).addTransaction(
               walletId: fromWallet.id,
               currentWalletBalance: fromWallet.balance,
               type: _type,
               amount: amount,
-              note: _noteCtrl.text.trim().isEmpty
-                  ? _labelFor(_type)
-                  : _noteCtrl.text.trim(),
+              note: formattedNote,
             );
       }
       if (mounted) Navigator.pop(context);
@@ -86,12 +123,6 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
     }
   }
 
-  String _labelFor(String type) {
-    if (type == 'side_income') return 'Pendapatan Ojol';
-    if (type == 'income') return 'Pemasukan';
-    return 'Pengeluaran';
-  }
-
   @override
   Widget build(BuildContext context) {
     final wallets = ref.watch(walletsProvider).valueOrNull ?? [];
@@ -100,6 +131,7 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
     final activeToId = (_toWalletId != null && _toWalletId != activeWalletId)
         ? _toWalletId
         : (otherWallets.isNotEmpty ? otherWallets.first.id : null);
+    final categories = (_categoriesByType[_type] as List?) ?? [];
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -124,6 +156,57 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
                 _typeChip('transfer', 'Transfer', const Color(0xFFA855F7)),
               ],
             ),
+            if (categories.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              const Text('KATEGORI CEPAT',
+                  style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.0)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: categories.map((cat) {
+                  final label = cat['label'] as String;
+                  final icon = cat['icon'] as IconData;
+                  final active = _selectedCategory == label;
+                  return InkWell(
+                    onTap: () => setState(() => _selectedCategory = label),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: active
+                            ? AppColors.primary.withValues(alpha: 0.2)
+                            : AppColors.surfaceLight,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                            color: active ? AppColors.primary : AppColors.border),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(icon,
+                              size: 14,
+                              color: active ? AppColors.primary : AppColors.textSecondary),
+                          const SizedBox(width: 6),
+                          Text(
+                            label,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: active ? AppColors.primary : Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
             const SizedBox(height: 14),
             if (wallets.isEmpty)
               const Text('Buat minimal 1 dompet dulu di Beranda.',
@@ -170,7 +253,7 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
               controller: _noteCtrl,
               decoration: _dec(_type == 'transfer'
                   ? 'Catatan Transfer (contoh: Topup Flazz, Tabungan)'
-                  : 'Catatan (contoh: Bensin, Tarikan Sore, Belanja)'),
+                  : 'Detail Tambahan (opsional, contoh: Warteg Bahari)'),
             ),
             if (_errorMsg != null) ...[
               const SizedBox(height: 12),
@@ -221,7 +304,7 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
     final selected = _type == value;
     return Expanded(
       child: InkWell(
-        onTap: () => setState(() => _type = value),
+        onTap: () => _changeType(value),
         borderRadius: BorderRadius.circular(12),
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 10),

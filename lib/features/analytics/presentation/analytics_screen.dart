@@ -26,6 +26,12 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     super.dispose();
   }
 
+  String _extractCategory(String note) {
+    final match = RegExp(r'^\[([^\]]+)\]').firstMatch(note.trim());
+    if (match != null) return match.group(1)!;
+    return 'Umum / Lainnya';
+  }
+
   @override
   Widget build(BuildContext context) {
     final txAsync = ref.watch(transactionsProvider);
@@ -54,19 +60,28 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
         int income = 0;
         int sideIncome = 0;
         int expense = 0;
+        final Map<String, int> categoryTotals = {};
 
         for (final t in txList) {
           if (t.type == 'income') income += t.amount;
           if (t.type == 'side_income') sideIncome += t.amount;
-          if (t.type == 'expense') expense += t.amount;
+          if (t.type == 'expense') {
+            expense += t.amount;
+            final cat = _extractCategory(t.note);
+            categoryTotals[cat] = (categoryTotals[cat] ?? 0) + t.amount;
+          }
         }
+
+        final sortedCategories = categoryTotals.entries.toList()
+          ..sort((a, b) => b.value.compareTo(a.value));
 
         final totalIn = income + sideIncome;
         final net = totalIn - expense;
         final savingsRate = totalIn > 0 ? ((net / totalIn) * 100).clamp(-100, 100) : 0.0;
+        final elapsedDays = DateTime.now().difference(cycle.start).inDays.clamp(1, 31);
+        final dailyBurnRate = (expense / elapsedDays).round();
         final maxVal = [income, sideIncome, expense, 1].reduce((a, b) => a > b ? a : b).toDouble();
 
-        // Kalkulator Simulasi Bebas Cicilan / Dana Darurat
         final extraMonthly = (int.tryParse(_extraSaveCtrl.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 500000).clamp(10000, 100000000);
         final monthsToDebtFree = totalDebt > 0 ? (totalDebt / extraMonthly).ceil() : 0;
         final emergencyTarget = (expense > 0 ? expense : 3000000) * 3;
@@ -82,7 +97,6 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
             children: [
-              // Filter Periode
               Row(
                 children: [
                   _periodChip(true, 'Periode Gajian Ini'),
@@ -92,7 +106,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
               ),
               const SizedBox(height: 14),
 
-              // Kartu Arus Kas Bersih & Savings Rate
+              // Kartu Arus Kas & Daily Burn Rate
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
@@ -148,9 +162,14 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Rata-rata pengeluaran harian (Burn Rate): ${CurrencyFormatter.format(dailyBurnRate)}/hari',
+                      style: const TextStyle(color: AppColors.textSecondary, fontSize: 11),
+                    ),
                     const SizedBox(height: 16),
                     SizedBox(
-                      height: 170,
+                      height: 165,
                       child: BarChart(
                         BarChartData(
                           maxY: maxVal * 1.2,
@@ -194,6 +213,72 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
               _rowStat('Pendapatan Ojol', sideIncome, AppColors.primary),
               const SizedBox(height: 8),
               _rowStat('Total Pengeluaran', expense, AppColors.danger),
+
+              // Top Spending Breakdown ala Revolut
+              if (sortedCategories.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'PENGELUARAN TERBESAR PER KATEGORI',
+                        style: TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.0,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      ...sortedCategories.take(5).map((entry) {
+                        final pct = expense > 0 ? (entry.value / expense) : 0.0;
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    entry.key,
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w700, fontSize: 13),
+                                  ),
+                                  Text(
+                                    '${CurrencyFormatter.format(entry.value)} (${(pct * 100).toStringAsFixed(0)}%)',
+                                    style: const TextStyle(
+                                        color: AppColors.danger,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 12),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(6),
+                                child: LinearProgressIndicator(
+                                  value: pct.clamp(0.0, 1.0),
+                                  minHeight: 6,
+                                  backgroundColor: AppColors.surfaceLight,
+                                  valueColor: const AlwaysStoppedAnimation(AppColors.danger),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+              ],
 
               const SizedBox(height: 20),
 

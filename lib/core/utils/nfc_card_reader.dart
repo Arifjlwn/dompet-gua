@@ -23,6 +23,12 @@ class NfcCardReader {
       resp[resp.length - 2] == 0x90 &&
       resp[resp.length - 1] == 0x00;
 
+  static int _parseLittleEndian4(Uint8List data) =>
+      (data[0] & 0xFF) |
+      ((data[1] & 0xFF) << 8) |
+      ((data[2] & 0xFF) << 16) |
+      ((data[3] & 0xFF) << 24);
+
   static Future<void> startScan({
     required void Function(NfcCardResult result) onSuccess,
     required void Function(String message) onError,
@@ -37,30 +43,47 @@ class NfcCardReader {
         try {
           final isoDep = IsoDep.from(tag);
           if (isoDep == null) {
-            // Cek apakah kartu Mifare Classic (seperti beberapa kartu parkir / akses / Flazz lama)
             final mifare = MifareClassic.from(tag);
             await NfcManager.instance.stopSession();
             if (mifare != null) {
-              onError(
-                  'Kartu terdeteksi sebagai Mifare Classic (Non-IsoDep). Saldo tidak bisa dibaca langsung tanpa kunci sektor, silakan input manual.');
+              onError('Kartu Mifare Classic (Non-IsoDep). Silakan input saldo manual.');
             } else {
-              onError(
-                  'Tag NFC terdeteksi, namun bukan kartu pembayaran IsoDep (e-Money/Flazz/TapCash/Brizzi).');
+              onError('Tag NFC terdeteksi, namun bukan kartu pembayaran IsoDep.');
             }
             return;
           }
 
-          // 1. Mandiri e-Money / Indomaret Card / e-Toll (APDU Get Balance 00 B5)
-          final emoneyResp = await isoDep.transceive(
+          // 1A. Mandiri e-Money / Indomaret Gen Baru (SELECT AID 00..01 lalu GET BALANCE 00 B5)
+          final emoneySelect = await isoDep.transceive(
+            data: Uint8List.fromList([
+              0x00, 0xA4, 0x04, 0x00, 0x08,
+              0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
+            ]),
+          );
+          if (_isOk(emoneySelect)) {
+            final emoneyBal = await isoDep.transceive(
+              data: Uint8List.fromList([0x00, 0xB5, 0x00, 0x00, 0x0A]),
+            );
+            if (_isOk(emoneyBal) && emoneyBal.length >= 6) {
+              await NfcManager.instance.stopSession();
+              onSuccess(NfcCardResult(
+                cardType: 'Mandiri e-Money',
+                balance: _parseLittleEndian4(emoneyBal),
+              ));
+              return;
+            }
+          }
+
+          // 1B. Mandiri e-Money Gen Lama (Langsung 00 B5 tanpa SELECT AID)
+          final emoneyLegacy = await isoDep.transceive(
             data: Uint8List.fromList([0x00, 0xB5, 0x00, 0x00, 0x0A]),
           );
-          if (_isOk(emoneyResp) && emoneyResp.length >= 6) {
-            final bal = (emoneyResp[0] & 0xFF) |
-                ((emoneyResp[1] & 0xFF) << 8) |
-                ((emoneyResp[2] & 0xFF) << 16) |
-                ((emoneyResp[3] & 0xFF) << 24);
+          if (_isOk(emoneyLegacy) && emoneyLegacy.length >= 6) {
             await NfcManager.instance.stopSession();
-            onSuccess(NfcCardResult(cardType: 'Mandiri e-Money', balance: bal));
+            onSuccess(NfcCardResult(
+              cardType: 'Mandiri e-Money',
+              balance: _parseLittleEndian4(emoneyLegacy),
+            ));
             return;
           }
 
@@ -85,7 +108,7 @@ class NfcCardReader {
             }
           }
 
-          // 3. BNI TapCash (Select AID A0 00 42 4E 49 10 00 01)
+          // 3. BNI TapCash
           final tapCashSelect = await isoDep.transceive(
             data: Uint8List.fromList([
               0x00, 0xA4, 0x04, 0x00, 0x08,
@@ -108,7 +131,7 @@ class NfcCardReader {
             }
           }
 
-          // 4. BRI Brizzi (Select AID A0 00 00 00 01 00 01)
+          // 4. BRI Brizzi
           final brizziSelect = await isoDep.transceive(
             data: Uint8List.fromList([
               0x00, 0xA4, 0x04, 0x00, 0x07,
@@ -129,17 +152,16 @@ class NfcCardReader {
             }
           }
 
-          // 5. KMT KRL / JakLingko (FeliCa / ISO 14443-4 Read Binary)
+          // 5. KMT KRL / JakLingko
           final kmtResp = await isoDep.transceive(
             data: Uint8List.fromList([0x00, 0xB0, 0x81, 0x00, 0x10]),
           );
           if (_isOk(kmtResp) && kmtResp.length >= 6) {
-            final bal = (kmtResp[0] & 0xFF) |
-                ((kmtResp[1] & 0xFF) << 8) |
-                ((kmtResp[2] & 0xFF) << 16) |
-                ((kmtResp[3] & 0xFF) << 24);
             await NfcManager.instance.stopSession();
-            onSuccess(NfcCardResult(cardType: 'KMT / JakLingko', balance: bal));
+            onSuccess(NfcCardResult(
+              cardType: 'KMT / JakLingko',
+              balance: _parseLittleEndian4(kmtResp),
+            ));
             return;
           }
 
@@ -148,7 +170,7 @@ class NfcCardReader {
               ? _toHex(isoDep.historicalBytes!)
               : 'none';
           onError(
-            'Kartu IsoDep belum dikenali (Hist: $hist | Resp: ${_toHex(emoneyResp)}). Sebutkan jenis kartu kamu atau input saldo manual.',
+            'Kartu IsoDep belum dikenali (Hist: $hist | Sel: ${_toHex(emoneySelect)} | Resp: ${_toHex(emoneyLegacy)}).',
           );
         } catch (e) {
           await NfcManager.instance.stopSession();

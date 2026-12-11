@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/cycle_date_helper.dart';
 import '../../installments/providers/installment_provider.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../../transactions/models/transaction_model.dart';
@@ -11,52 +12,107 @@ import '../../wallets/providers/wallet_provider.dart';
 import 'widgets/net_balance_card.dart';
 import 'widgets/wallet_carousel.dart';
 
-class DashboardScreen extends ConsumerWidget {
+class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
 
+  @override
+  ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends ConsumerState<DashboardScreen> {
+  String _txFilter = 'all'; // all | expense | income | side_income
+  String _searchQuery = '';
+
   Future<void> _confirmDeleteTx(
-    BuildContext context,
-    WidgetRef ref,
     TransactionModel tx,
     int currentWalletBalance,
   ) async {
+    String? dialogError;
+    bool deleting = false;
+
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text('Hapus Transaksi?'),
-        content: Text(
-          'Hapus "${tx.note}" (${CurrencyFormatter.format(tx.amount)})? Saldo dompet akan dikembalikan otomatis.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await ref
-                  .read(transactionsProvider.notifier)
-                  .deleteTransaction(tx, currentWalletBalance);
-            },
-            child: const Text('Hapus & Kembalikan Saldo'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          backgroundColor: AppColors.surface,
+          title: const Text('Hapus Transaksi?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Hapus "${tx.note}" (${CurrencyFormatter.format(tx.amount)})? Saldo dompet akan dikembalikan otomatis.',
+              ),
+              if (dialogError != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppColors.danger.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppColors.danger),
+                  ),
+                  child: Text(dialogError!,
+                      style: const TextStyle(color: AppColors.danger, fontSize: 11)),
+                ),
+              ],
+            ],
           ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: deleting ? null : () => Navigator.pop(ctx),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
+              onPressed: deleting
+                  ? null
+                  : () async {
+                      setDlgState(() {
+                        deleting = true;
+                        dialogError = null;
+                      });
+                      try {
+                        await ref
+                            .read(transactionsProvider.notifier)
+                            .deleteTransaction(tx, currentWalletBalance);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                      } catch (e) {
+                        setDlgState(() {
+                          deleting = false;
+                          dialogError = 'Error hapus transaksi: $e';
+                        });
+                      }
+                    },
+              child: Text(deleting ? 'Menghapus...' : 'Hapus & Kembalikan Saldo'),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final walletsAsync = ref.watch(walletsProvider);
     final settings = ref.watch(settingsProvider).valueOrNull;
     final installments = ref.watch(installmentsProvider).valueOrNull ?? [];
     final transactions = ref.watch(transactionsProvider).valueOrNull ?? [];
     final dateFmt = DateFormat('dd MMM, HH:mm');
 
+    final cycle = CycleDateHelper.getCycle(payday: settings?.paydayDate ?? 28);
     final limitDate = DateTime.now().add(const Duration(days: 30));
     final upcomingUnpaid = installments
         .where((e) => e.status == 'unpaid' && e.dueDate.isBefore(limitDate))
         .fold<int>(0, (sum, e) => sum + e.amountDue);
+
+    final filteredTx = transactions.where((t) {
+      final matchType = _txFilter == 'all' || t.type == _txFilter;
+      final matchSearch = _searchQuery.isEmpty ||
+          t.note.toLowerCase().contains(_searchQuery.toLowerCase());
+      return matchType && matchSearch;
+    }).toList();
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -79,12 +135,13 @@ class DashboardScreen extends ConsumerWidget {
                 totalBalance: total,
                 unpaidInstallments: upcomingUnpaid,
                 weeklyDivider: settings?.weeklyDivider ?? 4,
+                daysUntilPayday: cycle.end.difference(DateTime.now()).inDays.clamp(1, 31),
               ),
               const SizedBox(height: 22),
               WalletCarousel(wallets: wallets),
               const SizedBox(height: 24),
               const Text(
-                'TRANSAKSI TERAKHIR (KETUK UNTUK HAPUS)',
+                'MUTASI & RIWAYAT TRANSAKSI',
                 style: TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 11,
@@ -93,7 +150,35 @@ class DashboardScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 10),
-              if (transactions.isEmpty)
+              TextField(
+                onChanged: (v) => setState(() => _searchQuery = v.trim()),
+                decoration: InputDecoration(
+                  hintText: 'Cari transaksi (contoh: Bensin, Makan, Transfer)...',
+                  hintStyle: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                  prefixIcon: const Icon(Icons.search_rounded, size: 18, color: AppColors.textSecondary),
+                  isDense: true,
+                  filled: true,
+                  fillColor: AppColors.surface,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: const BorderSide(color: AppColors.border),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  _filterPill('all', 'Semua'),
+                  const SizedBox(width: 6),
+                  _filterPill('expense', 'Keluar'),
+                  const SizedBox(width: 6),
+                  _filterPill('income', 'Masuk'),
+                  const SizedBox(width: 6),
+                  _filterPill('side_income', 'Ojol'),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (filteredTx.isEmpty)
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
@@ -102,12 +187,12 @@ class DashboardScreen extends ConsumerWidget {
                     border: Border.all(color: AppColors.border),
                   ),
                   child: const Text(
-                    'Belum ada transaksi. Ketuk tombol + di tengah bawah untuk mulai mencatat.',
+                    'Tidak ada transaksi yang cocok.',
                     style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
                   ),
                 )
               else
-                ...transactions.take(20).map((t) {
+                ...filteredTx.take(30).map((t) {
                   final isExpense = t.type == 'expense';
                   final isOjol = t.type == 'side_income';
                   final color = isExpense
@@ -119,7 +204,7 @@ class DashboardScreen extends ConsumerWidget {
                   return InkWell(
                     onTap: wallet == null
                         ? null
-                        : () => _confirmDeleteTx(context, ref, t, wallet.balance),
+                        : () => _confirmDeleteTx(t, wallet.balance),
                     borderRadius: BorderRadius.circular(16),
                     child: Container(
                       margin: const EdgeInsets.only(bottom: 10),
@@ -185,6 +270,33 @@ class DashboardScreen extends ConsumerWidget {
             ],
           );
         },
+      ),
+    );
+  }
+
+  Widget _filterPill(String key, String label) {
+    final active = _txFilter == key;
+    return Expanded(
+      child: InkWell(
+        onTap: () => setState(() => _txFilter = key),
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          decoration: BoxDecoration(
+            color: active ? AppColors.primary.withValues(alpha: 0.2) : AppColors.surface,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: active ? AppColors.primary : AppColors.border),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: active ? AppColors.primary : AppColors.textSecondary,
+            ),
+          ),
+        ),
       ),
     );
   }
