@@ -32,4 +32,24 @@ class WalletsNotifier extends AsyncNotifier<List<WalletModel>> {
     await ref.read(walletRepositoryProvider).updateBalance(id, newBalance);
     ref.invalidateSelf();
   }
+
+  Future<void> editWallet({
+    required String id,
+    required String name,
+    required String type,
+    required int balance,
+  }) async {
+    await ref.read(walletRepositoryProvider).updateWallet(
+          id: id,
+          name: name,
+          walletType: type,
+          balance: balance,
+        );
+    ref.invalidateSelf();
+  }
+
+  Future<void> deleteWallet(String id) async {
+    await ref.read(walletRepositoryProvider).archiveWallet(id);
+    ref.invalidateSelf();
+  }
 }

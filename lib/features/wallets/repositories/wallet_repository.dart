@@ -31,9 +31,8 @@ class WalletRepository {
       'updated_at': DateTime.now().toIso8601String(),
     }).eq('id', id);
   }
-}
 
-Future<void> updateWallet({
+  Future<void> updateWallet({
     required String id,
     required String name,
     required String walletType,
@@ -53,3 +52,4 @@ Future<void> updateWallet({
       'updated_at': DateTime.now().toIso8601String(),
     }).eq('id', id);
   }
+}
