@@ -6,12 +6,13 @@ import 'core/constants/app_icons.dart';
 import 'core/theme/app_theme.dart';
 import 'core/utils/cycle_date_helper.dart';
 import 'core/widgets/app_svg_icon.dart';
+import 'features/analytics/presentation/analytics_screen.dart';
+import 'features/dashboard/presentation/dashboard_screen.dart';
+import 'features/installments/presentation/installments_screen.dart';
+import 'features/ojol/presentation/ojol_screen.dart';
 import 'features/settings/presentation/settings_screen.dart';
 import 'features/settings/providers/settings_provider.dart';
-import 'features/dashboard/presentation/dashboard_screen.dart';
-import 'features/ojol/presentation/ojol_screen.dart';
 import 'features/transactions/presentation/add_transaction_sheet.dart';
-import 'features/installments/presentation/installments_screen.dart';
 
 class DompetGuaApp extends StatelessWidget {
   const DompetGuaApp({super.key});
@@ -61,7 +62,10 @@ class _MainShellState extends ConsumerState<MainShell> {
             loading: () => const LinearProgressIndicator(minHeight: 2),
             error: (e, _) => Padding(
               padding: const EdgeInsets.all(12),
-              child: Text('Koneksi Supabase error: $e', style: const TextStyle(color: AppColors.danger, fontSize: 12)),
+              child: Text(
+                'Koneksi Supabase error: $e',
+                style: const TextStyle(color: AppColors.danger, fontSize: 12),
+              ),
             ),
             data: (s) {
               final c = CycleDateHelper.getCycle(payday: s.paydayDate);
@@ -89,36 +93,33 @@ class _MainShellState extends ConsumerState<MainShell> {
             },
           ),
           Expanded(
-         child: _index == 0
-             ? const DashboardScreen()
-             : _index == 1
-                 ? const InstallmentsScreen()
-                 : _index == 2
-                     ? const OjolScreen()
-                     : const Center(
-                         child: Text(
-                           'Analisa Grafik (Fase 6)',
-                           style: TextStyle(color: AppColors.textSecondary),
-                         ),
-                       ),
-       ),
+            child: IndexedStack(
+              index: _index,
+              children: const [
+                DashboardScreen(),
+                InstallmentsScreen(),
+                OjolScreen(),
+                AnalyticsScreen(),
+              ],
+            ),
+          ),
         ],
       ),
       floatingActionButton: FloatingActionButton(
-     onPressed: () => showModalBottomSheet(
-       context: context,
-       isScrollControlled: true,
-       backgroundColor: AppColors.surface,
-       shape: const RoundedRectangleBorder(
-         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-       ),
-       builder: (_) => const AddTransactionSheet(),
-     ),
-     backgroundColor: AppColors.primary,
-     foregroundColor: AppColors.background,
-     shape: const CircleBorder(),
-     child: const AppSvgIcon(AppIcons.plus, size: 26, color: AppColors.background),
-   ),
+        onPressed: () => showModalBottomSheet(
+          context: context,
+          isScrollControlled: true,
+          backgroundColor: AppColors.surface,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          builder: (_) => const AddTransactionSheet(),
+        ),
+        backgroundColor: AppColors.primary,
+        foregroundColor: AppColors.background,
+        shape: const CircleBorder(),
+        child: const AppSvgIcon(AppIcons.plus, size: 26, color: AppColors.background),
+      ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       bottomNavigationBar: BottomAppBar(
         color: AppColors.surface,
