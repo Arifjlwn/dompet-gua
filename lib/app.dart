@@ -11,6 +11,7 @@ import 'features/settings/providers/settings_provider.dart';
 import 'features/dashboard/presentation/dashboard_screen.dart';
 import 'features/ojol/presentation/ojol_screen.dart';
 import 'features/transactions/presentation/add_transaction_sheet.dart';
+import 'features/installments/presentation/installments_screen.dart';
 
 class DompetGuaApp extends StatelessWidget {
   const DompetGuaApp({super.key});
@@ -90,14 +91,16 @@ class _MainShellState extends ConsumerState<MainShell> {
           Expanded(
          child: _index == 0
              ? const DashboardScreen()
-             : _index == 2
-                 ? const OjolScreen()
-                 : Center(
-                     child: Text(
-                       ['', 'Cicilan (Fase 5)', '', 'Analisa (Fase 5)'][_index],
-                       style: const TextStyle(color: AppColors.textSecondary),
-                     ),
-                   ),
+             : _index == 1
+                 ? const InstallmentsScreen()
+                 : _index == 2
+                     ? const OjolScreen()
+                     : const Center(
+                         child: Text(
+                           'Analisa Grafik (Fase 6)',
+                           style: TextStyle(color: AppColors.textSecondary),
+                         ),
+                       ),
        ),
         ],
       ),
