@@ -16,6 +16,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
   final _tenorCtrl = TextEditingController(text: '12');
   final _dueDayCtrl = TextEditingController(text: '10');
   bool _saving = false;
+  String? _errorMsg;
 
   @override
   void dispose() {
@@ -28,20 +29,36 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
 
   Future<void> _submit() async {
     final title = _titleCtrl.text.trim();
-    final amount = int.tryParse(_amountCtrl.text.trim()) ?? 0;
+    final rawAmount = _amountCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
+    final amount = int.tryParse(rawAmount) ?? 0;
     final tenor = (int.tryParse(_tenorCtrl.text.trim()) ?? 1).clamp(1, 240);
     final dueDay = (int.tryParse(_dueDayCtrl.text.trim()) ?? 10).clamp(1, 31);
 
-    if (title.isEmpty || amount <= 0) return;
+    if (title.isEmpty || amount <= 0) {
+      setState(() => _errorMsg = 'Isi nama cicilan dan nominal lebih dari 0.');
+      return;
+    }
 
-    setState(() => _saving = true);
-    await ref.read(installmentsProvider.notifier).addInstallment(
-          title: title,
-          monthlyAmount: amount,
-          tenor: tenor,
-          dueDay: dueDay,
-        );
-    if (mounted) Navigator.pop(context);
+    setState(() {
+      _saving = true;
+      _errorMsg = null;
+    });
+
+    try {
+      await ref.read(installmentsProvider.notifier).addInstallment(
+            title: title,
+            monthlyAmount: amount,
+            tenor: tenor,
+            dueDay: dueDay,
+          );
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _errorMsg = 'Error database: $e';
+      });
+    }
   }
 
   @override
@@ -88,6 +105,22 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                 ),
               ],
             ),
+            if (_errorMsg != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.danger.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.danger),
+                ),
+                child: Text(
+                  _errorMsg!,
+                  style: const TextStyle(color: AppColors.danger, fontSize: 12),
+                ),
+              ),
+            ],
             const SizedBox(height: 18),
             SizedBox(
               width: double.infinity,

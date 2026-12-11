@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../transactions/providers/transaction_provider.dart';
+import '../../wallets/models/wallet_model.dart';
 import '../models/installment_model.dart';
 import '../repositories/installment_repository.dart';
 
@@ -32,19 +33,29 @@ class InstallmentsNotifier
     ref.invalidateSelf();
   }
 
-  Future<void> payInstallment({
-    required InstallmentScheduleModel item,
-    required String walletId,
-    required int currentWalletBalance,
+  Future<void> markPaid(String scheduleId) async {
+    await ref.read(installmentRepositoryProvider).markAsPaid(scheduleId);
+    ref.invalidateSelf();
+  }
+
+  Future<void> payWithWallet({
+    required InstallmentScheduleModel schedule,
+    required WalletModel wallet,
   }) async {
-    await ref.read(installmentRepositoryProvider).markAsPaid(item.id);
+    await ref.read(installmentRepositoryProvider).markAsPaid(schedule.id);
     await ref.read(transactionsProvider.notifier).addTransaction(
-          walletId: walletId,
-          currentWalletBalance: currentWalletBalance,
+          walletId: wallet.id,
+          currentWalletBalance: wallet.balance,
           type: 'expense',
-          amount: item.amountDue,
-          note: 'Cicilan ${item.title} (${item.installmentNo}/${item.totalTenor})',
+          amount: schedule.amountDue,
+          note:
+              'Cicilan ${schedule.contractTitle} (${schedule.installmentNo}/${schedule.totalTenor})',
         );
+    ref.invalidateSelf();
+  }
+
+  Future<void> removeContract(String contractId) async {
+    await ref.read(installmentRepositoryProvider).deleteContract(contractId);
     ref.invalidateSelf();
   }
 }

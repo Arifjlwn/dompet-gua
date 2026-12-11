@@ -21,6 +21,7 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
   late String _type;
   bool _saving = false;
   bool _scanningNfc = false;
+  String? _errorMsg;
 
   bool get _isEdit => widget.wallet != null;
 
@@ -43,7 +44,10 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
   }
 
   Future<void> _scanNfc() async {
-    setState(() => _scanningNfc = true);
+    setState(() {
+      _scanningNfc = true;
+      _errorMsg = null;
+    });
     await NfcCardReader.startScan(
       onSuccess: (res) {
         if (!mounted) return;
@@ -54,51 +58,71 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
             _nameCtrl.text = res.cardType;
           }
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Berhasil membaca ${res.cardType}: Rp ${res.balance}'),
-            backgroundColor: AppColors.primary,
-          ),
-        );
       },
       onError: (msg) {
         if (!mounted) return;
-        setState(() => _scanningNfc = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(msg), backgroundColor: AppColors.danger),
-        );
+        setState(() {
+          _scanningNfc = false;
+          _errorMsg = msg;
+        });
       },
     );
   }
 
   Future<void> _submit() async {
     final name = _nameCtrl.text.trim();
-    if (name.isEmpty) return;
-    setState(() => _saving = true);
-    final bal = int.tryParse(_balCtrl.text.trim()) ?? 0;
-
-    if (_isEdit) {
-      await ref.read(walletsProvider.notifier).editWallet(
-            id: widget.wallet!.id,
-            name: name,
-            type: _type,
-            balance: bal,
-          );
-    } else {
-      await ref.read(walletsProvider.notifier).addWallet(
-            name: name,
-            type: _type,
-            balance: bal,
-          );
+    if (name.isEmpty) {
+      setState(() => _errorMsg = 'Nama dompet tidak boleh kosong.');
+      return;
     }
-    if (mounted) Navigator.pop(context);
+    setState(() {
+      _saving = true;
+      _errorMsg = null;
+    });
+    final cleanBal = _balCtrl.text.replaceAll(RegExp(r'[^0-9\-]'), '');
+    final bal = int.tryParse(cleanBal) ?? 0;
+
+    try {
+      if (_isEdit) {
+        await ref.read(walletsProvider.notifier).editWallet(
+              id: widget.wallet!.id,
+              name: name,
+              type: _type,
+              balance: bal,
+            );
+      } else {
+        await ref.read(walletsProvider.notifier).addWallet(
+              name: name,
+              type: _type,
+              balance: bal,
+            );
+      }
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _errorMsg = 'Error database dompet: $e';
+      });
+    }
   }
 
   Future<void> _delete() async {
     if (!_isEdit) return;
-    setState(() => _saving = true);
-    await ref.read(walletsProvider.notifier).deleteWallet(widget.wallet!.id);
-    if (mounted) Navigator.pop(context);
+    setState(() {
+      _saving = true;
+      _errorMsg = null;
+    });
+    try {
+      await ref.read(walletsProvider.notifier).deleteWallet(widget.wallet!.id);
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _errorMsg = 'Error hapus dompet: $e';
+      });
+    }
   }
 
   @override
@@ -179,6 +203,22 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
               keyboardType: TextInputType.number,
               decoration: _dec(_isEdit ? 'Koreksi Saldo (Rp)' : 'Saldo Awal (Rp)'),
             ),
+            if (_errorMsg != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.danger.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.danger),
+                ),
+                child: Text(
+                  _errorMsg!,
+                  style: const TextStyle(color: AppColors.danger, fontSize: 12),
+                ),
+              ),
+            ],
             const SizedBox(height: 18),
             SizedBox(
               width: double.infinity,

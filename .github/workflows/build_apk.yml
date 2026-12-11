@@ -35,7 +35,7 @@ jobs:
       - name: Cek Error Cepat (15 Detik)
         run: flutter analyze lib --no-fatal-infos
 
-      - name: Generate Android Folder
+      - name: Generate & Patch Android Folder
         run: |
           if [ ! -d "android" ]; then
             flutter create . --platforms=android --project-name dompet_gua --org id.dompetgua
@@ -44,6 +44,35 @@ jobs:
           sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
           grep -q "android.permission.NFC" android/app/src/main/AndroidManifest.xml || \
           sed -i 's/<application/<uses-permission android:name="android.permission.NFC"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
+
+          # Paksa compileSdk 35 untuk semua sub-plugin (mengatasi nfc_manager compileSdk 31)
+          if [ -f "android/build.gradle.kts" ]; then
+            grep -q "compileSdk = 35" android/build.gradle.kts || cat << 'EOF' >> android/build.gradle.kts
+
+          subprojects {
+              afterEvaluate {
+                  if (plugins.hasPlugin("com.android.library")) {
+                      extensions.configure<com.android.build.gradle.LibraryExtension> {
+                          compileSdk = 35
+                      }
+                  }
+              }
+          }
+          EOF
+          elif [ -f "android/build.gradle" ]; then
+            grep -q "compileSdkVersion 35" android/build.gradle || cat << 'EOF' >> android/build.gradle
+
+          subprojects {
+              afterEvaluate { project ->
+                  if (project.hasProperty("android")) {
+                      project.android {
+                          compileSdkVersion 35
+                      }
+                  }
+              }
+          }
+          EOF
+          fi
 
       - name: Build Release APK
         run: flutter build apk --release

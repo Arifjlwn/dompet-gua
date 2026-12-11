@@ -5,6 +5,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../installments/providers/installment_provider.dart';
 import '../../settings/providers/settings_provider.dart';
+import '../../transactions/models/transaction_model.dart';
 import '../../transactions/providers/transaction_provider.dart';
 import '../../wallets/providers/wallet_provider.dart';
 import 'widgets/net_balance_card.dart';
@@ -12,6 +13,37 @@ import 'widgets/wallet_carousel.dart';
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
+
+  Future<void> _confirmDeleteTx(
+    BuildContext context,
+    WidgetRef ref,
+    TransactionModel tx,
+    int currentWalletBalance,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('Hapus Transaksi?'),
+        content: Text(
+          'Hapus "${tx.note}" (${CurrencyFormatter.format(tx.amount)})? Saldo dompet akan dikembalikan otomatis.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await ref
+                  .read(transactionsProvider.notifier)
+                  .deleteTransaction(tx, currentWalletBalance);
+            },
+            child: const Text('Hapus & Kembalikan Saldo'),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -38,7 +70,7 @@ class DashboardScreen extends ConsumerWidget {
         error: (e, _) => Center(child: Text('Gagal memuat dompet: $e')),
         data: (wallets) {
           final total = wallets.fold<int>(0, (sum, w) => sum + w.balance);
-          final walletNames = {for (final w in wallets) w.id: w.name};
+          final walletMap = {for (final w in wallets) w.id: w};
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
@@ -48,15 +80,16 @@ class DashboardScreen extends ConsumerWidget {
                 unpaidInstallments: upcomingUnpaid,
                 weeklyDivider: settings?.weeklyDivider ?? 4,
               ),
-              const SizedBox(height: 20),
-              WalletCarousel(wallets: wallets),
               const SizedBox(height: 22),
+              WalletCarousel(wallets: wallets),
+              const SizedBox(height: 24),
               const Text(
-                'TRANSAKSI TERAKHIR',
+                'TRANSAKSI TERAKHIR (KETUK UNTUK HAPUS)',
                 style: TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
+                  letterSpacing: 1.0,
                 ),
               ),
               const SizedBox(height: 10),
@@ -65,7 +98,7 @@ class DashboardScreen extends ConsumerWidget {
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
                     color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(18),
                     border: Border.all(color: AppColors.border),
                   ),
                   child: const Text(
@@ -74,42 +107,78 @@ class DashboardScreen extends ConsumerWidget {
                   ),
                 )
               else
-                ...transactions.take(15).map((t) {
+                ...transactions.take(20).map((t) {
                   final isExpense = t.type == 'expense';
+                  final isOjol = t.type == 'side_income';
                   final color = isExpense
                       ? AppColors.danger
-                      : (t.type == 'side_income' ? AppColors.primary : AppColors.secondary);
+                      : (isOjol ? AppColors.primary : AppColors.secondary);
                   final sign = isExpense ? '-' : '+';
-                  final wName = walletNames[t.walletId] ?? 'Dompet';
+                  final wallet = walletMap[t.walletId];
 
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(t.note, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                              const SizedBox(height: 4),
-                              Text(
-                                '$wName • ${dateFmt.format(t.createdAt.toLocal())}',
-                                style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
-                              ),
-                            ],
+                  return InkWell(
+                    onTap: wallet == null
+                        ? null
+                        : () => _confirmDeleteTx(context, ref, t, wallet.balance),
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: color.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(
+                              isExpense
+                                  ? Icons.north_east_rounded
+                                  : (isOjol
+                                      ? Icons.two_wheeler_rounded
+                                      : Icons.south_west_rounded),
+                              color: color,
+                              size: 20,
+                            ),
                           ),
-                        ),
-                        Text(
-                          '$sign ${CurrencyFormatter.format(t.amount)}',
-                          style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 13),
-                        ),
-                      ],
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  t.note,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w700, fontSize: 14),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '${wallet?.name ?? 'Dompet'} • ${dateFmt.format(t.createdAt.toLocal())}',
+                                  style: const TextStyle(
+                                      color: AppColors.textSecondary, fontSize: 11),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '$sign ${CurrencyFormatter.format(t.amount)}',
+                            style: TextStyle(
+                                color: color,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13),
+                          ),
+                        ],
+                      ),
                     ),
                   );
                 }),

@@ -31,22 +31,24 @@ class InstallmentRepository {
         .select()
         .single();
 
+    final contractId = contract['id'] as String;
     final now = DateTime.now();
-    final rows = List.generate(tenor, (i) {
-      final targetMonth = now.month + i;
-      final lastDay = DateTime(now.year, targetMonth + 1, 0).day;
-      final safeDay = dueDay > lastDay ? lastDay : dueDay;
-      final date = DateTime(now.year, targetMonth, safeDay);
+    final schedules = List.generate(tenor, (i) {
+      final targetMonth = DateTime(now.year, now.month + i, 1);
+      final maxDay = DateTime(targetMonth.year, targetMonth.month + 1, 0).day;
+      final clampedDay = dueDay > maxDay ? maxDay : dueDay;
+      final dueDate = DateTime(targetMonth.year, targetMonth.month, clampedDay);
+
       return {
-        'contract_id': contract['id'],
+        'contract_id': contractId,
         'installment_no': i + 1,
         'amount_due': monthlyAmount,
-        'due_date': date.toIso8601String().split('T').first,
+        'due_date': dueDate.toIso8601String().split('T').first,
         'status': 'unpaid',
       };
     });
 
-    await _client.from('installment_schedules').insert(rows);
+    await _client.from('installment_schedules').insert(schedules);
   }
 
   Future<void> markAsPaid(String scheduleId) async {
@@ -54,5 +56,16 @@ class InstallmentRepository {
       'status': 'paid',
       'paid_at': DateTime.now().toIso8601String(),
     }).eq('id', scheduleId);
+  }
+
+  Future<void> deleteContract(String contractId) async {
+    await _client
+        .from('installment_schedules')
+        .delete()
+        .eq('contract_id', contractId);
+    await _client
+        .from('installment_contracts')
+        .delete()
+        .eq('id', contractId);
   }
 }
