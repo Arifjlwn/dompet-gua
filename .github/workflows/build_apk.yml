@@ -26,11 +26,9 @@ jobs:
 
       - name: Patch Gradle Repositories
         run: |
-          true
-          printf "allprojects {\n  buildscript { repositories { mavenCentral(); google(); gradlePluginPortal() } }\n  repositories { mavenCentral(); google(); gradlePluginPortal() }\n}\n" > ~/.gradle/init.d/repos.gradle
           FLUTTER_ROOT=$(dirname $(dirname $(which flutter)))
           for f in "$FLUTTER_ROOT/packages/flutter_tools/gradle/build.gradle.kts" "$FLUTTER_ROOT/packages/flutter_tools/gradle/settings.gradle.kts"; do
-            [ -f "$f" ] && sed -i "s/gradlePluginPortal()/mavenCentral()\n        gradlePluginPortal()/g" "$f"
+            if [ -f "$f" ]; then sed -i "s/gradlePluginPortal()/mavenCentral()\n        gradlePluginPortal()/g" "$f"; fi
           done
 
       - name: Fix Gradle
