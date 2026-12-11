@@ -45,6 +45,10 @@ jobs:
         run: |
           echo "SUPABASE_URL=${{ secrets.SUPABASE_URL }}" > .env
           echo "SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}" >> .env
+          if [ -z "${{ secrets.SUPABASE_URL }}" ] || [ -z "${{ secrets.SUPABASE_ANON_KEY }}" ]; then
+            echo "::error::GitHub Secrets SUPABASE_URL atau SUPABASE_ANON_KEY masih kosong!"
+            exit 1
+          fi
 
       - name: Install Dependencies
         run: flutter pub get
@@ -52,15 +56,19 @@ jobs:
       - name: Cek Error Cepat
         run: flutter analyze lib --no-fatal-infos
 
-      - name: Generate & Patch Android Folder
+      - name: Generate & Patch Android Folder + App Icon
         run: |
           if [ ! -d "android" ]; then
             flutter create . --platforms=android --project-name dompet_gua --org id.dompetgua
           fi
 
+          python3 -c "import PIL" 2>/dev/null || pip3 install --break-system-packages -q pillow
+
           python3 - << 'EOF'
           import os, re
+          from PIL import Image
 
+          # 1. Patch AndroidManifest.xml
           manifest = "android/app/src/main/AndroidManifest.xml"
           if os.path.exists(manifest):
               s = open(manifest).read()
@@ -73,6 +81,7 @@ jobs:
                       s = s.replace("<application", f"{perm}\n    <application", 1)
               open(manifest, "w").write(s)
 
+          # 2. Patch compileSdk >= 36 untuk semua plugin
           gradle_kts = "android/build.gradle.kts"
           if os.path.exists(gradle_kts):
               s = open(gradle_kts).read()
@@ -95,13 +104,64 @@ jobs:
                       count=1,
                   )
                   open(gradle_kts, "w").write(s)
-          EOF
 
-          if [ -f "assets/icon/app_icon.png" ] && [ -f "flutter_launcher_icons.yaml" ]; then
-            echo "minSdkVersion 24" > android/app/build.gradle
-            flutter pub run flutter_launcher_icons:main || true
-            rm -f android/app/build.gradle
-          fi
+          # 3. Generate Launcher Icon & Adaptive Icon langsung dari assets/icon/app_icon.png
+          icon_path = "assets/icon/app_icon.png"
+          if not os.path.exists(icon_path):
+              raise FileNotFoundError("File assets/icon/app_icon.png tidak ditemukan di repo!")
+
+          src = Image.open(icon_path).convert("RGBA")
+          res_dir = "android/app/src/main/res"
+
+          legacy_sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+          for folder, sz in legacy_sizes.items():
+              out_dir = os.path.join(res_dir, folder)
+              os.makedirs(out_dir, exist_ok=True)
+              src.resize((sz, sz), Image.LANCZOS).save(os.path.join(out_dir, "ic_launcher.png"))
+
+          fg_sizes = {
+              "mipmap-mdpi": 108,
+              "mipmap-hdpi": 162,
+              "mipmap-xhdpi": 216,
+              "mipmap-xxhdpi": 324,
+              "mipmap-xxxhdpi": 432,
+          }
+          for folder, sz in fg_sizes.items():
+              out_dir = os.path.join(res_dir, folder)
+              os.makedirs(out_dir, exist_ok=True)
+              canvas = Image.new("RGBA", (sz, sz), (9, 13, 22, 255))
+              inner = int(sz * 0.72)
+              resized = src.resize((inner, inner), Image.LANCZOS)
+              offset = (sz - inner) // 2
+              canvas.paste(resized, (offset, offset), resized)
+              canvas.save(os.path.join(out_dir, "ic_launcher_foreground.png"))
+
+          anydpi = os.path.join(res_dir, "mipmap-anydpi-v26")
+          os.makedirs(anydpi, exist_ok=True)
+          open(os.path.join(anydpi, "ic_launcher.xml"), "w").write(
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+              '    <background android:drawable="@color/ic_launcher_background"/>\n'
+              '    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n'
+              '</adaptive-icon>\n'
+          )
+
+          values_dir = os.path.join(res_dir, "values")
+          os.makedirs(values_dir, exist_ok=True)
+          open(os.path.join(values_dir, "ic_launcher_colors.xml"), "w").write(
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<resources>\n'
+              '    <color name="ic_launcher_background">#090D16</color>\n'
+              '</resources>\n'
+          )
+          print("Launcher icons & adaptive icons berhasil di-generate!")
+          EOF
 
       - name: Build Release APK
         run: flutter build apk --release
