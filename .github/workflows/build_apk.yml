@@ -58,9 +58,9 @@ jobs:
             flutter pub run flutter_launcher_icons:main || true
             rm -f android/app/build.gradle
           fi
-          if [ -f "android/build.gradle.kts" ]; then
-            grep -q "compileSdk = maxOf" android/build.gradle.kts || printf "\nsubprojects {\n  afterEvaluate {\n    if (plugins.hasPlugin(\"com.android.library\")) {\n      extensions.configure<com.android.build.gradle.LibraryExtension> {\n        compileSdk = maxOf(compileSdk ?: 36, 36)\n      }\n    }\n  }\n}\n" >> android/build.gradle.kts
-          fi
+          if [ -f "android/build.gradle.kts" ]; then printf '
+subprojects { plugins.withId("com.android.library") { extensions.configure<com.android.build.gradle.LibraryExtension> { compileSdk = maxOf(compileSdk ?: 36, 36) } } }
+' >> android/build.gradle.kts; fi
 
       - name: Build Release APK
         run: flutter build apk --release
