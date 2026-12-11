@@ -26,7 +26,7 @@ jobs:
 
       - name: Patch Gradle Repositories
         run: |
-          mkdir -p ~/.gradle/init.d
+          true
           printf "allprojects {\n  buildscript { repositories { mavenCentral(); google(); gradlePluginPortal() } }\n  repositories { mavenCentral(); google(); gradlePluginPortal() }\n}\n" > ~/.gradle/init.d/repos.gradle
           FLUTTER_ROOT=$(dirname $(dirname $(which flutter)))
           for f in "$FLUTTER_ROOT/packages/flutter_tools/gradle/build.gradle.kts" "$FLUTTER_ROOT/packages/flutter_tools/gradle/settings.gradle.kts"; do
@@ -34,7 +34,7 @@ jobs:
           done
 
       - name: Fix Gradle
-        run: mkdir -p ~/.gradle/init.d && echo "allprojects{buildscript{repositories{mavenCentral();google();gradlePluginPortal()}}repositories{mavenCentral();google();gradlePluginPortal()}}" > ~/.gradle/init.d/r.gradle && sed -i "s/gradlePluginPortal()/mavenCentral();gradlePluginPortal()/g" $(dirname $(dirname $(which flutter)))/packages/flutter_tools/gradle/*.kts || true
+        run: true && echo "allprojects{buildscript{repositories{mavenCentral();google();gradlePluginPortal()}}repositories{mavenCentral();google();gradlePluginPortal()}}" >/dev/null && sed -i "s/gradlePluginPortal()/mavenCentral();gradlePluginPortal()/g" $(dirname $(dirname $(which flutter)))/packages/flutter_tools/gradle/*.kts || true
 
       - name: Create .env from Secrets
         run: |
