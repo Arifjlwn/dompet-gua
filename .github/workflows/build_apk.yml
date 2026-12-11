@@ -50,12 +50,17 @@ jobs:
             grep -q "compileSdk = 35" android/build.gradle.kts || cat << 'EOF' >> android/build.gradle.kts
 
           subprojects {
-              afterEvaluate {
+              val configureSdk = Action<Project> {
                   if (plugins.hasPlugin("com.android.library")) {
                       extensions.configure<com.android.build.gradle.LibraryExtension> {
                           compileSdk = 35
                       }
                   }
+              }
+              if (state.executed) {
+                  configureSdk.execute(this)
+              } else {
+                  afterEvaluate(configureSdk)
               }
           }
           EOF
@@ -63,12 +68,17 @@ jobs:
             grep -q "compileSdkVersion 35" android/build.gradle || cat << 'EOF' >> android/build.gradle
 
           subprojects {
-              afterEvaluate { project ->
+              def configureSdk = { project ->
                   if (project.hasProperty("android")) {
                       project.android {
                           compileSdkVersion 35
                       }
                   }
+              }
+              if (state.executed) {
+                  configureSdk(it)
+              } else {
+                  afterEvaluate(configureSdk)
               }
           }
           EOF
