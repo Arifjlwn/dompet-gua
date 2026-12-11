@@ -95,14 +95,16 @@ class NfcCardReaderService {
       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
     ];
 
-    var sel = await _send(isoDep, aid8);
+    var usedAid = aid8;
+    var sel = await _sendAuto(isoDep, aid8);
     if (!_isOk(sel)) {
-      sel = await _send(isoDep, aid11);
+      usedAid = aid11;
+      sel = await _sendAuto(isoDep, aid11);
       if (!_isOk(sel)) return null;
     }
 
-    final infoRes = await _send(isoDep, [0x00, 0xB3, 0x00, 0x00, 0x3F]);
-    final balRes = await _send(isoDep, [0x00, 0xB5, 0x00, 0x00, 0x0A]);
+    final infoRes = await _sendAuto(isoDep, [0x00, 0xB3, 0x00, 0x00, 0x3F]);
+    final balRes = await _sendAuto(isoDep, [0x00, 0xB5, 0x00, 0x00, 0x0A]);
     if (!_isOk(balRes) || balRes.length < 6) return null;
 
     final balance = _leInt(balRes, 0);
@@ -110,74 +112,194 @@ class NfcCardReaderService {
         ? _bcdToCardNumber(infoRes.sublist(0, 8))
         : _bytesToUid(isoDep.identifier);
 
-    final logs = await _readMandiriLogs(isoDep, balance);
+    final logResult = await _readMandiriLogs(
+      isoDep: isoDep,
+      currentBalance: balance,
+      selectAidCmd: usedAid,
+      selRes: sel,
+      infoRes: infoRes,
+      balRes: balRes,
+    );
 
     return NfcCardInfo(
       cardNumber: cardNumber,
       provider: EWalletCardProvider.mandiriEmoney,
       balance: balance,
       lastScannedAt: DateTime.now(),
-      chipTransactions: logs,
+      chipTransactions: logResult.items,
+      debugLog: logResult.debugLog,
     );
   }
 
-  Future<List<NfcTransactionItem>> _readMandiriLogs(
-    IsoDep isoDep,
-    int currentBalance,
-  ) async {
-    // Kandidat perintah baca log Mandiri e-Money (P2=0x04 current EF adalah standar utama)
-    const probes = <({int cla, int ins, int p2, int le})>[
-      (cla: 0x00, ins: 0xB2, p2: 0x04, le: 0x1D),
-      (cla: 0x00, ins: 0xB2, p2: 0x04, le: 0x00),
-      (cla: 0x00, ins: 0xB6, p2: 0x00, le: 0x1D),
-      (cla: 0x00, ins: 0xB6, p2: 0x00, le: 0x00),
-      (cla: 0x00, ins: 0xB4, p2: 0x00, le: 0x1D),
-      (cla: 0x00, ins: 0xB8, p2: 0x00, le: 0x1D),
-      (cla: 0x80, ins: 0xB2, p2: 0x04, le: 0x00),
-      (cla: 0x00, ins: 0xB2, p2: 0x0C, le: 0x00),
-      (cla: 0x00, ins: 0xB2, p2: 0x14, le: 0x00),
-    ];
+  Future<({List<NfcTransactionItem> items, String debugLog})> _readMandiriLogs({
+    required IsoDep isoDep,
+    required int currentBalance,
+    required List<int> selectAidCmd,
+    required Uint8List selRes,
+    required Uint8List infoRes,
+    required Uint8List balRes,
+  }) async {
+    final diag = StringBuffer();
+    diag.writeln('AID:${selectAidCmd.length == 13 ? "8B" : "11B"} SW:${_sw(selRes)} L:${selRes.length}');
+    diag.writeln('B3 SW:${_sw(infoRes)} L:${infoRes.length}');
+    diag.writeln('B5 SW:${_sw(balRes)} HEX:${_hex(balRes)} BAL:$currentBalance');
 
-    ({int cla, int ins, int p2, int le})? activeCmd;
+    final rawRecords = <Uint8List>[];
+    String? matchedSource;
 
-    for (final cmd in probes) {
-      final res = await _sendLogCmd(isoDep, cmd.cla, cmd.ins, 1, cmd.p2, cmd.le);
-      if (_isOk(res) && res.length >= 14) {
-        final body = res.sublist(0, res.length - 2);
-        if (!body.every((b) => b == 0x00 || b == 0xFF)) {
-          activeCmd = cmd;
-          break;
+    // A. Probe READ RECORD (00 B2) pada current EF (0x04) dan SFI 1..12
+    const sfis = [0x04, 0x0C, 0x14, 0x1C, 0x24, 0x2C, 0x34, 0x3C, 0x44, 0x4C, 0x54, 0x5C, 0x64];
+    for (final p2 in sfis) {
+      final res = await _probeWithFallbackLe(isoDep, 0x00, 0xB2, 0x01, p2);
+      final sw = _sw(res);
+      if (_isOkData(res, minPayload: 8)) {
+        matchedSource = 'B2 P2=${_bHex(p2)}';
+        rawRecords.add(res.sublist(0, res.length - 2));
+        for (int rec = 2; rec <= 20; rec++) {
+          final r = await _probeWithFallbackLe(isoDep, 0x00, 0xB2, rec, p2);
+          if (!_isOkData(r, minPayload: 8)) break;
+          final body = r.sublist(0, r.length - 2);
+          if (!body.every((b) => b == 0x00 || b == 0xFF)) {
+            rawRecords.add(body);
+          }
+        }
+        break;
+      } else if (sw != '6A82' && sw != '6D00' && sw != '6A83' && sw != 'EMPTY') {
+        diag.writeln('B2 01 ${_bHex(p2)} -> $sw');
+      }
+    }
+
+    // B. Probe INS proprietary Mandiri (B0, B1, B4, B6, B7, B8, B9, BA, BB, BC, BD, BE, BF)
+    if (rawRecords.isEmpty) {
+      const insList = [0xB6, 0xB8, 0xB4, 0xB7, 0xB9, 0xB0, 0xB1, 0xBA, 0xBB, 0xBC, 0xBD, 0xBE, 0xBF];
+      for (final ins in insList) {
+        final candidates = <List<int>>[
+          [0x00, ins, 0x00, 0x00],
+          [0x00, ins, 0x01, 0x00],
+          [0x00, ins, 0x00, 0x01],
+        ];
+        for (final c in candidates) {
+          final res = await _probeWithFallbackLe(isoDep, c[0], c[1], c[2], c[3]);
+          final sw = _sw(res);
+          if (_isOkData(res, minPayload: 8)) {
+            final firstBody = res.sublist(0, res.length - 2);
+            matchedSource = '${_bHex(ins)} P1=${_bHex(c[2])} P2=${_bHex(c[3])}';
+            rawRecords.add(firstBody);
+            // Coba baca record berikutnya jika P1 atau P2 adalah index
+            final incP1 = c[2] == 0x01 || c[3] == 0x00;
+            for (int idx = 1; idx <= 20; idx++) {
+              final nextP1 = incP1 ? (c[2] + idx) : c[2];
+              final nextP2 = incP1 ? c[3] : (c[3] + idx);
+              final r = await _probeWithFallbackLe(isoDep, 0x00, ins, nextP1, nextP2);
+              if (!_isOkData(r, minPayload: 8)) break;
+              final body = r.sublist(0, r.length - 2);
+              if (body.every((b) => b == 0x00 || b == 0xFF)) continue;
+              if (_hex(body) == _hex(firstBody)) break;
+              rawRecords.add(body);
+            }
+            break;
+          } else if (sw != '6D00' && sw != '6E00' && sw != 'EMPTY') {
+            diag.writeln('${_bHex(ins)} ${_bHex(c[2])}${_bHex(c[3])} -> $sw');
+            if (sw == '6D00') break;
+          }
+          if (sw == '6D00') break;
+        }
+        if (rawRecords.isNotEmpty) break;
+      }
+    }
+
+    // C. Probe SELECT EF umum (0001..0004, 0010, 0011, EF01..EF04) lalu READ RECORD
+    if (rawRecords.isEmpty) {
+      const fids = <List<int>>[
+        [0x00, 0x01], [0x00, 0x02], [0x00, 0x03], [0x00, 0x04],
+        [0x00, 0x10], [0x00, 0x11], [0xEF, 0x01], [0xEF, 0x02],
+      ];
+      for (final fid in fids) {
+        final s = await _sendAuto(isoDep, [0x00, 0xA4, 0x02, 0x00, 0x02, fid[0], fid[1]]);
+        if (_isOk(s)) {
+          diag.writeln('EF ${_bHex(fid[0])}${_bHex(fid[1])} OK');
+          final r1 = await _probeWithFallbackLe(isoDep, 0x00, 0xB2, 0x01, 0x04);
+          if (_isOkData(r1, minPayload: 8)) {
+            matchedSource = 'EF ${_bHex(fid[0])}${_bHex(fid[1])} B2';
+            rawRecords.add(r1.sublist(0, r1.length - 2));
+            for (int rec = 2; rec <= 20; rec++) {
+              final r = await _probeWithFallbackLe(isoDep, 0x00, 0xB2, rec, 0x04);
+              if (!_isOkData(r, minPayload: 8)) break;
+              final body = r.sublist(0, r.length - 2);
+              if (!body.every((b) => b == 0x00 || b == 0xFF)) {
+                rawRecords.add(body);
+              }
+            }
+            break;
+          }
         }
       }
     }
 
-    if (activeCmd == null) return [];
+    if (matchedSource != null) {
+      diag.writeln('MATCH: $matchedSource (${rawRecords.length} recs)');
+      for (int i = 0; i < rawRecords.length && i < 3; i++) {
+        diag.writeln('R${i + 1}(${rawRecords[i].length}): ${_hex(rawRecords[i])}');
+      }
+    } else {
+      diag.writeln('MATCH: NONE');
+    }
+
+    final decodedItems = _decodeAllRecords(rawRecords, currentBalance);
+    diag.writeln('DECODED: ${decodedItems.length}');
+
+    return (items: decodedItems, debugLog: diag.toString().trim());
+  }
+
+  Future<Uint8List> _probeWithFallbackLe(
+    IsoDep isoDep,
+    int cla,
+    int ins,
+    int p1,
+    int p2,
+  ) async {
+    var res = await _sendAuto(isoDep, [cla, ins, p1, p2, 0x00]);
+    if (_sw(res) == '6700') {
+      for (final le in [0x1D, 0x17, 0x10, 0x20, 0x32]) {
+        res = await _sendAuto(isoDep, [cla, ins, p1, p2, le]);
+        if (_sw(res) != '6700') break;
+      }
+    }
+    return res;
+  }
+
+  Future<Uint8List> _sendAuto(IsoDep isoDep, List<int> apdu) async {
+    var res = await _send(isoDep, apdu);
+    if (res.length >= 2 && res[res.length - 2] == 0x6C && apdu.length >= 5) {
+      final retry = List<int>.from(apdu);
+      retry[retry.length - 1] = res[res.length - 1];
+      res = await _send(isoDep, retry);
+    }
+    if (res.length >= 2 && res[res.length - 2] == 0x61) {
+      final len = res[res.length - 1];
+      res = await _send(isoDep, [0x00, 0xC0, 0x00, 0x00, len]);
+    }
+    return res;
+  }
+
+  List<NfcTransactionItem> _decodeAllRecords(
+    List<Uint8List> rawRecords,
+    int currentBalance,
+  ) {
+    if (rawRecords.isEmpty) return [];
 
     final items = <NfcTransactionItem>[];
     final now = DateTime.now();
     int runningBalance = currentBalance;
 
-    for (int rec = 1; rec <= 25; rec++) {
-      final res = await _sendLogCmd(
-        isoDep,
-        activeCmd.cla,
-        activeCmd.ins,
-        rec,
-        activeCmd.p2,
-        activeCmd.le,
-      );
-      if (!_isOk(res) || res.length < 14) break;
-
-      final data = res.sublist(0, res.length - 2);
-      if (data.every((b) => b == 0x00 || b == 0xFF)) continue;
-
+    for (int i = 0; i < rawRecords.length; i++) {
+      final data = rawRecords[i];
       final decoded = _decodeMandiriRecord(
         data: data,
-        index: rec,
-        fallbackTime: now.subtract(Duration(hours: rec * 12)),
+        index: i + 1,
+        fallbackTime: now.subtract(Duration(hours: (i + 1) * 12)),
         fallbackBalance: runningBalance,
       );
-
       if (decoded != null) {
         items.add(decoded);
         runningBalance = (decoded.balanceAfter - decoded.amount).clamp(0, 100000000);
@@ -187,30 +309,15 @@ class NfcCardReaderService {
     return items;
   }
 
-  Future<Uint8List> _sendLogCmd(
-    IsoDep isoDep,
-    int cla,
-    int ins,
-    int rec,
-    int p2,
-    int le,
-  ) async {
-    var res = await _send(isoDep, [cla, ins, rec, p2, le]);
-    if (res.length >= 2 && res[res.length - 2] == 0x6C) {
-      final exactLen = res[res.length - 1];
-      res = await _send(isoDep, [cla, ins, rec, p2, exactLen]);
-    }
-    return res;
-  }
-
   NfcTransactionItem? _decodeMandiriRecord({
     required Uint8List data,
     required int index,
     required DateTime fallbackTime,
     required int fallbackBalance,
   }) {
-    // Layout 1 (Standar 29-byte e-Money):
-    // [0]=type, [1..4]=LE amount, [5..8]=LE balanceAfter, [9..14]=timestamp, [15..28]=SAM/terminal
+    if (data.length < 10) return null;
+
+    // Layout 1: [0]=type, [1..4]=LE amount, [5..8]=LE balanceAfter, [9..14]=ts, [15..]=terminal
     final type1 = data[0];
     final amt1 = _leInt(data, 1);
     final bal1 = data.length >= 9 ? _leInt(data, 5) : 0;
@@ -232,8 +339,7 @@ class NfcCardReaderService {
       );
     }
 
-    // Layout 2 (Timestamp di depan):
-    // [0..3]=timestamp, [4]=type, [5..8]=LE amount, [9..12]=LE balanceAfter, [13..]=terminal
+    // Layout 2: [0..3]=ts, [4]=type, [5..8]=LE amount, [9..12]=LE balanceAfter, [13..]=terminal
     if (data.length >= 13) {
       final type2 = data[4];
       final amt2 = _leInt(data, 5);
@@ -261,7 +367,6 @@ class NfcCardReaderService {
   }
 
   DateTime? _tryParseTimestamp(Uint8List data, int offset) {
-    // 1. Format BCD YY MM DD HH MM SS (6 byte)
     if (offset + 6 <= data.length) {
       final yy = _bcdByte(data[offset]);
       final mm = _bcdByte(data[offset + 1]);
@@ -274,20 +379,25 @@ class NfcCardReaderService {
         return DateTime(2000 + yy, mm, dd, hh, mi, ss);
       }
 
-      // 2. Format Raw Hex Byte YY MM DD HH MM SS
-      final rYy = data[offset];
-      final rMm = data[offset + 1];
-      final rDd = data[offset + 2];
-      final rHh = data[offset + 3];
-      final rMi = data[offset + 4];
-      final rSs = data[offset + 5];
-
-      if (_validDate(2000 + rYy, rMm, rDd, rHh, rMi, rSs)) {
-        return DateTime(2000 + rYy, rMm, rDd, rHh, rMi, rSs);
+      if (_validDate(
+        2000 + data[offset],
+        data[offset + 1],
+        data[offset + 2],
+        data[offset + 3],
+        data[offset + 4],
+        data[offset + 5],
+      )) {
+        return DateTime(
+          2000 + data[offset],
+          data[offset + 1],
+          data[offset + 2],
+          data[offset + 3],
+          data[offset + 4],
+          data[offset + 5],
+        );
       }
     }
 
-    // 3. Unix timestamp 4-byte (LE / BE)
     if (offset + 4 <= data.length) {
       final leSec = _leInt(data, offset);
       if (leSec >= 1420070400 && leSec <= 2051222400) {
@@ -344,16 +454,16 @@ class NfcCardReaderService {
 
   // 2. BCA FLAZZ
   Future<NfcCardInfo?> _tryBcaFlazz(IsoDep isoDep) async {
-    final sel = await _send(isoDep, [
+    final sel = await _sendAuto(isoDep, [
       0x00, 0xA4, 0x04, 0x00, 0x0B,
       0xA0, 0x00, 0x00, 0x06, 0x14, 0x04, 0x46, 0x6C, 0x61, 0x7A, 0x7A,
     ]);
     if (!_isOk(sel)) return null;
 
-    final balRes = await _send(isoDep, [0x80, 0x5C, 0x00, 0x02, 0x04]);
+    final balRes = await _sendAuto(isoDep, [0x80, 0x5C, 0x00, 0x02, 0x04]);
     if (!_isOk(balRes) || balRes.length < 6) return null;
 
-    final numRes = await _send(isoDep, [0x80, 0xB0, 0x00, 0x00, 0x10]);
+    final numRes = await _sendAuto(isoDep, [0x80, 0xB0, 0x00, 0x00, 0x10]);
     final cardNumber = _isOk(numRes) && numRes.length >= 10
         ? _bcdToCardNumber(numRes.sublist(0, 8))
         : _bytesToUid(isoDep.identifier);
@@ -368,13 +478,13 @@ class NfcCardReaderService {
 
   // 3. BNI TAPCASH
   Future<NfcCardInfo?> _tryBniTapCash(IsoDep isoDep) async {
-    final sel = await _send(isoDep, [
+    final sel = await _sendAuto(isoDep, [
       0x00, 0xA4, 0x04, 0x00, 0x08,
       0xA0, 0x00, 0x42, 0x4E, 0x49, 0x10, 0x00, 0x01,
     ]);
     if (!_isOk(sel)) return null;
 
-    final purse = await _send(isoDep, [0x90, 0x32, 0x03, 0x00, 0x00]);
+    final purse = await _sendAuto(isoDep, [0x90, 0x32, 0x03, 0x00, 0x00]);
     if (!_isOk(purse) || purse.length < 18) return null;
 
     return NfcCardInfo(
@@ -387,14 +497,14 @@ class NfcCardReaderService {
 
   // 4. BRI BRIZZI
   Future<NfcCardInfo?> _tryBriBrizzi(IsoDep isoDep) async {
-    final sel = await _send(isoDep, [
+    final sel = await _sendAuto(isoDep, [
       0x00, 0xA4, 0x04, 0x00, 0x0B,
       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02,
     ]);
     if (!_isOk(sel)) return null;
 
-    final numRes = await _send(isoDep, [0x00, 0xB2, 0x01, 0x0C, 0x00]);
-    final balRes = await _send(isoDep, [0x00, 0xB2, 0x02, 0x0C, 0x00]);
+    final numRes = await _sendAuto(isoDep, [0x00, 0xB2, 0x01, 0x0C, 0x00]);
+    final balRes = await _sendAuto(isoDep, [0x00, 0xB2, 0x02, 0x0C, 0x00]);
     if (!_isOk(balRes) || balRes.length < 6) return null;
 
     final cardNumber = _isOk(numRes) && numRes.length >= 13
@@ -492,6 +602,18 @@ class NfcCardReaderService {
       res[res.length - 2] == 0x90 &&
       res[res.length - 1] == 0x00;
 
+  bool _isOkData(Uint8List res, {int minPayload = 4}) =>
+      _isOk(res) && res.length >= minPayload + 2;
+
+  String _sw(Uint8List res) {
+    if (res.length < 2) return 'EMPTY';
+    return '${_bHex(res[res.length - 2])}${_bHex(res[res.length - 1])}';
+  }
+
+  String _bHex(int v) => v.toRadixString(16).padLeft(2, '0').toUpperCase();
+
+  String _hex(Uint8List bytes) => bytes.map(_bHex).join();
+
   int _leInt(Uint8List b, int offset) =>
       b[offset] |
       (b[offset + 1] << 8) |
@@ -515,7 +637,5 @@ class NfcCardReaderService {
     return '${s.substring(0, 4)} ${s.substring(4, 8)} ${s.substring(8, 12)} ${s.substring(12, 16)}';
   }
 
-  String _bytesToUid(Uint8List bytes) => bytes
-      .map((e) => e.toRadixString(16).padLeft(2, '0').toUpperCase())
-      .join(' ');
+  String _bytesToUid(Uint8List bytes) => bytes.map(_bHex).join(' ');
 }

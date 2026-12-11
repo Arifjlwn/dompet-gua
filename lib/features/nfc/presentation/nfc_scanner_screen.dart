@@ -572,14 +572,45 @@ class _NfcScannerScreenState extends ConsumerState<NfcScannerScreen> {
           const SizedBox(height: 12),
           if (items.isEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 24),
+              padding: const EdgeInsets.symmetric(vertical: 20),
               child: Center(
-                child: Text(
-                  _historyTab == 0
-                      ? 'Chip kartu ini tidak menyediakan log transaksi mentah.\nGunakan tab Tersimpan untuk pantau selisih saldo otomatis.'
-                      : 'Belum ada riwayat tersimpan. Pindai ulang kartu setelah bertransaksi.',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.5),
+                child: Column(
+                  children: [
+                    Text(
+                      _historyTab == 0
+                          ? (card.provider.maxChipRecords > 0
+                              ? 'Log chip belum terbaca untuk revisi kartu ini.\nSalin diagnostik di bawah untuk kalibrasi parser.'
+                              : 'Chip kartu ini tidak menyediakan log transaksi mentah.\nGunakan tab Tersimpan untuk pantau selisih saldo otomatis.')
+                          : 'Belum ada riwayat tersimpan. Pindai ulang kartu setelah bertransaksi.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                        height: 1.5,
+                      ),
+                    ),
+                    if (_historyTab == 0 && card.debugLog != null) ...[
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: card.debugLog!));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Diagnostik chip disalin ke clipboard!'),
+                              duration: Duration(seconds: 2),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.copy_rounded, size: 14),
+                        label: const Text('Salin Diagnostik Chip', style: TextStyle(fontSize: 12)),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.primary,
+                          side: const BorderSide(color: AppColors.primary),
+                          shape: const StadiumBorder(),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             )

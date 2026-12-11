@@ -110,6 +110,7 @@ class NfcNotifier extends StateNotifier<NfcState> {
           ? incoming.chipTransactions
           : oldCard.chipTransactions,
       savedTransactions: mergedSaved,
+      debugLog: incoming.debugLog ?? oldCard.debugLog,
     );
 
     state = state.copyWith(

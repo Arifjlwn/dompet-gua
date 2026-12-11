@@ -86,6 +86,7 @@ class NfcCardInfo {
   final DateTime lastScannedAt;
   final List<NfcTransactionItem> chipTransactions;
   final List<NfcTransactionItem> savedTransactions;
+  final String? debugLog;
 
   const NfcCardInfo({
     required this.cardNumber,
@@ -95,6 +96,7 @@ class NfcCardInfo {
     required this.lastScannedAt,
     this.chipTransactions = const [],
     this.savedTransactions = const [],
+    this.debugLog,
   });
 
   String get titleLabel =>
@@ -110,6 +112,7 @@ class NfcCardInfo {
     DateTime? lastScannedAt,
     List<NfcTransactionItem>? chipTransactions,
     List<NfcTransactionItem>? savedTransactions,
+    String? debugLog,
   }) {
     return NfcCardInfo(
       cardNumber: cardNumber ?? this.cardNumber,
@@ -119,6 +122,7 @@ class NfcCardInfo {
       lastScannedAt: lastScannedAt ?? this.lastScannedAt,
       chipTransactions: chipTransactions ?? this.chipTransactions,
       savedTransactions: savedTransactions ?? this.savedTransactions,
+      debugLog: debugLog ?? this.debugLog,
     );
   }
 }
