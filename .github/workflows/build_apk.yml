@@ -1,49 +1,113 @@
 name: Build DompetGua APK
+
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - name: Checkout Repository
+        uses: actions/checkout@v5
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v5
         with:
-          distribution: temurin
-          java-version: "17"
-      - uses: subosito/flutter-action@v2
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter SDK
+        uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          channel: 'stable'
           cache: true
-      - name: Patch Gradle
+
+      - name: Patch Gradle Repositories
         run: |
-          FR=$(dirname $(dirname $(which flutter)))
-          for f in "$FR/packages/flutter_tools/gradle/build.gradle.kts" "$FR/packages/flutter_tools/gradle/settings.gradle.kts"; do
-            [ -f "$f" ] && sed -i "s/gradlePluginPortal()/mavenCentral()\\n        gradlePluginPortal()/g" "$f"
-          done
-      - name: Create Env
+          python3 - << 'EOF'
+          import os, shutil
+          root = os.path.dirname(os.path.dirname(shutil.which("flutter")))
+          for rel in [
+              "packages/flutter_tools/gradle/build.gradle.kts",
+              "packages/flutter_tools/gradle/settings.gradle.kts",
+          ]:
+              p = os.path.join(root, rel)
+              if os.path.exists(p):
+                  s = open(p).read()
+                  if "mavenCentral()\n        gradlePluginPortal()" not in s:
+                      s = s.replace("gradlePluginPortal()", "mavenCentral()\n        gradlePluginPortal()")
+                      open(p, "w").write(s)
+          EOF
+
+      - name: Create .env from Secrets
         run: |
-          echo "SUPABASE_URL=${{ secrets.SUPABASE_URL }}" >> .env
+          echo "SUPABASE_URL=${{ secrets.SUPABASE_URL }}" > .env
           echo "SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}" >> .env
-      - run: flutter pub get
-      - run: flutter analyze lib --no-fatal-infos
-      - name: Setup Android
+
+      - name: Install Dependencies
+        run: flutter pub get
+
+      - name: Cek Error Cepat
+        run: flutter analyze lib --no-fatal-infos
+
+      - name: Generate & Patch Android Folder
         run: |
-          [ -d android ] || flutter create . --platforms=android --project-name dompet_gua --org id.dompetgua
-          sed -i "s/android:label=\\"dompet_gua\\"/android:label=\\"DompetGua\\"/g" android/app/src/main/AndroidManifest.xml
-          grep -q INTERNET android/app/src/main/AndroidManifest.xml || sed -i "s/<application/<uses-permission android:name=\\"android.permission.INTERNET\\"\/>\\n    <application/" android/app/src/main/AndroidManifest.xml
-          grep -q NFC android/app/src/main/AndroidManifest.xml || sed -i "s/<application/<uses-permission android:name=\\"android.permission.NFC\\"\/>\\n    <application/" android/app/src/main/AndroidManifest.xml
-          if [ -f assets/icon/app_icon.png ] && [ -f flutter_launcher_icons.yaml ]; then
+          if [ ! -d "android" ]; then
+            flutter create . --platforms=android --project-name dompet_gua --org id.dompetgua
+          fi
+
+          python3 - << 'EOF'
+          import os, re
+
+          manifest = "android/app/src/main/AndroidManifest.xml"
+          if os.path.exists(manifest):
+              s = open(manifest).read()
+              s = s.replace('android:label="dompet_gua"', 'android:label="DompetGua"')
+              for perm in [
+                  '<uses-permission android:name="android.permission.INTERNET"/>',
+                  '<uses-permission android:name="android.permission.NFC"/>',
+              ]:
+                  if perm not in s:
+                      s = s.replace("<application", f"{perm}\n    <application", 1)
+              open(manifest, "w").write(s)
+
+          gradle_kts = "android/build.gradle.kts"
+          if os.path.exists(gradle_kts):
+              s = open(gradle_kts).read()
+              patch = (
+                  'subprojects {\n'
+                  '    afterEvaluate {\n'
+                  '        if (plugins.hasPlugin("com.android.library")) {\n'
+                  '            extensions.configure<com.android.build.gradle.LibraryExtension> {\n'
+                  '                compileSdk = maxOf(compileSdk ?: 36, 36)\n'
+                  '            }\n'
+                  '        }\n'
+                  '    }\n'
+                  '}\n\n'
+              )
+              if "compileSdk = maxOf" not in s:
+                  s = re.sub(
+                      r'(subprojects\s*\{\s*project\.evaluationDependsOn\(":app"\))',
+                      patch + r'\1',
+                      s,
+                      count=1,
+                  )
+                  open(gradle_kts, "w").write(s)
+          EOF
+
+          if [ -f "assets/icon/app_icon.png" ] && [ -f "flutter_launcher_icons.yaml" ]; then
             echo "minSdkVersion 24" > android/app/build.gradle
             flutter pub run flutter_launcher_icons:main || true
             rm -f android/app/build.gradle
           fi
-          if [ -f android/build.gradle.kts ]; then
-            echo "subprojects { plugins.withId(\\"com.android.library\\") { extensions.configure<com.android.build.gradle.LibraryExtension> { compileSdk = maxOf(compileSdk ?: 36, 36) } } }" >> android/build.gradle.kts
-          fi
-      - run: flutter build apk --release
-      - uses: actions/upload-artifact@v5
+
+      - name: Build Release APK
+        run: flutter build apk --release
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v5
         with:
           name: DompetGua-Android-APK
           path: build/app/outputs/flutter-apk/app-release.apk
