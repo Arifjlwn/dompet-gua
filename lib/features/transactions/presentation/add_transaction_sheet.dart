@@ -383,7 +383,7 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
                   border: Border.all(color: AppColors.danger),
                 ),
                 child: Text(
-                  'Saldo ${activeWallet!.name} tidak cukup (${CurrencyFormatter.format(activeWallet.balance)}).',
+                  'Saldo ${activeWallet.name} tidak cukup (${CurrencyFormatter.format(activeWallet.balance)}).',
                   style: const TextStyle(
                       color: AppColors.danger,
                       fontSize: 11,
