@@ -33,6 +33,9 @@ jobs:
             [ -f "$f" ] && sed -i "s/gradlePluginPortal()/mavenCentral()\n        gradlePluginPortal()/g" "$f"
           done
 
+      - name: Fix Gradle
+        run: mkdir -p ~/.gradle/init.d && echo "allprojects{buildscript{repositories{mavenCentral();google();gradlePluginPortal()}}repositories{mavenCentral();google();gradlePluginPortal()}}" > ~/.gradle/init.d/r.gradle && sed -i "s/gradlePluginPortal()/mavenCentral();gradlePluginPortal()/g" $(dirname $(dirname $(which flutter)))/packages/flutter_tools/gradle/*.kts || true
+
       - name: Create .env from Secrets
         run: |
           echo "SUPABASE_URL=${{ secrets.SUPABASE_URL }}" >> .env
@@ -49,6 +52,7 @@ jobs:
           if [ ! -d "android" ]; then
             flutter create . --platforms=android --project-name dompet_gua --org id.dompetgua
           fi
+          echo "minSdkVersion 24" > android/app/build.gradle && flutter pub run flutter_launcher_icons:main && rm -f android/app/build.gradle
           grep -q "android.permission.INTERNET" android/app/src/main/AndroidManifest.xml || sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
           grep -q "android.permission.NFC" android/app/src/main/AndroidManifest.xml || sed -i 's/<application/<uses-permission android:name="android.permission.NFC"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
           if [ -f "assets/icon/app_icon.png" ] && [ -f "flutter_launcher_icons.yaml" ]; then
