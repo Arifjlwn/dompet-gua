@@ -45,15 +45,15 @@ jobs:
           grep -q "android.permission.NFC" android/app/src/main/AndroidManifest.xml || \
           sed -i 's/<application/<uses-permission android:name="android.permission.NFC"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
 
-          # Paksa compileSdk 35 untuk semua sub-plugin (mengatasi nfc_manager compileSdk 31)
+          # Pastikan semua sub-plugin minimal compileSdk 36 (aman untuk nfc_manager & url_launcher_android)
           if [ -f "android/build.gradle.kts" ]; then
-            grep -q "compileSdk = 35" android/build.gradle.kts || cat << 'EOF' >> android/build.gradle.kts
+            grep -q "compileSdk = maxOf" android/build.gradle.kts || cat << 'EOF' >> android/build.gradle.kts
 
           subprojects {
               val configureSdk = Action<Project> {
                   if (plugins.hasPlugin("com.android.library")) {
                       extensions.configure<com.android.build.gradle.LibraryExtension> {
-                          compileSdk = 35
+                          compileSdk = maxOf(compileSdk ?: 36, 36)
                       }
                   }
               }
@@ -65,13 +65,13 @@ jobs:
           }
           EOF
           elif [ -f "android/build.gradle" ]; then
-            grep -q "compileSdkVersion 35" android/build.gradle || cat << 'EOF' >> android/build.gradle
+            grep -q "Math.max" android/build.gradle || cat << 'EOF' >> android/build.gradle
 
           subprojects {
               def configureSdk = { project ->
                   if (project.hasProperty("android")) {
                       project.android {
-                          compileSdkVersion 35
+                          compileSdkVersion Math.max((compileSdkVersion ?: 36) as int, 36)
                       }
                   }
               }
