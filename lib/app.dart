@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'core/constants/app_colors.dart';
 import 'core/constants/app_icons.dart';
+import 'core/providers/user_prefs_provider.dart';
 import 'core/services/app_update_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/utils/cycle_date_helper.dart';
@@ -11,6 +12,7 @@ import 'core/widgets/app_svg_icon.dart';
 import 'core/widgets/dompet_gua_logo.dart';
 import 'features/analytics/presentation/analytics_screen.dart';
 import 'features/auth/presentation/maintenance_screen.dart';
+import 'features/auth/presentation/onboarding_setup_screen.dart';
 import 'features/auth/presentation/welcome_auth_screen.dart';
 import 'features/auth/presentation/widgets/system_announcement_banner.dart';
 import 'features/auth/providers/auth_provider.dart';
@@ -50,35 +52,54 @@ class DompetGuaApp extends StatelessWidget {
           ),
         );
       },
-      home: const _AuthAndMaintenanceGate(),
+      home: const _RootNavigationGate(),
     );
   }
 }
 
-class _AuthAndMaintenanceGate extends ConsumerWidget {
-  const _AuthAndMaintenanceGate();
+class _RootNavigationGate extends ConsumerWidget {
+  const _RootNavigationGate();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final prefs = ref.watch(userPrefsProvider);
     final sysStatus = ref.watch(systemStatusProvider).valueOrNull;
-    if (sysStatus != null && sysStatus.isMaintenance) {
+
+    if (!prefs.loaded) {
+      return const Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    // Admin tetap bisa masuk untuk mematikan Mode Maintenance
+    if (sysStatus != null && sysStatus.isMaintenance && !prefs.isAdmin) {
       return MaintenanceScreen(status: sysStatus);
     }
 
     final sessionAsync = ref.watch(authSessionProvider);
-    return sessionAsync.when(
-      loading: () => const Scaffold(
-        backgroundColor: AppColors.background,
-        body: Center(child: CircularProgressIndicator()),
-      ),
-      error: (_, __) => const WelcomeAuthScreen(),
-      data: (session) {
-        if (session == null) {
-          return const WelcomeAuthScreen();
-        }
-        return const MainShell();
-      },
-    );
+    final session = sessionAsync.valueOrNull;
+
+    if (session == null && !prefs.isGuestMode) {
+      if (sessionAsync.isLoading) {
+        return const Scaffold(
+          backgroundColor: AppColors.background,
+          body: Center(child: CircularProgressIndicator()),
+        );
+      }
+      return const WelcomeAuthScreen();
+    }
+
+    if (session != null) {
+      Future.microtask(
+          () => ref.read(userPrefsProvider.notifier).syncCloudProfile());
+    }
+
+    if (!prefs.isSetupDone) {
+      return const OnboardingSetupScreen();
+    }
+
+    return const MainShell();
   }
 }
 
@@ -145,7 +166,23 @@ class _MainShellState extends ConsumerState<MainShell> {
   @override
   Widget build(BuildContext context) {
     final settingsAsync = ref.watch(settingsProvider);
+    final isOjolEnabled = ref.watch(userPrefsProvider).isOjolEnabled;
     final fmt = DateFormat('dd MMM');
+
+    final pages = isOjolEnabled
+        ? const [
+            DashboardScreen(),
+            InstallmentsScreen(),
+            OjolScreen(),
+            AnalyticsScreen(),
+          ]
+        : const [
+            DashboardScreen(),
+            InstallmentsScreen(),
+            AnalyticsScreen(),
+          ];
+
+    final safeIndex = _index >= pages.length ? 0 : _index;
 
     return Scaffold(
       resizeToAvoidBottomInset: false,
@@ -189,13 +226,8 @@ class _MainShellState extends ConsumerState<MainShell> {
             ),
             Expanded(
               child: IndexedStack(
-                index: _index,
-                children: const [
-                  DashboardScreen(),
-                  InstallmentsScreen(),
-                  OjolScreen(),
-                  AnalyticsScreen(),
-                ],
+                index: safeIndex,
+                children: pages,
               ),
             ),
           ],
@@ -218,29 +250,37 @@ class _MainShellState extends ConsumerState<MainShell> {
         child:
             const AppSvgIcon(AppIcons.plus, size: 26, color: AppColors.background),
       ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+      floatingActionButtonLocation: isOjolEnabled
+          ? FloatingActionButtonLocation.centerDocked
+          : FloatingActionButtonLocation.endFloat,
       bottomNavigationBar: BottomAppBar(
         height: 66,
         padding: const EdgeInsets.symmetric(horizontal: 8),
         color: AppColors.surface,
-        shape: const CircularNotchedRectangle(),
+        shape: isOjolEnabled ? const CircularNotchedRectangle() : null,
         notchMargin: 8,
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            _navItem(0, AppIcons.home, 'Beranda'),
-            _navItem(1, AppIcons.calendar, 'Cicilan'),
-            const SizedBox(width: 52),
-            _navItem(2, AppIcons.bike, 'Ojol'),
-            _navItem(3, AppIcons.chart, 'Analisa'),
-          ],
+          children: isOjolEnabled
+              ? [
+                  _navItem(0, AppIcons.home, 'Beranda', safeIndex),
+                  _navItem(1, AppIcons.calendar, 'Cicilan', safeIndex),
+                  const SizedBox(width: 52),
+                  _navItem(2, AppIcons.bike, 'Ojol', safeIndex),
+                  _navItem(3, AppIcons.chart, 'Analisa', safeIndex),
+                ]
+              : [
+                  _navItem(0, AppIcons.home, 'Beranda', safeIndex),
+                  _navItem(1, AppIcons.calendar, 'Cicilan', safeIndex),
+                  _navItem(2, AppIcons.chart, 'Analisa', safeIndex),
+                ],
         ),
       ),
     );
   }
 
-  Widget _navItem(int idx, String svg, String label) {
-    final active = _index == idx;
+  Widget _navItem(int idx, String svg, String label, int currentIdx) {
+    final active = currentIdx == idx;
     final color = active ? AppColors.primary : AppColors.textSecondary;
     return Expanded(
       child: InkWell(

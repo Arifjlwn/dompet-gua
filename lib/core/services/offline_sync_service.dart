@@ -13,6 +13,8 @@ class OfflineSyncService {
   static const installmentsCacheKey = 'dompetgua_cache_installments_v1';
   static const settingsCacheKey = 'dompetgua_cache_settings_v1';
   static const systemStatusCacheKey = 'dompetgua_cache_system_status_v1';
+  static bool get isLocalOnly =>
+      Supabase.instance.client.auth.currentSession == null;
   
 
   static final _rng = Random.secure();

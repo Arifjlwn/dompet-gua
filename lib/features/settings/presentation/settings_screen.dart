@@ -5,6 +5,8 @@ import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/providers/offline_sync_provider.dart';
+import '../../../core/providers/user_prefs_provider.dart';
+import '../../admin/presentation/admin_dashboard_screen.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/cycle_date_helper.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -337,6 +339,29 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 },
                 onSignOutTap: _confirmSignOut,
               ),
+              
+              if (ref.watch(userPrefsProvider).isAdmin) ...[
+                const SizedBox(height: 14),
+                SettingsSectionCard(
+                  title: 'KONTROL PEMBUAT APLIKASI',
+                  icon: Icons.admin_panel_settings_rounded,
+                  children: [
+                    SettingsActionTile(
+                      icon: Icons.public_rounded,
+                      accentColor: AppColors.warning,
+                      title: 'Admin Command Center',
+                      subtitle:
+                          'Lihat pengguna terdaftar, peta sebaran & mode maintenance',
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => const AdminDashboardScreen()),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              
               const SizedBox(height: 16),
 
               SettingsSectionCard(

@@ -1,0 +1,194 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+class UserPrefsState {
+  final bool loaded;
+  final bool isGuestMode;
+  final bool isSetupDone;
+  final String fullName;
+  final bool isOjolEnabled;
+  final bool isAdmin;
+
+  const UserPrefsState({
+    this.loaded = false,
+    this.isGuestMode = false,
+    this.isSetupDone = false,
+    this.fullName = '',
+    this.isOjolEnabled = true,
+    this.isAdmin = false,
+  });
+
+  UserPrefsState copyWith({
+    bool? loaded,
+    bool? isGuestMode,
+    bool? isSetupDone,
+    String? fullName,
+    bool? isOjolEnabled,
+    bool? isAdmin,
+  }) {
+    return UserPrefsState(
+      loaded: loaded ?? this.loaded,
+      isGuestMode: isGuestMode ?? this.isGuestMode,
+      isSetupDone: isSetupDone ?? this.isSetupDone,
+      fullName: fullName ?? this.fullName,
+      isOjolEnabled: isOjolEnabled ?? this.isOjolEnabled,
+      isAdmin: isAdmin ?? this.isAdmin,
+    );
+  }
+}
+
+class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
+  static const _kGuest = 'dg_pref_guest_v1';
+  static const _kSetup = 'dg_pref_setup_v1';
+  static const _kName = 'dg_pref_name_v1';
+  static const _kOjol = 'dg_pref_ojol_v1';
+  static const _kAdmin = 'dg_pref_admin_v1';
+
+  UserPrefsNotifier() : super(const UserPrefsState()) {
+    _load();
+  }
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    state = UserPrefsState(
+      loaded: true,
+      isGuestMode: prefs.getBool(_kGuest) ?? false,
+      isSetupDone: prefs.getBool(_kSetup) ?? false,
+      fullName: prefs.getString(_kName) ?? '',
+      isOjolEnabled: prefs.getBool(_kOjol) ?? true,
+      isAdmin: prefs.getBool(_kAdmin) ?? false,
+    );
+  }
+
+  Future<void> enterGuestMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kGuest, true);
+    if (mounted) state = state.copyWith(isGuestMode: true);
+  }
+
+  Future<void> exitGuestForLogin() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kGuest, false);
+    if (mounted) state = state.copyWith(isGuestMode: false);
+  }
+
+  Future<void> completeSetup({
+    required String fullName,
+    required bool isOjol,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kSetup, true);
+    await prefs.setString(_kName, fullName.trim());
+    await prefs.setBool(_kOjol, isOjol);
+    if (mounted) {
+      state = state.copyWith(
+        isSetupDone: true,
+        fullName: fullName.trim(),
+        isOjolEnabled: isOjol,
+      );
+    }
+    await syncCloudProfile();
+  }
+
+  Future<void> updateProfile({
+    required String fullName,
+    required bool isOjol,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kName, fullName.trim());
+    await prefs.setBool(_kOjol, isOjol);
+    if (mounted) {
+      state = state.copyWith(
+        fullName: fullName.trim(),
+        isOjolEnabled: isOjol,
+      );
+    }
+    await syncCloudProfile();
+  }
+
+  Future<void> syncCloudProfile() async {
+    final client = Supabase.instance.client;
+    final user = client.auth.currentUser;
+    if (user == null) return;
+
+    try {
+      final existing = await client
+          .from('user_profiles')
+          .select()
+          .eq('user_id', user.id)
+          .maybeSingle();
+
+      final googleName =
+          (user.userMetadata?['full_name'] as String?)?.trim() ?? '';
+      final resolvedName = state.fullName.isNotEmpty
+          ? state.fullName
+          : ((existing?['full_name'] as String?)?.isNotEmpty == true
+              ? existing!['full_name'] as String
+              : googleName);
+
+      final resolvedOjol = existing != null && !state.isSetupDone
+          ? (existing['is_ojol'] as bool? ?? true)
+          : state.isOjolEnabled;
+
+      final tzName = DateTime.now().timeZoneName;
+      final cityGuess = tzName.contains('WITA')
+          ? 'Makassar / Bali'
+          : (tzName.contains('WIT') ? 'Jayapura / Ambon' : 'Jakarta / Jawa');
+
+      final upserted = await client
+          .from('user_profiles')
+          .upsert({
+            'user_id': user.id,
+            'email': user.email ?? '',
+            'full_name': resolvedName,
+            'is_ojol': resolvedOjol,
+            'city': existing?['city'] ?? cityGuess,
+            'country': existing?['country'] ?? 'Indonesia',
+            'timezone': tzName,
+            'app_version': '1.0.0',
+            'last_active_at': DateTime.now().toUtc().toIso8601String(),
+          })
+          .select()
+          .single();
+
+      final isAdmin = upserted['is_admin'] == true;
+      final hasName = resolvedName.isNotEmpty;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kGuest, false);
+      await prefs.setBool(_kAdmin, isAdmin);
+      if (hasName) {
+        await prefs.setBool(_kSetup, true);
+        await prefs.setString(_kName, resolvedName);
+        await prefs.setBool(_kOjol, resolvedOjol);
+      }
+
+      if (mounted) {
+        state = state.copyWith(
+          isGuestMode: false,
+          isAdmin: isAdmin,
+          isSetupDone: hasName ? true : state.isSetupDone,
+          fullName: resolvedName,
+          isOjolEnabled: resolvedOjol,
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> resetOnSignOut() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kGuest, false);
+    await prefs.setBool(_kSetup, false);
+    await prefs.setBool(_kAdmin, false);
+    await prefs.remove(_kName);
+    if (mounted) {
+      state = const UserPrefsState(loaded: true);
+    }
+  }
+}
+
+final userPrefsProvider =
+    StateNotifierProvider<UserPrefsNotifier, UserPrefsState>(
+  (_) => UserPrefsNotifier(),
+);
