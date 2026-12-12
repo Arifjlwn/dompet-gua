@@ -92,6 +92,7 @@ class _MainShellState extends ConsumerState<MainShell> {
         bottom: false,
         child: Column(
           children: [
+            const AppUpdateBanner(),
             settingsAsync.when(
               loading: () => const LinearProgressIndicator(minHeight: 2),
               error: (e, _) => Padding(
