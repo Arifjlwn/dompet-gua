@@ -11,6 +11,8 @@ permissions:
 jobs:
   build-android:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v5
@@ -46,11 +48,11 @@ jobs:
 
       - name: Create .env from Secrets
         run: |
-          echo "SUPABASE_URL=\${{ secrets.SUPABASE_URL }}" > .env
-          echo "SUPABASE_ANON_KEY=\${{ secrets.SUPABASE_ANON_KEY }}" >> .env
-          echo "APP_BUILD_NUMBER=\${{ github.run_number }}" >> .env
-          echo "GITHUB_REPO=\${{ github.repository }}" >> .env
-          if [ -z "${{ secrets.SUPABASE_URL }}" ] \vert{}\vert{} [ -z "${{ secrets.SUPABASE_ANON_KEY }}" ]; then
+          echo "SUPABASE_URL=${{ secrets.SUPABASE_URL }}" > .env
+          echo "SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}" >> .env
+          echo "APP_BUILD_NUMBER=${{ github.run_number }}" >> .env
+          echo "GITHUB_REPO=${{ github.repository }}" >> .env
+          if [ -z "${{ secrets.SUPABASE_URL }}" ] || [ -z "${{ secrets.SUPABASE_ANON_KEY }}" ]; then
             echo "::error::GitHub Secrets SUPABASE_URL atau SUPABASE_ANON_KEY masih kosong!"
             exit 1
           fi
@@ -165,19 +167,25 @@ jobs:
       - name: Build Release APK
         run: flutter build apk --release
 
-      - name: Publish Direct OTA APK to GitHub Release
-        env:
-          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
-        run: |
-          cp build/app/outputs/flutter-apk/app-release.apk DompetGua-latest.apk
-          printf '{"build":%s,"apk_url":"https://github.com/%s/releases/download/latest/DompetGua-latest.apk"}\n' \
-            "${{ github.run_number }}" "${{ github.repository }}" > version.json
-          gh release view latest >/dev/null 2>&1 || \
-            gh release create latest --title "DompetGua Latest Build" --notes "Auto-build dari branch main"
-          gh release upload latest DompetGua-latest.apk version.json --clobber
-
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v5
         with:
           name: DompetGua-Android-APK
           path: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Prepare Release Files
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk DompetGua-latest.apk
+          printf '{"build":%s,"apk_url":"https://github.com/%s/releases/download/latest/DompetGua-latest.apk"}\n' \
+            "${{ github.run_number }}" "${{ github.repository }}" > version.json
+
+      - name: Publish Direct OTA APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: DompetGua Latest Build
+          body: Auto-build dari branch main (Build #${{ github.run_number }})
+          token: ${{ github.token }}
+          files: |
+            DompetGua-latest.apk
+            version.json
