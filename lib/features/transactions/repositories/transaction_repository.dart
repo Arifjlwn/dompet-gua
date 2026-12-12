@@ -9,7 +9,7 @@ class TransactionRepository {
         .from('transactions')
         .select()
         .order('created_at', ascending: false)
-        .limit(50);
+        .limit(100);
     return (res as List).map((e) => TransactionModel.fromJson(e)).toList();
   }
 
@@ -18,12 +18,14 @@ class TransactionRepository {
     required String type,
     required int amount,
     required String note,
+    DateTime? createdAt,
   }) async {
     await _client.from('transactions').insert({
       'wallet_id': walletId,
       'type': type,
       'amount': amount,
       'note': note,
+      if (createdAt != null) 'created_at': createdAt.toUtc().toIso8601String(),
     });
   }
 }

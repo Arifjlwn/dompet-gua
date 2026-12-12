@@ -222,26 +222,48 @@ class NfcCardReaderService {
     required String shortCode,
     required bool isTopUp,
   }) {
+    final prefix4 = instHex.substring(0, 4);
+
     if (isTopUp) {
+      if (prefix4 == '2901') {
+        return (
+          title: 'Top Up Saldo',
+          defaultLocation: "Livin' by Mandiri ($shortCode)",
+        );
+      }
+      if (prefix4 == '0008' || prefix4 == '0009') {
+        return (
+          title: 'Top Up Saldo',
+          defaultLocation: 'ATM Mandiri ($shortCode)',
+        );
+      }
+      if (prefix4 == '1401' || prefix4 == '1402') {
+        return (
+          title: 'Top Up Saldo',
+          defaultLocation: 'Indomaret ($shortCode)',
+        );
+      }
+      if (prefix4 == '1501' || prefix4 == '1502') {
+        return (
+          title: 'Top Up Saldo',
+          defaultLocation: 'Alfamart ($shortCode)',
+        );
+      }
       return (
         title: 'Top Up Saldo',
         defaultLocation: 'Channel Top Up ($shortCode)',
       );
     }
 
-    // Awalan 0101..0109 pada e-Money Mandiri = Operator Jalan Tol
-    final prefix4 = instHex.substring(0, 4);
-    const tollPrefixes = {
-      '0101', '0102', '0103', '0104', '0105', '0106', '0107', '0108', '0109',
-    };
-    if (tollPrefixes.contains(prefix4)) {
+    // Awalan standar operator jalan tol pada protokol e-Money
+    if (instHex.startsWith('01') || prefix4 == '1147' || prefix4 == '1201') {
       return (
         title: 'Jalan tol',
         defaultLocation: 'Gerbang Tol ($shortCode)',
       );
     }
 
-    // Awalan 02xx / 03xx = Transportasi Publik (TransJakarta / KRL / MRT)
+    // Awalan standar transportasi publik (TransJakarta / KRL / MRT)
     if (instHex.startsWith('02') || instHex.startsWith('03')) {
       return (
         title: 'Transportasi',
@@ -389,7 +411,7 @@ class NfcCardReaderService {
           balanceAfter: 7500,
           timestamp: now.subtract(const Duration(hours: 3)),
           fromChip: true,
-          location: 'Street Foos',
+          location: 'Merchant EDC (183009-FC75)',
           terminalId: '18300900-FC750000',
         ),
         NfcTransactionItem(
@@ -399,7 +421,7 @@ class NfcCardReaderService {
           balanceAfter: 46500,
           timestamp: now.subtract(const Duration(days: 4, hours: 2)),
           fromChip: true,
-          location: 'Gerbang Tol Cililitan',
+          location: 'Gerbang Tol (010404-387B)',
           terminalId: '01040400-387B0600',
         ),
         NfcTransactionItem(
@@ -409,7 +431,7 @@ class NfcCardReaderService {
           balanceAfter: 112000,
           timestamp: now.subtract(const Duration(days: 6)),
           fromChip: true,
-          location: "Livin' by Mandiri",
+          location: "Livin' by Mandiri (290101-277B)",
           terminalId: '29010100-277B1F00',
         ),
       ],

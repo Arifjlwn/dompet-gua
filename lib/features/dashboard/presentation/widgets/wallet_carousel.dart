@@ -8,14 +8,24 @@ import '../../../wallets/providers/wallet_provider.dart';
 
 class WalletCarousel extends ConsumerStatefulWidget {
   final List<WalletModel> wallets;
-  const WalletCarousel({super.key, required this.wallets});
+  final String? selectedCategory;
+  final ValueChanged<String>? onCategoryChanged;
+
+  const WalletCarousel({
+    super.key,
+    required this.wallets,
+    this.selectedCategory,
+    this.onCategoryChanged,
+  });
 
   @override
   ConsumerState<WalletCarousel> createState() => _WalletCarouselState();
 }
 
 class _WalletCarouselState extends ConsumerState<WalletCarousel> {
-  String _selectedTab = 'all'; // all | bank_cash | ewallet | nfc_card
+  String _localTab = 'all'; // all | bank_cash | ewallet | nfc_card
+
+  String get _selectedTab => widget.selectedCategory ?? _localTab;
 
   int _typePriority(String type) {
     switch (type) {
@@ -65,22 +75,22 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
   Color _cardColor(WalletModel w) {
     final lower = w.name.toLowerCase();
     if (lower.contains('bca') || lower.contains('flazz')) {
-      return const Color(0xFF1D4ED8); // Biru BCA
+      return const Color(0xFF1D4ED8);
     }
     if (lower.contains('mandiri') || lower.contains('emoney') || lower.contains('e-money')) {
-      return const Color(0xFF0369A1); // Biru Mandiri
+      return const Color(0xFF0369A1);
     }
     if (lower.contains('bni') || lower.contains('tapcash') || lower.contains('seabank')) {
-      return const Color(0xFFEA580C); // Oranye BNI/SeaBank
+      return const Color(0xFFEA580C);
     }
     if (lower.contains('bri') || lower.contains('brizzi')) {
-      return const Color(0xFF1E40AF); // Biru BRI
+      return const Color(0xFF1E40AF);
     }
     if (lower.contains('jago') || lower.contains('ovo')) {
-      return const Color(0xFF7C3AED); // Ungu Jago/OVO
+      return const Color(0xFF7C3AED);
     }
     if (lower.contains('gopay') || lower.contains('dana')) {
-      return const Color(0xFF0D9488); // Tosca GoPay/DANA
+      return const Color(0xFF0D9488);
     }
 
     switch (w.walletType) {
@@ -234,8 +244,6 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
           ],
         ),
         const SizedBox(height: 10),
-
-        // Filter Kategori Dompet & Kartu
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -250,7 +258,6 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
             ],
           ),
         ),
-
         if (_selectedTab != 'all' && filtered.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text(
@@ -263,7 +270,6 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
           ),
         ],
         const SizedBox(height: 10),
-
         if (filtered.isEmpty)
           InkWell(
             onTap: () => _openSheet(),
@@ -393,7 +399,10 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
   Widget _categoryTab(String key, String label) {
     final active = _selectedTab == key;
     return InkWell(
-      onTap: () => setState(() => _selectedTab = key),
+      onTap: () {
+        setState(() => _localTab = key);
+        widget.onCategoryChanged?.call(key);
+      },
       borderRadius: BorderRadius.circular(10),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),

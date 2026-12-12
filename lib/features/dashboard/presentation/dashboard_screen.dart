@@ -20,8 +20,22 @@ class DashboardScreen extends ConsumerStatefulWidget {
 }
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
+  String _walletCategory = 'all'; // all | bank_cash | ewallet | nfc_card
   String _txFilter = 'all'; // all | expense | income | side_income
   String _searchQuery = '';
+
+  String _categoryBadgeLabel(String cat) {
+    switch (cat) {
+      case 'bank_cash':
+        return 'BANK & TUNAI';
+      case 'ewallet':
+        return 'E-WALLET';
+      case 'nfc_card':
+        return 'KARTU NFC';
+      default:
+        return '';
+    }
+  }
 
   Future<void> _confirmDeleteTx(
     TransactionModel tx,
@@ -107,13 +121,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         .where((e) => e.status == 'unpaid' && e.dueDate.isBefore(limitDate))
         .fold<int>(0, (sum, e) => sum + e.amountDue);
 
-    final filteredTx = transactions.where((t) {
-      final matchType = _txFilter == 'all' || t.type == _txFilter;
-      final matchSearch = _searchQuery.isEmpty ||
-          t.note.toLowerCase().contains(_searchQuery.toLowerCase());
-      return matchType && matchSearch;
-    }).toList();
-
     return RefreshIndicator(
       onRefresh: () async {
         ref.invalidate(walletsProvider);
@@ -128,6 +135,25 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           final total = wallets.fold<int>(0, (sum, w) => sum + w.balance);
           final walletMap = {for (final w in wallets) w.id: w};
 
+          final filteredTx = transactions.where((t) {
+            final wallet = walletMap[t.walletId];
+            final matchCategory = _walletCategory == 'all' ||
+                (wallet != null &&
+                    ((_walletCategory == 'bank_cash' &&
+                            (wallet.walletType == 'bank' ||
+                                wallet.walletType == 'cash')) ||
+                        (_walletCategory == 'ewallet' &&
+                            wallet.walletType == 'ewallet') ||
+                        (_walletCategory == 'nfc_card' &&
+                            wallet.walletType == 'nfc_card')));
+            final matchType = _txFilter == 'all' || t.type == _txFilter;
+            final matchSearch = _searchQuery.isEmpty ||
+                t.note.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+                (wallet?.name.toLowerCase().contains(_searchQuery.toLowerCase()) ??
+                    false);
+            return matchCategory && matchType && matchSearch;
+          }).toList();
+
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
             children: [
@@ -138,16 +164,43 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 daysUntilPayday: cycle.end.difference(DateTime.now()).inDays.clamp(1, 31),
               ),
               const SizedBox(height: 22),
-              WalletCarousel(wallets: wallets),
+              WalletCarousel(
+                wallets: wallets,
+                selectedCategory: _walletCategory,
+                onCategoryChanged: (cat) => setState(() => _walletCategory = cat),
+              ),
               const SizedBox(height: 24),
-              const Text(
-                'MUTASI & RIWAYAT TRANSAKSI',
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.0,
-                ),
+              Row(
+                children: [
+                  const Text(
+                    'MUTASI & RIWAYAT TRANSAKSI',
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                  if (_walletCategory != 'all') ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        _categoryBadgeLabel(_walletCategory),
+                        style: const TextStyle(
+                          color: AppColors.primary,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
               const SizedBox(height: 10),
               TextField(
@@ -186,9 +239,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(color: AppColors.border),
                   ),
-                  child: const Text(
-                    'Tidak ada transaksi yang cocok.',
-                    style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                  child: Text(
+                    _walletCategory == 'all'
+                        ? 'Tidak ada transaksi yang cocok.'
+                        : 'Belum ada transaksi pada kategori ${_categoryBadgeLabel(_walletCategory)}.',
+                    style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
                   ),
                 )
               else
