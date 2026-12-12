@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/localization/app_strings.dart';
+import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/thousands_formatter.dart';
 import '../../models/ojol_shift_model.dart';
 
@@ -10,6 +13,8 @@ Future<StartShiftResult?> showStartShiftDialog(
   List<String> customPlatforms = const [],
   Future<void> Function(String name)? onAddCustomPlatform,
 }) async {
+  final tr = ProviderScope.containerOf(context, listen: false)
+      .read(appStringsProvider);
   final modalCtrl = TextEditingController(text: '100.000');
   DateTime selectedDate = DateTime.now();
   TimeOfDay selectedTime = TimeOfDay.now();
@@ -21,257 +26,260 @@ Future<StartShiftResult?> showStartShiftDialog(
   return showDialog<StartShiftResult>(
     context: context,
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setDlgState) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        title: const Text('Mulai Shift Narik',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('AKUN YANG DINYALAKAN (BISA >1)',
-                  style: TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.8)),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  ...allPlatforms.map((platform) {
-                    final active = selectedPlatforms.contains(platform);
-                    return FilterChip(
-                      label: Text(platform,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: active ? AppColors.primary : Colors.white,
-                          )),
-                      selected: active,
-                      selectedColor: AppColors.primary.withValues(alpha: 0.2),
-                      backgroundColor: AppColors.surfaceLight,
-                      checkmarkColor: AppColors.primary,
-                      side: BorderSide(
-                        color: active ? AppColors.primary : AppColors.border,
-                      ),
-                      onSelected: (val) {
-                        setDlgState(() {
-                          if (val) {
-                            selectedPlatforms.add(platform);
-                          } else if (selectedPlatforms.length > 1) {
-                            selectedPlatforms.remove(platform);
-                          }
-                        });
-                      },
-                    );
-                  }),
-                  ActionChip(
-                    label: const Text('+ Akun',
-                        style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.primary)),
-                    backgroundColor: AppColors.primary.withValues(alpha: 0.12),
-                    side: const BorderSide(color: AppColors.primary),
-                    onPressed: () async {
-                      final ctrl = TextEditingController();
-                      final added = await showDialog<String>(
-                        context: ctx,
-                        builder: (c2) => AlertDialog(
-                          backgroundColor: AppColors.surface,
-                          title: const Text('Tambah Akun Ojol',
-                              style: TextStyle(
-                                  fontSize: 15, fontWeight: FontWeight.w800)),
-                          content: TextField(
-                            controller: ctrl,
-                            autofocus: true,
-                            textCapitalization: TextCapitalization.words,
-                            decoration: const InputDecoration(
-                              hintText: 'Contoh: Lalamove, ShopeeFood',
-                            ),
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(c2),
-                              child: const Text('Batal'),
-                            ),
-                            ElevatedButton(
-                              onPressed: () =>
-                                  Navigator.pop(c2, ctrl.text.trim()),
-                              child: const Text('Simpan'),
-                            ),
-                          ],
-                        ),
-                      );
-                      ctrl.dispose();
-                      if (added != null && added.isNotEmpty) {
-                        if (onAddCustomPlatform != null) {
-                          await onAddCustomPlatform(added);
-                        }
-                        setDlgState(() {
-                          if (!allPlatforms.contains(added)) {
-                            allPlatforms.add(added);
-                          }
-                          selectedPlatforms.add(added);
-                        });
-                      }
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration: BoxDecoration(
-                  color: AppColors.background,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      builder: (ctx, setDlgState) {
+        final pal = ctx.colors;
+        return AlertDialog(
+          backgroundColor: pal.surface,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          title: Text(tr.startShiftDialogTitle,
+              style: TextStyle(
+                  color: pal.textPrimary,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(tr.activePlatformsHeader,
+                    style: TextStyle(
+                        color: pal.textSecondary,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8)),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
                   children: [
-                    const Text('WAKTU MULAI NARIK',
-                        style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textSecondary,
-                            letterSpacing: 0.8)),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${dateFmt.format(selectedDate)} • ${selectedTime.hour.toString().padLeft(2, '0')}:${selectedTime.minute.toString().padLeft(2, '0')} WIB',
-                      style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.primary),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.white,
-                              side: const BorderSide(color: AppColors.border),
-                              padding: const EdgeInsets.symmetric(vertical: 6),
-                            ),
-                            onPressed: () async {
-                              final picked = await showDatePicker(
-                                context: ctx,
-                                initialDate: selectedDate,
-                                firstDate: DateTime.now()
-                                    .subtract(const Duration(days: 30)),
-                                lastDate:
-                                    DateTime.now().add(const Duration(days: 1)),
-                              );
-                              if (picked != null) {
-                                setDlgState(() => selectedDate = picked);
-                              }
-                            },
-                            icon: const Icon(Icons.calendar_today_rounded,
-                                size: 14),
-                            label: const Text('Ubah Tgl',
-                                style: TextStyle(fontSize: 11)),
-                          ),
+                    ...allPlatforms.map((platform) {
+                      final active = selectedPlatforms.contains(platform);
+                      return FilterChip(
+                        label: Text(platform,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: active ? pal.primary : pal.textPrimary,
+                            )),
+                        selected: active,
+                        selectedColor: pal.primary.withValues(alpha: 0.18),
+                        backgroundColor: pal.surfaceLight,
+                        checkmarkColor: pal.primary,
+                        side: BorderSide(
+                          color: active ? pal.primary : pal.border,
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.white,
-                              side: const BorderSide(color: AppColors.border),
-                              padding: const EdgeInsets.symmetric(vertical: 6),
+                        onSelected: (val) {
+                          setDlgState(() {
+                            if (val) {
+                              selectedPlatforms.add(platform);
+                            } else if (selectedPlatforms.length > 1) {
+                              selectedPlatforms.remove(platform);
+                            }
+                          });
+                        },
+                      );
+                    }),
+                    ActionChip(
+                      label: Text(tr.addAccountChip,
+                          style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: pal.primary)),
+                      backgroundColor: pal.primary.withValues(alpha: 0.12),
+                      side: BorderSide(color: pal.primary),
+                      onPressed: () async {
+                        final ctrl = TextEditingController();
+                        final added = await showDialog<String>(
+                          context: ctx,
+                          builder: (c2) => AlertDialog(
+                            backgroundColor: pal.surface,
+                            title: Text(tr.addOjolAccountTitle,
+                                style: TextStyle(
+                                    color: pal.textPrimary,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800)),
+                            content: TextField(
+                              controller: ctrl,
+                              autofocus: true,
+                              textCapitalization: TextCapitalization.words,
+                              style: TextStyle(color: pal.textPrimary),
+                              decoration: const InputDecoration(
+                                hintText: 'Lalamove, ShopeeFood',
+                              ),
                             ),
-                            onPressed: () async {
-                              final picked = await showTimePicker(
-                                    context: ctx,
-                                    initialTime: selectedTime,
-                                    builder: (context, child) => MediaQuery(
-                                        data: MediaQuery.of(context)
-                                            .copyWith(alwaysUse24HourFormat: true),
-                                        child: child!,
-                                    ),
-                                );
-                              if (picked != null) {
-                                setDlgState(() => selectedTime = picked);
-                              }
-                            },
-                            icon: const Icon(Icons.access_time_rounded,
-                                size: 14),
-                            label: const Text('Ubah Jam',
-                                style: TextStyle(fontSize: 11)),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(c2),
+                                child: Text(tr.cancel),
+                              ),
+                              ElevatedButton(
+                                onPressed: () =>
+                                    Navigator.pop(c2, ctrl.text.trim()),
+                                child: Text(tr.save),
+                              ),
+                            ],
                           ),
-                        ),
-                      ],
+                        );
+                        ctrl.dispose();
+                        if (added != null && added.isNotEmpty) {
+                          if (onAddCustomPlatform != null) {
+                            await onAddCustomPlatform(added);
+                          }
+                          setDlgState(() {
+                            if (!allPlatforms.contains(added)) {
+                              allPlatforms.add(added);
+                            }
+                            selectedPlatforms.add(added);
+                          });
+                        }
+                      },
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: modalCtrl,
-                keyboardType: TextInputType.number,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  ThousandsSeparatorFormatter(),
-                ],
-                style:
-                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                decoration: InputDecoration(
-                  labelText: 'Modal Awal di Tangan (Rp)',
-                  prefixText: 'Rp ',
-                  prefixStyle: const TextStyle(
-                      color: AppColors.primary, fontWeight: FontWeight.w800),
-                  filled: true,
-                  fillColor: AppColors.surfaceLight,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: AppColors.border),
+                const SizedBox(height: 12),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: pal.surfaceLight,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: pal.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(tr.shiftStartTimeHeader,
+                          style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: pal.textSecondary,
+                              letterSpacing: 0.8)),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${dateFmt.format(selectedDate)} • ${selectedTime.hour.toString().padLeft(2, '0')}:${selectedTime.minute.toString().padLeft(2, '0')}',
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: pal.primary),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: pal.textPrimary,
+                                side: BorderSide(color: pal.border),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 6),
+                              ),
+                              onPressed: () async {
+                                final picked = await showDatePicker(
+                                  context: ctx,
+                                  initialDate: selectedDate,
+                                  firstDate: DateTime.now()
+                                      .subtract(const Duration(days: 30)),
+                                  lastDate: DateTime.now()
+                                      .add(const Duration(days: 1)),
+                                );
+                                if (picked != null) {
+                                  setDlgState(() => selectedDate = picked);
+                                }
+                              },
+                              icon: const Icon(Icons.calendar_today_rounded,
+                                  size: 14),
+                              label: Text(tr.changeDateBtn,
+                                  style: const TextStyle(fontSize: 11)),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: pal.textPrimary,
+                                side: BorderSide(color: pal.border),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 6),
+                              ),
+                              onPressed: () async {
+                                final picked = await showTimePicker(
+                                  context: ctx,
+                                  initialTime: selectedTime,
+                                );
+                                if (picked != null) {
+                                  setDlgState(() => selectedTime = picked);
+                                }
+                              },
+                              icon: const Icon(Icons.access_time_rounded,
+                                  size: 14),
+                              label: Text(tr.changeTimeBtn,
+                                  style: const TextStyle(fontSize: 11)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: AppColors.background,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-            ),
-            onPressed: () {
-              final startDt = DateTime(
-                selectedDate.year,
-                selectedDate.month,
-                selectedDate.day,
-                selectedTime.hour,
-                selectedTime.minute,
-              );
-              Navigator.pop(
-                ctx,
-                StartShiftResult(
-                  startTime: startDt,
-                  modalAwal:
-                      ThousandsSeparatorFormatter.parseNumber(modalCtrl.text),
-                  activePlatforms: selectedPlatforms.toList(),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: modalCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    ThousandsSeparatorFormatter(),
+                  ],
+                  style: TextStyle(
+                      color: pal.textPrimary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800),
+                  decoration: InputDecoration(
+                    labelText: tr.startingCapitalLabel,
+                    prefixText: CurrencyFormatter.symbol,
+                    prefixStyle: TextStyle(
+                        color: pal.primary, fontWeight: FontWeight.w800),
+                  ),
                 ),
-              );
-            },
-            child: const Text('Gass Narik!',
-                style: TextStyle(fontWeight: FontWeight.w800)),
+              ],
+            ),
           ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(tr.cancel),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: pal.primary,
+                foregroundColor: const Color(0xFF090D16),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+              ),
+              onPressed: () {
+                final startDt = DateTime(
+                  selectedDate.year,
+                  selectedDate.month,
+                  selectedDate.day,
+                  selectedTime.hour,
+                  selectedTime.minute,
+                );
+                Navigator.pop(
+                  ctx,
+                  StartShiftResult(
+                    startTime: startDt,
+                    modalAwal:
+                        ThousandsSeparatorFormatter.parseNumber(modalCtrl.text),
+                    activePlatforms: selectedPlatforms.toList(),
+                  ),
+                );
+              },
+              child: Text(tr.goDriveBtn,
+                  style: const TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ],
+        );
+      },
     ),
   );
 }
@@ -280,6 +288,8 @@ Future<ShiftExpense?> showAddExpenseDialog(
   BuildContext context,
   String initialCategory,
 ) async {
+  final tr = ProviderScope.containerOf(context, listen: false)
+      .read(appStringsProvider);
   final amountCtrl = TextEditingController();
   String category = initialCategory;
   bool reimbursed = false;
@@ -287,118 +297,117 @@ Future<ShiftExpense?> showAddExpenseDialog(
   return showDialog<ShiftExpense>(
     context: context,
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setDlgState) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        title: const Text('Catat Biaya Shift',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            DropdownButtonFormField<String>(
-              initialValue: category,
-              isExpanded: true,
-              dropdownColor: AppColors.surfaceLight,
-              decoration: InputDecoration(
-                labelText: 'Jenis Pengeluaran',
-                filled: true,
-                fillColor: AppColors.surfaceLight,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: AppColors.border),
+      builder: (ctx, setDlgState) {
+        final pal = ctx.colors;
+        return AlertDialog(
+          backgroundColor: pal.surface,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          title: Text(tr.logExpenseTitle,
+              style: TextStyle(
+                  color: pal.textPrimary,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: category,
+                isExpanded: true,
+                dropdownColor: pal.surface,
+                style: TextStyle(color: pal.textPrimary),
+                decoration: InputDecoration(labelText: tr.expenseTypeLabel),
+                items: const [
+                  DropdownMenuItem(value: 'Bensin', child: Text('Bensin / Fuel')),
+                  DropdownMenuItem(value: 'Tol', child: Text('Tol / Toll')),
+                  DropdownMenuItem(
+                      value: 'e-Money', child: Text('e-Money / Flazz')),
+                  DropdownMenuItem(value: 'Parkir', child: Text('Parkir / Parking')),
+                  DropdownMenuItem(value: 'Lainnya', child: Text('Lainnya / Other')),
+                ],
+                onChanged: (v) => setDlgState(() => category = v ?? 'Bensin'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: amountCtrl,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  ThousandsSeparatorFormatter(),
+                ],
+                style: TextStyle(
+                    color: pal.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800),
+                decoration: InputDecoration(
+                  labelText: tr.amountLabel,
+                  prefixText: CurrencyFormatter.symbol,
+                  prefixStyle: TextStyle(
+                      color: pal.primary, fontWeight: FontWeight.w800),
                 ),
               ),
-              items: const [
-                DropdownMenuItem(value: 'Bensin', child: Text('Bensin')),
-                DropdownMenuItem(value: 'Tol', child: Text('Tol')),
-                DropdownMenuItem(
-                    value: 'e-Money', child: Text('e-Money / Flazz')),
-                DropdownMenuItem(value: 'Parkir', child: Text('Parkir')),
-                DropdownMenuItem(value: 'Lainnya', child: Text('Lainnya')),
-              ],
-              onChanged: (v) => setDlgState(() => category = v ?? 'Bensin'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: amountCtrl,
-              autofocus: true,
-              keyboardType: TextInputType.number,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                ThousandsSeparatorFormatter(),
-              ],
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-              decoration: InputDecoration(
-                labelText: 'Nominal (Rp)',
-                prefixText: 'Rp ',
-                prefixStyle: const TextStyle(
-                    color: AppColors.primary, fontWeight: FontWeight.w800),
-                filled: true,
-                fillColor: AppColors.surfaceLight,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: AppColors.border),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Dirembes Konsumen?',
-                          style: TextStyle(
-                              fontSize: 13, fontWeight: FontWeight.w700)),
-                      Text('Jika aktif, tidak memotong profit bersih',
-                          style: TextStyle(
-                              fontSize: 10, color: AppColors.textSecondary)),
-                    ],
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(tr.reimbursedSwitchTitle,
+                            style: TextStyle(
+                                color: pal.textPrimary,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700)),
+                        Text(tr.reimbursedSwitchSub,
+                            style: TextStyle(
+                                fontSize: 10, color: pal.textSecondary)),
+                      ],
+                    ),
                   ),
-                ),
-                Switch(
-                  activeThumbColor: AppColors.primary,
-                  value: reimbursed,
-                  onChanged: (v) => setDlgState(() => reimbursed = v),
-                ),
-              ],
+                  Switch(
+                    activeThumbColor: pal.primary,
+                    value: reimbursed,
+                    onChanged: (v) => setDlgState(() => reimbursed = v),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(tr.cancel),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: pal.primary,
+                foregroundColor: const Color(0xFF090D16),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+              ),
+              onPressed: () {
+                final val =
+                    ThousandsSeparatorFormatter.parseNumber(amountCtrl.text);
+                if (val <= 0) return;
+                Navigator.pop(
+                  ctx,
+                  ShiftExpense(
+                    category: category,
+                    amount: val,
+                    reimbursed: reimbursed,
+                    time: DateTime.now(),
+                  ),
+                );
+              },
+              child: Text(tr.addExpenseBtn,
+                  style: const TextStyle(fontWeight: FontWeight.w800)),
             ),
           ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: AppColors.background,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-            ),
-            onPressed: () {
-              final val =
-                  ThousandsSeparatorFormatter.parseNumber(amountCtrl.text);
-              if (val <= 0) return;
-              Navigator.pop(
-                ctx,
-                ShiftExpense(
-                  category: category,
-                  amount: val,
-                  reimbursed: reimbursed,
-                  time: DateTime.now(),
-                ),
-              );
-            },
-            child: const Text('Tambahkan',
-                style: TextStyle(fontWeight: FontWeight.w800)),
-          ),
-        ],
-      ),
+        );
+      },
     ),
   );
 }

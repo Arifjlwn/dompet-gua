@@ -1,11 +1,12 @@
-import 'package:dompet_gua/core/widgets/smooth_motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/thousands_formatter.dart';
+import '../../../core/widgets/smooth_motion.dart';
 import '../../wallets/models/wallet_model.dart';
 import '../../wallets/providers/wallet_provider.dart';
 import '../providers/installment_provider.dart';
@@ -17,7 +18,8 @@ class AddInstallmentSheet extends ConsumerStatefulWidget {
   const AddInstallmentSheet({super.key});
 
   @override
-  ConsumerState<AddInstallmentSheet> createState() => _AddInstallmentSheetState();
+  ConsumerState<AddInstallmentSheet> createState() =>
+      _AddInstallmentSheetState();
 }
 
 class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
@@ -30,7 +32,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
   final _startNoCtrl = TextEditingController(text: '2');
   final _contractTotalTenorCtrl = TextEditingController(text: '6');
 
-  String _entryMode = 'installment'; // installment | loan
+  String _entryMode = 'installment';
   bool _isOngoing = false;
   bool _variableMonthly = false;
   bool _startNextMonth = false;
@@ -78,8 +80,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
   void _onOngoingChanged() {
     if (!mounted) return;
     if (_isOngoing && _variableMonthly) {
-      final rem = _ongoingRemainingCount;
-      _variableMonths = rem.clamp(1, 12);
+      _variableMonths = _ongoingRemainingCount.clamp(1, 12);
       _syncMonthControllers(_variableMonths);
     }
     setState(() {});
@@ -129,9 +130,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
       _titleCtrl.text = w.name;
       _dueDayCtrl.text = '${w.dueDay}';
       _creditWalletId = w.id;
-      if (_isNewDisbursement) {
-        _deductCreditLimit = true;
-      }
+      if (_isNewDisbursement) _deductCreditLimit = true;
     });
   }
 
@@ -161,14 +160,10 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
     final dueDay = (int.tryParse(_dueDayCtrl.text.trim()) ?? 0).clamp(1, 31);
     final amounts = _resolveMonthlyAmounts();
 
-    if (providerTitle.isEmpty) {
-      setState(() => _errorMsg = 'Nama penyedia / akun wajib diisi.');
-      return;
-    }
-    if (amounts.isEmpty || amounts.any((a) => a <= 0)) {
-      setState(() => _errorMsg = _variableMonthly
-          ? 'Semua nominal angsuran tiap bulan wajib lebih dari 0.'
-          : 'Nominal per bulan wajib lebih dari 0.');
+    if (providerTitle.isEmpty ||
+        amounts.isEmpty ||
+        amounts.any((a) => a <= 0)) {
+      setState(() => _errorMsg = 'Invalid input');
       return;
     }
 
@@ -178,17 +173,9 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
 
     final disbursed =
         ThousandsSeparatorFormatter.parseNumber(_disbursedCtrl.text);
-    if (_isNewDisbursement) {
-      if (cashWallets.isEmpty) {
-        setState(() => _errorMsg =
-            'Buat minimal 1 rekening bank / e-wallet penerima dana.');
-        return;
-      }
-      if (disbursed <= 0) {
-        setState(
-            () => _errorMsg = 'Isi nominal dana cair yang masuk ke rekening.');
-        return;
-      }
+    if (_isNewDisbursement && (cashWallets.isEmpty || disbursed <= 0)) {
+      setState(() => _errorMsg = 'Invalid disbursement');
+      return;
     }
 
     final startNo = _isOngoing
@@ -239,13 +226,15 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _errorMsg = 'Error database: $e';
+        _errorMsg = 'Error: $e';
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
     final allWallets = ref.watch(walletsProvider).valueOrNull ?? [];
     final cashWallets = allWallets.where((w) => !w.isCredit).toList();
     final creditWallets = allWallets.where((w) => w.isCredit).toList();
@@ -280,7 +269,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
           20,
-          20,
+          14,
           20,
           MediaQuery.of(context).viewInsets.bottom + 24,
         ),
@@ -291,15 +280,19 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
             const SheetDragHandle(),
             Text(
               _entryMode == 'loan'
-                  ? 'Catat Tagihan Pinjaman'
-                  : 'Catat Cicilan / PayLater',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                  ? tr.addLoanSheetTitle
+                  : tr.addBillSheetTitle,
+              style: TextStyle(
+                  color: pal.textPrimary,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 12),
             Row(
               children: [
                 _modePill(
-                  label: 'Cicilan / PayLater',
+                  pal: pal,
+                  label: tr.kindPaylater,
                   active: _entryMode == 'installment',
                   onTap: () => setState(() {
                     _entryMode = 'installment';
@@ -308,7 +301,8 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                 ),
                 const SizedBox(width: 8),
                 _modePill(
-                  label: 'Pinjaman',
+                  pal: pal,
+                  label: tr.kindLoan,
                   active: _entryMode == 'loan',
                   onTap: () => setState(() {
                     _entryMode = 'loan';
@@ -321,9 +315,8 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
             Row(
               children: [
                 _modePill(
-                  label: _entryMode == 'loan'
-                      ? 'Pinjaman Baru (Cair)'
-                      : 'Cicilan Baru',
+                  pal: pal,
+                  label: _entryMode == 'loan' ? tr.newLoanTab : tr.newBillTab,
                   active: !_isOngoing,
                   onTap: () => setState(() {
                     _isOngoing = false;
@@ -332,7 +325,8 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                 ),
                 const SizedBox(width: 8),
                 _modePill(
-                  label: 'Sudah Berjalan',
+                  pal: pal,
+                  label: tr.ongoingTab,
                   active: _isOngoing,
                   onTap: () => setState(() {
                     _isOngoing = true;
@@ -347,18 +341,6 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
             ),
             if (providerChips.isNotEmpty) ...[
               const SizedBox(height: 12),
-              Text(
-                _entryMode == 'loan'
-                    ? 'PILIH AKUN PINJAMAN (OTOMATIS GABUNG TAGIHAN)'
-                    : 'PILIH AKUN PAYLATER / KREDIT',
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.7,
-                ),
-              ),
-              const SizedBox(height: 6),
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
@@ -373,19 +355,18 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                           horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
                         color: active
-                            ? AppColors.primary.withValues(alpha: 0.2)
-                            : AppColors.surfaceLight,
+                            ? pal.primary.withValues(alpha: 0.18)
+                            : pal.surfaceLight,
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color: active ? AppColors.primary : AppColors.border,
-                        ),
+                            color: active ? pal.primary : pal.border),
                       ),
                       child: Text(
-                        '${w.name} (Tgl ${w.dueDay})',
+                        '${w.name} (${w.dueDay})',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: active ? AppColors.primary : Colors.white,
+                          color: active ? pal.primary : pal.textPrimary,
                         ),
                       ),
                     ),
@@ -398,27 +379,18 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
               controller: _titleCtrl,
               onChanged: (_) => setState(() {}),
               textCapitalization: TextCapitalization.words,
-              decoration: _dec(
-                _entryMode == 'loan'
-                    ? 'Nama Penyedia Pinjaman'
-                    : 'Nama Penyedia PayLater',
-                hint: _entryMode == 'loan'
-                    ? 'Contoh: SeaBank Pinjam, SPinjam'
-                    : 'Contoh: SPayLater, Kredivo',
+              style: TextStyle(color: pal.textPrimary),
+              decoration: InputDecoration(
+                labelText: tr.providerNameLabel,
+                hintText: _entryMode == 'loan' ? 'SeaBank Pinjam' : 'SPayLater',
               ),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: _subNoteCtrl,
               textCapitalization: TextCapitalization.words,
-              decoration: _dec(
-                _isOngoing
-                    ? 'Keterangan Kontrak (Opsional)'
-                    : 'Keterangan Sub-Kontrak (Opsional)',
-                hint: _isOngoing
-                    ? 'Contoh: Kontrak Okt'
-                    : 'Contoh: Cair 08 Des',
-              ),
+              style: TextStyle(color: pal.textPrimary),
+              decoration: InputDecoration(labelText: tr.subNoteLabel),
             ),
             if (_isOngoing) ...[
               const SizedBox(height: 12),
@@ -448,10 +420,10 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'SKEMA ANGSURAN',
+                Text(
+                  tr.scheduleSchemeHeader,
                   style: TextStyle(
-                    color: AppColors.textSecondary,
+                    color: pal.textSecondary,
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.9,
@@ -460,13 +432,15 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                 Row(
                   children: [
                     _miniToggle(
-                      label: 'Nominal Sama',
+                      pal: pal,
+                      label: tr.fixedMonthlyLabel,
                       active: !_variableMonthly,
                       onTap: () => setState(() => _variableMonthly = false),
                     ),
                     const SizedBox(width: 6),
                     _miniToggle(
-                      label: 'Beda per Bulan',
+                      pal: pal,
+                      label: tr.variableMonthlyLabel,
                       active: _variableMonthly,
                       onTap: () => setState(() {
                         _variableMonthly = true;
@@ -490,12 +464,15 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                   FilteringTextInputFormatter.digitsOnly,
                   ThousandsSeparatorFormatter(),
                 ],
-                style:
-                    const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                decoration: _dec('Nominal Tagihan per Bulan (Rp)').copyWith(
-                  prefixText: 'Rp ',
-                  prefixStyle: const TextStyle(
-                    color: AppColors.primary,
+                style: TextStyle(
+                    color: pal.textPrimary,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800),
+                decoration: InputDecoration(
+                  labelText: tr.monthlyBillLabel,
+                  prefixText: CurrencyFormatter.symbol,
+                  prefixStyle: TextStyle(
+                    color: pal.primary,
                     fontWeight: FontWeight.w800,
                     fontSize: 17,
                   ),
@@ -506,11 +483,12 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                 TextField(
                   controller: _dueDayCtrl,
                   keyboardType: TextInputType.number,
+                  style: TextStyle(color: pal.textPrimary),
                   inputFormatters: [
                     FilteringTextInputFormatter.digitsOnly,
                     LengthLimitingTextInputFormatter(2),
                   ],
-                  decoration: _dec('Tanggal Jatuh Tempo Bulanan (1 - 31)'),
+                  decoration: InputDecoration(labelText: tr.dueDayLabel),
                 )
               else ...[
                 Row(
@@ -519,11 +497,12 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                       child: TextField(
                         controller: _tenorCtrl,
                         keyboardType: TextInputType.number,
+                        style: TextStyle(color: pal.textPrimary),
                         inputFormatters: [
                           FilteringTextInputFormatter.digitsOnly,
                           LengthLimitingTextInputFormatter(3),
                         ],
-                        decoration: _dec('Tenor (Bulan)'),
+                        decoration: InputDecoration(labelText: tr.tenorMonthsLabel),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -531,11 +510,12 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                       child: TextField(
                         controller: _dueDayCtrl,
                         keyboardType: TextInputType.number,
+                        style: TextStyle(color: pal.textPrimary),
                         inputFormatters: [
                           FilteringTextInputFormatter.digitsOnly,
                           LengthLimitingTextInputFormatter(2),
                         ],
-                        decoration: _dec('Tgl Jatuh Tempo (1-31)'),
+                        decoration: InputDecoration(labelText: tr.dueDayLabel),
                       ),
                     ),
                   ],
@@ -556,24 +536,19 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                             padding: const EdgeInsets.symmetric(vertical: 7),
                             decoration: BoxDecoration(
                               color: active
-                                  ? AppColors.primary.withValues(alpha: 0.2)
-                                  : AppColors.surfaceLight,
+                                  ? pal.primary.withValues(alpha: 0.18)
+                                  : pal.surfaceLight,
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(
-                                color: active
-                                    ? AppColors.primary
-                                    : AppColors.border,
-                              ),
+                                  color: active ? pal.primary : pal.border),
                             ),
                             alignment: Alignment.center,
                             child: Text(
-                              '${t}x Bln',
+                              '${t}x',
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
-                                color: active
-                                    ? AppColors.primary
-                                    : AppColors.textSecondary,
+                                color: active ? pal.primary : pal.textSecondary,
                               ),
                             ),
                           ),
@@ -602,10 +577,10 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'TAGIHAN BERIKUTNYA MULAI',
+                Text(
+                  tr.firstBillStartHeader,
                   style: TextStyle(
-                    color: AppColors.textSecondary,
+                    color: pal.textSecondary,
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.9,
@@ -614,13 +589,15 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                 Row(
                   children: [
                     _miniToggle(
-                      label: 'Bulan Ini',
+                      pal: pal,
+                      label: tr.thisMonthLabel,
                       active: !_startNextMonth,
                       onTap: () => setState(() => _startNextMonth = false),
                     ),
                     const SizedBox(width: 6),
                     _miniToggle(
-                      label: 'Bulan Depan',
+                      pal: pal,
+                      label: tr.nextMonthLabel,
                       active: _startNextMonth,
                       onTap: () => setState(() => _startNextMonth = true),
                     ),
@@ -633,9 +610,9 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
               width: double.infinity,
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: AppColors.background,
+                color: pal.surfaceLight,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: pal.border),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -643,17 +620,17 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('TOTAL SISA KEWAJIBAN',
+                      Text(tr.totalCommitmentHeader,
                           style: TextStyle(
-                              color: AppColors.textSecondary,
+                              color: pal.textSecondary,
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 0.8)),
                       const SizedBox(height: 3),
                       Text(
                         CurrencyFormatter.format(totalCommitment),
-                        style: const TextStyle(
-                          color: AppColors.primary,
+                        style: TextStyle(
+                          color: pal.primary,
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
                         ),
@@ -663,17 +640,17 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      const Text('JATUH TEMPO TERDEKAT',
+                      Text(tr.nearestDueHeader,
                           style: TextStyle(
-                              color: AppColors.textSecondary,
+                              color: pal.textSecondary,
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 0.8)),
                       const SizedBox(height: 3),
                       Text(
                         dateFmt.format(firstDueDate),
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: pal.textPrimary,
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
                         ),
@@ -684,20 +661,9 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
               ),
             ),
             if (_errorMsg != null) ...[
-              const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppColors.danger.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.danger),
-                ),
-                child: Text(
-                  _errorMsg!,
-                  style: const TextStyle(color: AppColors.danger, fontSize: 12),
-                ),
-              ),
+              const SizedBox(height: 10),
+              Text(_errorMsg!,
+                  style: TextStyle(color: pal.danger, fontSize: 12)),
             ],
             const SizedBox(height: 18),
             SizedBox(
@@ -705,20 +671,20 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
               height: 48,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: AppColors.background,
+                  backgroundColor: pal.primary,
+                  foregroundColor: const Color(0xFF090D16),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14)),
                 ),
                 onPressed: _saving ? null : _submit,
                 child: Text(
                   _saving
-                      ? 'Menyimpan...'
+                      ? tr.savingText
                       : (_isNewDisbursement
-                          ? 'Cairkan ke Saldo & Buat Jadwal'
+                          ? tr.disburseAndCreateBtn
                           : (_isOngoing
-                              ? 'Simpan Sisa Angsuran Berjalan'
-                              : 'Buat Jadwal Cicilan')),
+                              ? tr.saveOngoingBtn
+                              : tr.createScheduleBtn)),
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
@@ -730,6 +696,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
   }
 
   Widget _modePill({
+    required AppPalette pal,
     required String label,
     required bool active,
     required VoidCallback onTap,
@@ -741,13 +708,10 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
           decoration: BoxDecoration(
-            color: active
-                ? AppColors.primary.withValues(alpha: 0.2)
-                : AppColors.surfaceLight,
+            color:
+                active ? pal.primary.withValues(alpha: 0.18) : pal.surfaceLight,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: active ? AppColors.primary : AppColors.border,
-            ),
+            border: Border.all(color: active ? pal.primary : pal.border),
           ),
           alignment: Alignment.center,
           child: Text(
@@ -757,7 +721,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w800,
-              color: active ? AppColors.primary : AppColors.textSecondary,
+              color: active ? pal.primary : pal.textSecondary,
             ),
           ),
         ),
@@ -766,6 +730,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
   }
 
   Widget _miniToggle({
+    required AppPalette pal,
     required String label,
     required bool active,
     required VoidCallback onTap,
@@ -776,34 +741,20 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: active
-              ? AppColors.primary.withValues(alpha: 0.18)
-              : AppColors.surfaceLight,
+          color:
+              active ? pal.primary.withValues(alpha: 0.18) : pal.surfaceLight,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: active ? AppColors.primary : AppColors.border,
-          ),
+          border: Border.all(color: active ? pal.primary : pal.border),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 10,
             fontWeight: FontWeight.w700,
-            color: active ? AppColors.primary : AppColors.textSecondary,
+            color: active ? pal.primary : pal.textSecondary,
           ),
         ),
       ),
     );
   }
-
-  InputDecoration _dec(String label, {String? hint}) => InputDecoration(
-        labelText: label,
-        hintText: hint,
-        filled: true,
-        fillColor: AppColors.surfaceLight,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.border),
-        ),
-      );
 }

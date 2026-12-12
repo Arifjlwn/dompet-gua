@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/thousands_formatter.dart';
 
-class FinancialSimulatorCard extends StatefulWidget {
+class FinancialSimulatorCard extends ConsumerStatefulWidget {
   final int totalWealth;
   final int totalDebt;
   final int monthlyExpense;
@@ -17,10 +19,12 @@ class FinancialSimulatorCard extends StatefulWidget {
   });
 
   @override
-  State<FinancialSimulatorCard> createState() => _FinancialSimulatorCardState();
+  ConsumerState<FinancialSimulatorCard> createState() =>
+      _FinancialSimulatorCardState();
 }
 
-class _FinancialSimulatorCardState extends State<FinancialSimulatorCard> {
+class _FinancialSimulatorCardState
+    extends ConsumerState<FinancialSimulatorCard> {
   final _extraSaveCtrl = TextEditingController(text: '500.000');
 
   @override
@@ -40,6 +44,8 @@ class _FinancialSimulatorCardState extends State<FinancialSimulatorCard> {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
     final extraMonthly =
         ThousandsSeparatorFormatter.parseNumber(_extraSaveCtrl.text)
             .clamp(10000, 1000000000);
@@ -58,26 +64,27 @@ class _FinancialSimulatorCardState extends State<FinancialSimulatorCard> {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: pal.surface,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: pal.border),
+        boxShadow: pal.cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'SIMULASI FINANSIAL & TARGET',
+          Text(
+            tr.simulatorHeader,
             style: TextStyle(
-              color: AppColors.textSecondary,
+              color: pal.textSecondary,
               fontSize: 11,
               fontWeight: FontWeight.w700,
               letterSpacing: 1.0,
             ),
           ),
           const SizedBox(height: 6),
-          const Text(
-            'Simulasikan kemampuan sisih dana tambahan per bulan untuk pelunasan cicilan & dana darurat.',
-            style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+          Text(
+            tr.simulatorDesc,
+            style: TextStyle(color: pal.textSecondary, fontSize: 12),
           ),
           const SizedBox(height: 12),
           TextField(
@@ -88,76 +95,73 @@ class _FinancialSimulatorCardState extends State<FinancialSimulatorCard> {
               ThousandsSeparatorFormatter(),
             ],
             onChanged: (_) => setState(() {}),
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            style: TextStyle(
+                color: pal.textPrimary,
+                fontSize: 17,
+                fontWeight: FontWeight.w800),
             decoration: InputDecoration(
-              labelText: 'Kemampuan Sisih Dana / Bulan (Rp)',
-              prefixText: 'Rp ',
-              prefixStyle: const TextStyle(
-                color: AppColors.primary,
+              labelText: tr.monthlySaveLabel,
+              prefixText: CurrencyFormatter.symbol,
+              prefixStyle: TextStyle(
+                color: pal.primary,
                 fontWeight: FontWeight.w800,
                 fontSize: 17,
-              ),
-              filled: true,
-              fillColor: AppColors.surfaceLight,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.border),
               ),
             ),
           ),
           const SizedBox(height: 10),
           Row(
             children: [
-              _presetBtn('250rb', 250000),
+              _presetBtn(pal, '250k', 250000),
               const SizedBox(width: 6),
-              _presetBtn('500rb', 500000),
+              _presetBtn(pal, '500k', 500000),
               const SizedBox(width: 6),
-              _presetBtn('1 Jt', 1000000),
+              _presetBtn(pal, '1M', 1000000),
               const SizedBox(width: 6),
-              _presetBtn('2 Jt', 2000000),
+              _presetBtn(pal, '2M', 2000000),
             ],
           ),
           const SizedBox(height: 14),
           _simResultTile(
-            title: 'Estimasi Bebas Sisa Cicilan',
-            subtitle: widget.totalDebt == 0
-                ? 'Tidak ada tanggungan cicilan aktif'
-                : 'Total sisa tanggungan: ${CurrencyFormatter.format(widget.totalDebt)}',
-            badge: widget.totalDebt == 0 ? 'LUNAS' : '$monthsToDebtFree Bulan',
-            badgeColor:
-                widget.totalDebt == 0 ? AppColors.primary : AppColors.warning,
+            pal: pal,
+            title: tr.debtFreeEstTitle,
+            subtitle: CurrencyFormatter.format(widget.totalDebt),
+            badge: widget.totalDebt == 0
+                ? tr.paidLabel.toUpperCase()
+                : '$monthsToDebtFree ${tr.monthsUnit}',
+            badgeColor: widget.totalDebt == 0 ? pal.primary : pal.warning,
           ),
           const SizedBox(height: 10),
           _simResultTile(
-            title: 'Dana Darurat Ideal (3x Pengeluaran)',
-            subtitle: emergencyGap == 0
-                ? 'Saldo total sudah melampaui target ${CurrencyFormatter.format(emergencyTarget)}'
-                : 'Kurang ${CurrencyFormatter.format(emergencyGap)} dari target ${CurrencyFormatter.format(emergencyTarget)}',
-            badge: emergencyGap == 0 ? 'AMAN' : '$monthsToEmergency Bulan',
-            badgeColor:
-                emergencyGap == 0 ? AppColors.primary : AppColors.secondary,
+            pal: pal,
+            title: tr.emergencyFundTitle,
+            subtitle: CurrencyFormatter.format(emergencyTarget),
+            badge: emergencyGap == 0
+                ? tr.safeBadge
+                : '$monthsToEmergency ${tr.monthsUnit}',
+            badgeColor: emergencyGap == 0 ? pal.primary : pal.secondary,
           ),
         ],
       ),
     );
   }
 
-  Widget _presetBtn(String label, int amount) => Expanded(
+  Widget _presetBtn(AppPalette pal, String label, int amount) => Expanded(
         child: InkWell(
           onTap: () => _setPreset(amount),
           borderRadius: BorderRadius.circular(10),
           child: Container(
             padding: const EdgeInsets.symmetric(vertical: 7),
             decoration: BoxDecoration(
-              color: AppColors.surfaceLight,
+              color: pal.surfaceLight,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: pal.border),
             ),
             alignment: Alignment.center,
             child: Text(
               label,
-              style: const TextStyle(
-                color: AppColors.primary,
+              style: TextStyle(
+                color: pal.primary,
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
               ),
@@ -167,6 +171,7 @@ class _FinancialSimulatorCardState extends State<FinancialSimulatorCard> {
       );
 
   Widget _simResultTile({
+    required AppPalette pal,
     required String title,
     required String subtitle,
     required String badge,
@@ -175,9 +180,9 @@ class _FinancialSimulatorCardState extends State<FinancialSimulatorCard> {
       Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: AppColors.background,
+          color: pal.surfaceLight,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: pal.border),
         ),
         child: Row(
           children: [
@@ -186,12 +191,14 @@ class _FinancialSimulatorCardState extends State<FinancialSimulatorCard> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w800, fontSize: 13)),
+                      style: TextStyle(
+                          color: pal.textPrimary,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13)),
                   const SizedBox(height: 3),
                   Text(subtitle,
-                      style: const TextStyle(
-                          color: AppColors.textSecondary, fontSize: 11)),
+                      style:
+                          TextStyle(color: pal.textSecondary, fontSize: 11)),
                 ],
               ),
             ),

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/offline_sync_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/cycle_date_helper.dart';
@@ -47,21 +48,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     }
   }
 
-  String _categoryBadgeLabel(String cat) {
-    switch (cat) {
-      case 'bank_cash':
-        return 'BANK & TUNAI';
-      case 'ewallet':
-        return 'E-WALLET';
-      case 'nfc_card':
-        return 'KARTU NFC';
-      case 'credit':
-        return 'KREDIT & PAYLATER';
-      default:
-        return '';
-    }
-  }
-
   void _openFullMutations() {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -75,6 +61,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
     final walletsAsync = ref.watch(walletsProvider);
     final settings = ref.watch(settingsProvider).valueOrNull;
     final installments = ref.watch(installmentsProvider).valueOrNull ?? [];
@@ -98,7 +86,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
       },
       child: walletsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Gagal memuat dompet: $e')),
+        error: (e, _) => Center(child: Text('Error: $e')),
         data: (wallets) {
           final total = wallets
               .where((w) => !w.isCredit)
@@ -138,10 +126,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                     padding: const EdgeInsets.symmetric(
                         horizontal: 14, vertical: 10),
                     decoration: BoxDecoration(
-                      color: AppColors.warning.withValues(alpha: 0.14),
+                      color: pal.warning.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                          color: AppColors.warning.withValues(alpha: 0.5)),
+                          color: pal.warning.withValues(alpha: 0.5)),
                     ),
                     child: Row(
                       children: [
@@ -150,16 +138,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                               ? Icons.sync_rounded
                               : Icons.cloud_off_rounded,
                           size: 16,
-                          color: AppColors.warning,
+                          color: pal.warning,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            syncState.isSyncing
-                                ? 'Menyinkronkan ${syncState.pendingCount} data ke cloud...'
-                                : '${syncState.pendingCount} data tersimpan offline • Ketuk untuk sinkron',
-                            style: const TextStyle(
-                              color: AppColors.warning,
+                            '${syncState.pendingCount} offline',
+                            style: TextStyle(
+                              color: pal.warning,
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
                             ),
@@ -195,10 +181,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                 children: [
                   Row(
                     children: [
-                      const Text(
-                        'MUTASI TERBARU',
+                      Text(
+                        tr.recentMutations,
                         style: TextStyle(
-                          color: AppColors.textSecondary,
+                          color: pal.textSecondary,
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 1.0,
@@ -214,34 +200,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 7, vertical: 2),
                             decoration: BoxDecoration(
-                              color: AppColors.primary.withValues(alpha: 0.2),
+                              color: pal.primary.withValues(alpha: 0.18),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
                               '${selectedWallet.name.toUpperCase()} ×',
-                              style: const TextStyle(
-                                color: AppColors.primary,
+                              style: TextStyle(
+                                color: pal.primary,
                                 fontSize: 9,
                                 fontWeight: FontWeight.w800,
                               ),
-                            ),
-                          ),
-                        ),
-                      ] else if (_walletCategory != 'all') ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 7, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            _categoryBadgeLabel(_walletCategory),
-                            style: const TextStyle(
-                              color: AppColors.primary,
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
@@ -251,22 +219,23 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                   InkWell(
                     onTap: _openFullMutations,
                     borderRadius: BorderRadius.circular(12),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 3),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            'Cek Mutasi',
+                            tr.seeAll,
                             style: TextStyle(
-                              color: AppColors.primary,
+                              color: pal.primary,
                               fontSize: 12,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
-                          SizedBox(width: 2),
+                          const SizedBox(width: 2),
                           Icon(Icons.chevron_right_rounded,
-                              size: 16, color: AppColors.primary),
+                              size: 16, color: pal.primary),
                         ],
                       ),
                     ),
@@ -276,13 +245,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
               const SizedBox(height: 10),
               Row(
                 children: [
-                  _filterPill('all', 'Semua'),
+                  _filterPill('all', tr.filterAll),
                   const SizedBox(width: 6),
-                  _filterPill('expense', 'Keluar'),
+                  _filterPill('expense', tr.filterOut),
                   const SizedBox(width: 6),
-                  _filterPill('income', 'Masuk'),
+                  _filterPill('income', tr.filterIn),
                   const SizedBox(width: 6),
-                  _filterPill('side_income', 'Ojol'),
+                  _filterPill('side_income', tr.filterOjol),
                 ],
               ),
               const SizedBox(height: 12),
@@ -290,14 +259,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: AppColors.surface,
+                    color: pal.surface,
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppColors.border),
+                    border: Border.all(color: pal.border),
                   ),
-                  child: const Text(
-                    'Belum ada transaksi pada filter ini.',
-                    style:
-                        TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                  child: Text(
+                    tr.emptyMutationsFilter,
+                    style: TextStyle(color: pal.textSecondary, fontSize: 13),
                   ),
                 )
               else
@@ -305,8 +273,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                   final isExpense = t.type == 'expense';
                   final isOjol = t.type == 'side_income';
                   final color = isExpense
-                      ? AppColors.danger
-                      : (isOjol ? AppColors.primary : AppColors.secondary);
+                      ? pal.danger
+                      : (isOjol ? pal.primary : pal.secondary);
                   final sign = isExpense ? '-' : '+';
                   final wallet = walletMap[t.walletId];
 
@@ -324,9 +292,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                       margin: const EdgeInsets.only(bottom: 10),
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: AppColors.surface,
+                        color: pal.surface,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppColors.border),
+                        border: Border.all(color: pal.border),
+                        boxShadow: pal.cardShadow,
                       ),
                       child: Row(
                         children: [
@@ -356,16 +325,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                                   t.note,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
+                                      color: pal.textPrimary,
                                       fontWeight: FontWeight.w700,
                                       fontSize: 14),
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  '${wallet?.name ?? 'Dompet'} • ${dateFmt.format(t.createdAt.toLocal())}',
-                                  style: const TextStyle(
-                                      color: AppColors.textSecondary,
-                                      fontSize: 11),
+                                  '${wallet?.name ?? 'Wallet'} • ${dateFmt.format(t.createdAt.toLocal())}',
+                                  style: TextStyle(
+                                      color: pal.textSecondary, fontSize: 11),
                                 ),
                               ],
                             ),
@@ -391,6 +360,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
   }
 
   Widget _filterPill(String key, String label) {
+    final pal = context.colors;
     final active = _txFilter == key;
     return Expanded(
       child: InkWell(
@@ -399,12 +369,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 7),
           decoration: BoxDecoration(
-            color: active
-                ? AppColors.primary.withValues(alpha: 0.2)
-                : AppColors.surface,
+            color: active ? pal.primary.withValues(alpha: 0.18) : pal.surface,
             borderRadius: BorderRadius.circular(10),
-            border:
-                Border.all(color: active ? AppColors.primary : AppColors.border),
+            border: Border.all(color: active ? pal.primary : pal.border),
           ),
           alignment: Alignment.center,
           child: Text(
@@ -412,7 +379,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w700,
-              color: active ? AppColors.primary : AppColors.textSecondary,
+              color: active ? pal.primary : pal.textSecondary,
             ),
           ),
         ),

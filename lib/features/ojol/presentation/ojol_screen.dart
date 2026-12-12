@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_icons.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/custom_presets_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/cycle_date_helper.dart';
@@ -66,10 +67,12 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
   }
 
   void _handleFinishShift() {
+    final pal = context.colors;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.surface,
+      useSafeArea: true,
+      backgroundColor: pal.surface,
       constraints: const BoxConstraints(maxWidth: 430),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -94,6 +97,8 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
     final txAsync = ref.watch(transactionsProvider);
     final settings = ref.watch(settingsProvider).valueOrNull;
     final installments = ref.watch(installmentsProvider).valueOrNull ?? [];
@@ -109,7 +114,7 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
 
     return txAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Gagal memuat data ojol: $e')),
+      error: (e, _) => Center(child: Text('Error: $e')),
       data: (allTx) {
         final allOjolList =
             allTx.where((t) => t.type == 'side_income').toList();
@@ -126,7 +131,6 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
 
         final divider = settings?.weeklyDivider ?? 4;
         final pct = settings?.sideIncomeTargetPct ?? 30;
-
         final monthlyTarget = ((monthlyInstallment * pct) / 100).round();
         final weeklyTarget =
             divider > 0 ? (monthlyTarget / divider).round() : monthlyTarget;
@@ -148,7 +152,6 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
             children: [
-              // 1. Hero Card Pendapatan Ojol Periode Aktif
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
@@ -167,13 +170,13 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Row(
+                        Row(
                           children: [
-                            AppSvgIcon(AppIcons.bike,
+                            const AppSvgIcon(AppIcons.bike,
                                 size: 18, color: AppColors.primary),
-                            SizedBox(width: 8),
-                            Text('OJOL PERIODE INI',
-                                style: TextStyle(
+                            const SizedBox(width: 8),
+                            Text(tr.ojolHeroHeader,
+                                style: const TextStyle(
                                     color: AppColors.textSecondary,
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
@@ -188,7 +191,7 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
-                            '${(progress * 100).toStringAsFixed(0)}% Target',
+                            '${(progress * 100).toStringAsFixed(0)}%',
                             style: const TextStyle(
                                 color: AppColors.primary,
                                 fontSize: 11,
@@ -224,13 +227,12 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                     Row(
                       children: [
                         Expanded(
-                          child: _miniStat(
-                              'Target (${pct.toStringAsFixed(0)}% Cicilan)',
+                          child: _miniStat(tr.ojolTargetLabel,
                               CurrencyFormatter.format(monthlyTarget)),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: _miniStat('Target / Minggu',
+                          child: _miniStat(tr.ojolWeeklyTarget,
                               CurrencyFormatter.format(weeklyTarget)),
                         ),
                       ],
@@ -239,51 +241,46 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-
-              // 2. Panel Mode Shift Narik Multi-Akun
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: AppColors.surface,
+                  color: pal.surface,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: _isShiftActive
-                        ? AppColors.primary
-                        : AppColors.border,
+                    color: _isShiftActive ? pal.primary : pal.border,
                   ),
+                  boxShadow: pal.cardShadow,
                 ),
                 child: !_isShiftActive
                     ? Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('MODE SHIFT NARIK (MULTI-AKUN)',
+                          Text(tr.shiftModeHeader,
                               style: TextStyle(
-                                  color: AppColors.textSecondary,
+                                  color: pal.textSecondary,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
                                   letterSpacing: 1.0)),
                           const SizedBox(height: 6),
-                          const Text(
-                            'Bisa nyalain GoCar + GrabCar sekaligus! Catat modal awal, bensin, tol, parkir & e-Money (rembes/tidak), lalu setor profit bersih otomatis.',
-                            style: TextStyle(
-                                color: AppColors.textSecondary, fontSize: 12),
-                          ),
+                          Text(tr.shiftModeDesc,
+                              style: TextStyle(
+                                  color: pal.textSecondary, fontSize: 12)),
                           const SizedBox(height: 14),
                           SizedBox(
                             width: double.infinity,
                             height: 46,
                             child: ElevatedButton.icon(
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.primary,
-                                foregroundColor: AppColors.background,
+                                backgroundColor: pal.primary,
+                                foregroundColor: const Color(0xFF090D16),
                                 shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(14)),
                               ),
                               onPressed: _handleStartShift,
                               icon: const Icon(Icons.play_arrow_rounded),
-                              label: const Text('Mulai Shift Narik Sekarang',
-                                  style:
-                                      TextStyle(fontWeight: FontWeight.w800)),
+                              label: Text(tr.startShiftBtn,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w800)),
                             ),
                           ),
                         ],
@@ -296,18 +293,18 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  'AKTIF: ${_activePlatforms.join(' + ')} • ${DateFormat('dd MMM, HH:mm').format(_shiftStart!)}',
-                                  style: const TextStyle(
-                                    color: AppColors.primary,
+                                  '${_activePlatforms.join(' + ')} • ${DateFormat('dd MMM, HH:mm').format(_shiftStart!)}',
+                                  style: TextStyle(
+                                    color: pal.primary,
                                     fontSize: 11,
                                     fontWeight: FontWeight.w800,
                                   ),
                                 ),
                               ),
                               Text(
-                                'Modal: ${CurrencyFormatter.format(_modalAwal)}',
-                                style: const TextStyle(
-                                    color: AppColors.textSecondary,
+                                CurrencyFormatter.format(_modalAwal),
+                                style: TextStyle(
+                                    color: pal.textSecondary,
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700),
                               ),
@@ -318,13 +315,14 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                             spacing: 8,
                             runSpacing: 8,
                             children: [
+                              _quickExpenseBtn(pal, 'Bensin',
+                                  Icons.local_gas_station_rounded),
                               _quickExpenseBtn(
-                                  'Bensin', Icons.local_gas_station_rounded),
-                              _quickExpenseBtn('Tol', Icons.add_road_rounded),
+                                  pal, 'Tol', Icons.add_road_rounded),
                               _quickExpenseBtn(
-                                  'e-Money', Icons.contactless_rounded),
+                                  pal, 'e-Money', Icons.contactless_rounded),
                               _quickExpenseBtn(
-                                  'Parkir', Icons.local_parking_rounded),
+                                  pal, 'Parkir', Icons.local_parking_rounded),
                             ],
                           ),
                           if (_shiftExpenses.isNotEmpty) ...[
@@ -337,42 +335,27 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 10, vertical: 8),
                                 decoration: BoxDecoration(
-                                  color: AppColors.background,
+                                  color: pal.surfaceLight,
                                   borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: pal.border),
                                 ),
                                 child: Row(
                                   children: [
                                     Expanded(
                                       child: Text(
                                         '${item.category} • ${DateFormat('HH:mm').format(item.time)}',
-                                        style: const TextStyle(
+                                        style: TextStyle(
+                                            color: pal.textPrimary,
                                             fontSize: 12,
                                             fontWeight: FontWeight.w700),
                                       ),
                                     ),
-                                    if (item.reimbursed)
-                                      Container(
-                                        margin: const EdgeInsets.only(right: 8),
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 6, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.secondary
-                                              .withValues(alpha: 0.2),
-                                          borderRadius:
-                                              BorderRadius.circular(6),
-                                        ),
-                                        child: const Text('REMBES',
-                                            style: TextStyle(
-                                                color: AppColors.secondary,
-                                                fontSize: 9,
-                                                fontWeight: FontWeight.w800)),
-                                      ),
                                     Text(
                                       CurrencyFormatter.format(item.amount),
                                       style: TextStyle(
                                         color: item.reimbursed
-                                            ? AppColors.secondary
-                                            : AppColors.danger,
+                                            ? pal.secondary
+                                            : pal.danger,
                                         fontSize: 12,
                                         fontWeight: FontWeight.w800,
                                       ),
@@ -381,9 +364,8 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                                     InkWell(
                                       onTap: () => setState(
                                           () => _shiftExpenses.removeAt(idx)),
-                                      child: const Icon(Icons.close_rounded,
-                                          size: 16,
-                                          color: AppColors.textSecondary),
+                                      child: Icon(Icons.close_rounded,
+                                          size: 16, color: pal.textSecondary),
                                     ),
                                   ],
                                 ),
@@ -396,9 +378,8 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                               Expanded(
                                 child: OutlinedButton(
                                   style: OutlinedButton.styleFrom(
-                                    foregroundColor: AppColors.danger,
-                                    side: const BorderSide(
-                                        color: AppColors.danger),
+                                    foregroundColor: pal.danger,
+                                    side: BorderSide(color: pal.danger),
                                     shape: RoundedRectangleBorder(
                                         borderRadius:
                                             BorderRadius.circular(12)),
@@ -407,7 +388,7 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                                     _isShiftActive = false;
                                     _shiftExpenses.clear();
                                   }),
-                                  child: const Text('Batal'),
+                                  child: Text(tr.cancel),
                                 ),
                               ),
                               const SizedBox(width: 10),
@@ -415,8 +396,8 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                                 flex: 2,
                                 child: ElevatedButton.icon(
                                   style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppColors.primary,
-                                    foregroundColor: AppColors.background,
+                                    backgroundColor: pal.primary,
+                                    foregroundColor: const Color(0xFF090D16),
                                     shape: RoundedRectangleBorder(
                                         borderRadius:
                                             BorderRadius.circular(12)),
@@ -424,8 +405,8 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                                   onPressed: _handleFinishShift,
                                   icon: const Icon(Icons.stop_circle_rounded,
                                       size: 18),
-                                  label: const Text('Stop & Tutup Shift',
-                                      style: TextStyle(
+                                  label: Text(tr.stopShiftBtn,
+                                      style: const TextStyle(
                                           fontWeight: FontWeight.w800)),
                                 ),
                               ),
@@ -435,21 +416,20 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                       ),
               ),
               const SizedBox(height: 16),
-
-              // 3. Kalkulator Kejar Setoran
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: AppColors.surface,
+                  color: pal.surface,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.border),
+                  border: Border.all(color: pal.border),
+                  boxShadow: pal.cardShadow,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('KALKULATOR KEJAR SETORAN',
+                    Text(tr.orderCalcHeader,
                         style: TextStyle(
-                            color: AppColors.textSecondary,
+                            color: pal.textSecondary,
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                             letterSpacing: 1.0)),
@@ -457,24 +437,17 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                     TextField(
                       controller: _avgOrderCtrl,
                       keyboardType: TextInputType.number,
+                      style: TextStyle(color: pal.textPrimary),
                       inputFormatters: [
                         FilteringTextInputFormatter.digitsOnly,
                         ThousandsSeparatorFormatter(),
                       ],
                       onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
-                        labelText: 'Rata-rata Ongkos / Order (Rp)',
-                        prefixText: 'Rp ',
-                        prefixStyle: const TextStyle(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.w800),
-                        isDense: true,
-                        filled: true,
-                        fillColor: AppColors.surfaceLight,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: AppColors.border),
-                        ),
+                        labelText: tr.avgFareLabel,
+                        prefixText: CurrencyFormatter.symbol,
+                        prefixStyle: TextStyle(
+                            color: pal.primary, fontWeight: FontWeight.w800),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -482,17 +455,16 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: AppColors.background,
+                        color: pal.surfaceLight,
                         borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: pal.border),
                       ),
                       child: Text(
                         remaining == 0
-                            ? 'Target ojol periode ini sudah tercapai 100%!'
-                            : 'Kurang ${CurrencyFormatter.format(remaining)} lagi -> butuh sekitar $estOrdersNeeded orderan lagi.',
+                            ? '100% Target!'
+                            : '${CurrencyFormatter.format(remaining)} -> ~$estOrdersNeeded orders',
                         style: TextStyle(
-                          color: remaining == 0
-                              ? AppColors.primary
-                              : AppColors.warning,
+                          color: remaining == 0 ? pal.primary : pal.warning,
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
                         ),
@@ -502,22 +474,20 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                 ),
               ),
               const SizedBox(height: 18),
-
-              // 4. Riwayat Tarikan / Shift
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('RIWAYAT TARIKAN (${displayedList.length}x)',
-                      style: const TextStyle(
-                          color: AppColors.textSecondary,
+                  Text('${tr.tripHistoryHeader} (${displayedList.length}x)',
+                      style: TextStyle(
+                          color: pal.textSecondary,
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 1.0)),
                   Row(
                     children: [
-                      _historyScopeChip('Periode Ini', true),
+                      _historyScopeChip(pal, tr.thisCycle, true),
                       const SizedBox(width: 6),
-                      _historyScopeChip('Semua', false),
+                      _historyScopeChip(pal, tr.filterAll, false),
                     ],
                   ),
                 ],
@@ -527,14 +497,13 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: AppColors.surface,
+                    color: pal.surface,
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppColors.border),
+                    border: Border.all(color: pal.border),
                   ),
-                  child: const Text(
-                    'Belum ada catatan ojol. Mulai Shift Narik di atas atau tekan tombol + di bawah lalu pilih tab Ojol.',
-                    style:
-                        TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                  child: Text(
+                    tr.emptyMutationsFilter,
+                    style: TextStyle(color: pal.textSecondary, fontSize: 12),
                   ),
                 )
               else
@@ -552,9 +521,10 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                         margin: const EdgeInsets.only(bottom: 10),
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: AppColors.surface,
+                          color: pal.surface,
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: AppColors.border),
+                          border: Border.all(color: pal.border),
+                          boxShadow: pal.cardShadow,
                         ),
                         child: Row(
                           children: [
@@ -563,17 +533,17 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    t.note.isEmpty ? 'Tarikan Ojol' : t.note,
-                                    style: const TextStyle(
+                                    t.note.isEmpty ? 'Ojol' : t.note,
+                                    style: TextStyle(
+                                        color: pal.textPrimary,
                                         fontWeight: FontWeight.w700,
                                         fontSize: 12),
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    '${walletMap[t.walletId]?.name ?? 'Dompet'} • ${dateFmt.format(t.createdAt.toLocal())}',
-                                    style: const TextStyle(
-                                        color: AppColors.textSecondary,
-                                        fontSize: 11),
+                                    '${walletMap[t.walletId]?.name ?? 'Wallet'} • ${dateFmt.format(t.createdAt.toLocal())}',
+                                    style: TextStyle(
+                                        color: pal.textSecondary, fontSize: 11),
                                   ),
                                 ],
                               ),
@@ -581,8 +551,8 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                             const SizedBox(width: 10),
                             Text(
                               '+ ${CurrencyFormatter.format(t.amount)}',
-                              style: const TextStyle(
-                                color: AppColors.primary,
+                              style: TextStyle(
+                                color: pal.primary,
                                 fontWeight: FontWeight.w800,
                                 fontSize: 14,
                               ),
@@ -598,7 +568,7 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
     );
   }
 
-  Widget _historyScopeChip(String label, bool cycleOnly) {
+  Widget _historyScopeChip(AppPalette pal, String label, bool cycleOnly) {
     final active = _cycleHistoryOnly == cycleOnly;
     return InkWell(
       onTap: () => setState(() => _cycleHistoryOnly = cycleOnly),
@@ -606,45 +576,44 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: active
-              ? AppColors.primary.withValues(alpha: 0.2)
-              : AppColors.surface,
+          color: active ? pal.primary.withValues(alpha: 0.18) : pal.surface,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: active ? AppColors.primary : AppColors.border,
-          ),
+          border: Border.all(color: active ? pal.primary : pal.border),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 10,
             fontWeight: FontWeight.w700,
-            color: active ? AppColors.primary : AppColors.textSecondary,
+            color: active ? pal.primary : pal.textSecondary,
           ),
         ),
       ),
     );
   }
 
-  Widget _quickExpenseBtn(String label, IconData icon) => InkWell(
+  Widget _quickExpenseBtn(AppPalette pal, String label, IconData icon) =>
+      InkWell(
         onTap: () => _handleAddExpense(label),
         borderRadius: BorderRadius.circular(10),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
           decoration: BoxDecoration(
-            color: AppColors.surfaceLight,
+            color: pal.surfaceLight,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: pal.border),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 14, color: AppColors.primary),
+              Icon(icon, size: 14, color: pal.primary),
               const SizedBox(width: 6),
               Text(
                 '+ $label',
-                style:
-                    const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                style: TextStyle(
+                    color: pal.textPrimary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700),
               ),
             ],
           ),

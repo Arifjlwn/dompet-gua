@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_icons.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/app_svg_icon.dart';
 
-class NetBalanceCard extends StatefulWidget {
+class NetBalanceCard extends ConsumerStatefulWidget {
   final int totalBalance;
   final int unpaidInstallments;
   final int weeklyDivider;
@@ -19,18 +21,20 @@ class NetBalanceCard extends StatefulWidget {
   });
 
   @override
-  State<NetBalanceCard> createState() => _NetBalanceCardState();
+  ConsumerState<NetBalanceCard> createState() => _NetBalanceCardState();
 }
 
-class _NetBalanceCardState extends State<NetBalanceCard> {
+class _NetBalanceCardState extends ConsumerState<NetBalanceCard> {
   bool _hideBalance = false;
 
   @override
   Widget build(BuildContext context) {
+    final tr = ref.watch(appStringsProvider);
     final safe = widget.totalBalance - widget.unpaidInstallments;
     final daysLeft = widget.daysUntilPayday.clamp(1, 31);
     final dailySafe = safe > 0 ? (safe ~/ daysLeft) : 0;
-    final weeklySafe = safe > 0 ? (safe ~/ widget.weeklyDivider.clamp(1, 10)) : 0;
+    final weeklySafe =
+        safe > 0 ? (safe ~/ widget.weeklyDivider.clamp(1, 10)) : 0;
 
     return Container(
       width: double.infinity,
@@ -42,12 +46,15 @@ class _NetBalanceCardState extends State<NetBalanceCard> {
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.35), width: 1.2),
+        border: Border.all(
+          color: AppColors.primary.withValues(alpha: 0.35),
+          width: 1.2,
+        ),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.12),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
+            color: AppColors.primary.withValues(alpha: 0.14),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
           ),
         ],
       ),
@@ -57,36 +64,40 @@ class _NetBalanceCardState extends State<NetBalanceCard> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'TOTAL KEKAYAAN BERSIH',
-                style: TextStyle(
+              Text(
+                tr.netWorth,
+                style: const TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
-                  letterSpacing: 1.3,
+                  letterSpacing: 1.2,
                 ),
               ),
               InkWell(
                 onTap: () => setState(() => _hideBalance = !_hideBalance),
                 borderRadius: BorderRadius.circular(20),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.07),
+                    color: Colors.white.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        _hideBalance ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                        _hideBalance
+                            ? Icons.visibility_off_rounded
+                            : Icons.visibility_rounded,
                         size: 14,
                         color: AppColors.primary,
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        _hideBalance ? 'Tampilkan' : 'Sembunyikan',
-                        style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                        _hideBalance ? tr.show : tr.hide,
+                        style: const TextStyle(
+                            fontSize: 11, color: AppColors.textSecondary),
                       ),
                     ],
                   ),
@@ -99,7 +110,9 @@ class _NetBalanceCardState extends State<NetBalanceCard> {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
-              _hideBalance ? 'Rp ••••••••' : CurrencyFormatter.format(widget.totalBalance),
+              _hideBalance
+                  ? '${CurrencyFormatter.symbol}••••••••'
+                  : CurrencyFormatter.format(widget.totalBalance),
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 32,
@@ -118,24 +131,30 @@ class _NetBalanceCardState extends State<NetBalanceCard> {
                     size: 13,
                     color: safe >= 0 ? AppColors.primary : AppColors.danger,
                   ),
-                  label: 'Sisa Aman',
-                  value: _hideBalance ? 'Rp •••••' : CurrencyFormatter.format(safe),
+                  label: tr.safeRemaining,
+                  value: _hideBalance
+                      ? '•••••'
+                      : CurrencyFormatter.format(safe),
                   valueColor: safe >= 0 ? AppColors.primary : AppColors.danger,
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: _statBox(
-                  label: 'Limit / Hari',
-                  value: _hideBalance ? 'Rp ••••' : '${CurrencyFormatter.format(dailySafe)}/hr',
+                  label: tr.dailyLimit,
+                  value: _hideBalance
+                      ? '••••'
+                      : CurrencyFormatter.format(dailySafe),
                   valueColor: const Color(0xFF38BDF8),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: _statBox(
-                  label: 'Limit / Minggu',
-                  value: _hideBalance ? 'Rp ••••' : '${CurrencyFormatter.format(weeklySafe)}/mg',
+                  label: tr.weeklyLimit,
+                  value: _hideBalance
+                      ? '••••'
+                      : CurrencyFormatter.format(weeklySafe),
                   valueColor: const Color(0xFFFBBF24),
                 ),
               ),
@@ -146,13 +165,16 @@ class _NetBalanceCardState extends State<NetBalanceCard> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Cicilan 30 hari: ${_hideBalance ? '••••' : CurrencyFormatter.format(widget.unpaidInstallments)}',
-                style: const TextStyle(color: AppColors.textSecondary, fontSize: 11),
+                '${tr.bills30Days}: ${_hideBalance ? '••••' : CurrencyFormatter.format(widget.unpaidInstallments)}',
+                style: const TextStyle(
+                    color: AppColors.textSecondary, fontSize: 11),
               ),
               Text(
-                '$daysLeft hari ke gajian',
+                '$daysLeft ${tr.daysToPayday}',
                 style: const TextStyle(
-                    color: AppColors.primary, fontSize: 11, fontWeight: FontWeight.w700),
+                    color: AppColors.primary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700),
               ),
             ],
           ),
@@ -185,7 +207,8 @@ class _NetBalanceCardState extends State<NetBalanceCard> {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: AppColors.textSecondary, fontSize: 10),
+                  style: const TextStyle(
+                      color: AppColors.textSecondary, fontSize: 10),
                 ),
               ),
             ],

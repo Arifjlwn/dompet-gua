@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../models/installment_model.dart';
 import '../providers/installment_provider.dart';
@@ -17,16 +18,17 @@ class InstallmentsScreen extends ConsumerStatefulWidget {
 }
 
 class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
-  String _filter = 'grouped'; // grouped | upcoming | paid
-  String _kindFilter = 'all'; // all | paylater | loan
+  String _filter = 'grouped';
+  String _kindFilter = 'all';
   final Set<String> _expandedProviders = {};
 
   void _openAdd() {
+    final pal = context.colors;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: AppColors.surface,
+      backgroundColor: pal.surface,
       constraints: const BoxConstraints(maxWidth: 430),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -36,58 +38,39 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
   }
 
   Future<void> _confirmDeleteContract(String contractId, String title) async {
+    final pal = context.colors;
+    final tr = ref.read(appStringsProvider);
     bool deleting = false;
-    String? dialogError;
 
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) => AlertDialog(
-          backgroundColor: AppColors.surface,
+          backgroundColor: pal.surface,
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Text('Hapus Sub-Kontrak Cicilan?',
-              style: TextStyle(fontWeight: FontWeight.w800)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Seluruh jadwal angsuran "$title" akan dihapus permanen.',
-                style: const TextStyle(fontSize: 13),
-              ),
-              if (dialogError != null) ...[
-                const SizedBox(height: 12),
-                Text(dialogError!,
-                    style:
-                        const TextStyle(color: AppColors.danger, fontSize: 11)),
-              ],
-            ],
-          ),
+          title: Text(title,
+              style: TextStyle(
+                  color: pal.textPrimary, fontWeight: FontWeight.w800)),
+          content: Text(tr.emptyBills,
+              style: TextStyle(color: pal.textSecondary, fontSize: 13)),
           actions: [
             TextButton(
               onPressed: deleting ? null : () => Navigator.pop(ctx),
-              child: const Text('Batal'),
+              child: Text(tr.cancel),
             ),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
+              style: ElevatedButton.styleFrom(backgroundColor: pal.danger),
               onPressed: deleting
                   ? null
                   : () async {
                       setDlgState(() => deleting = true);
-                      try {
-                        await ref
-                            .read(installmentsProvider.notifier)
-                            .removeContract(contractId);
-                        if (ctx.mounted) Navigator.pop(ctx);
-                      } catch (e) {
-                        setDlgState(() {
-                          deleting = false;
-                          dialogError = 'Error hapus kontrak: $e';
-                        });
-                      }
+                      await ref
+                          .read(installmentsProvider.notifier)
+                          .removeContract(contractId);
+                      if (ctx.mounted) Navigator.pop(ctx);
                     },
-              child: Text(deleting ? 'Menghapus...' : 'Hapus'),
+              child: Text(deleting ? tr.savingText : tr.delete),
             ),
           ],
         ),
@@ -97,38 +80,39 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
     final asyncList = ref.watch(installmentsProvider);
     final fmt = DateFormat('dd MMM yyyy');
     final now = DateTime.now();
 
     return Scaffold(
-      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
         elevation: 0,
-        title: const Text('Tagihan & Jadwal Cicilan',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+        title: Text(tr.billsTitle,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: TextButton.icon(
               style: TextButton.styleFrom(
-                backgroundColor: AppColors.primary.withValues(alpha: 0.16),
-                foregroundColor: AppColors.primary,
+                backgroundColor: pal.primary.withValues(alpha: 0.16),
+                foregroundColor: pal.primary,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14)),
               ),
               onPressed: _openAdd,
               icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Tambah',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+              label: Text(tr.addBtn.replaceAll('+ ', ''),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 12)),
             ),
           ),
         ],
       ),
       body: asyncList.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error memuat cicilan: $e')),
+        error: (e, _) => Center(child: Text('Error: $e')),
         data: (rawItems) {
           final items = rawItems.where((e) {
             if (_kindFilter == 'loan') return e.isLoan;
@@ -168,19 +152,16 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
             children: [
-              // Pemisah Kategori: Semua | PayLater | Pinjaman
               Row(
                 children: [
-                  _kindPill('all', 'Semua Jenis'),
+                  _kindPill('all', tr.kindAll),
                   const SizedBox(width: 8),
-                  _kindPill('paylater', 'Cicilan / PayLater'),
+                  _kindPill('paylater', tr.kindPaylater),
                   const SizedBox(width: 8),
-                  _kindPill('loan', 'Pinjaman'),
+                  _kindPill('loan', tr.kindLoan),
                 ],
               ),
               const SizedBox(height: 12),
-
-              // Hero Summary Card
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
@@ -197,11 +178,7 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      _kindFilter == 'loan'
-                          ? 'SISA TANGGUNGAN PINJAMAN'
-                          : (_kindFilter == 'paylater'
-                              ? 'SISA TAGIHAN PAYLATER'
-                              : 'TOTAL SISA TANGGUNGAN AKTIF'),
+                      tr.totalActiveDebt,
                       style: const TextStyle(
                         color: AppColors.textSecondary,
                         fontSize: 10,
@@ -223,14 +200,14 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          'Tagihan Bulan Ini: ${CurrencyFormatter.format(dueThisMonth)}',
+                          '${tr.dueThisMonth}: ${CurrencyFormatter.format(dueThisMonth)}',
                           style: const TextStyle(
                               color: AppColors.warning,
                               fontSize: 12,
                               fontWeight: FontWeight.w700),
                         ),
                         Text(
-                          '${paid.length}/${items.length} Lunas',
+                          '${paid.length}/${items.length} ${tr.paidLabel}',
                           style: const TextStyle(
                               color: AppColors.primary,
                               fontSize: 12,
@@ -253,31 +230,29 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                 ),
               ),
               const SizedBox(height: 14),
-
               Row(
                 children: [
-                  _tabBtn('grouped', 'Per Akun (${byProviderKey.length})'),
-                  const SizedBox(width: 8),
                   _tabBtn(
-                      'upcoming', 'Tagihan (${allMonthlyBatches.length})'),
+                      'grouped', '${tr.tabByAccount} (${byProviderKey.length})'),
                   const SizedBox(width: 8),
-                  _tabBtn('paid', 'Lunas (${paid.length})'),
+                  _tabBtn('upcoming',
+                      '${tr.tabBills} (${allMonthlyBatches.length})'),
+                  const SizedBox(width: 8),
+                  _tabBtn('paid', '${tr.tabPaid} (${paid.length})'),
                 ],
               ),
               const SizedBox(height: 14),
-
               if (items.isEmpty)
                 Container(
                   padding: const EdgeInsets.all(24),
                   decoration: BoxDecoration(
-                    color: AppColors.surface,
+                    color: pal.surface,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.border),
+                    border: Border.all(color: pal.border),
                   ),
-                  child: const Text(
-                    'Belum ada data pada kategori ini. Ketuk tombol + Tambah di kanan atas untuk membuat jadwal tagihan.',
-                    style:
-                        TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                  child: Text(
+                    tr.emptyBills,
+                    style: TextStyle(color: pal.textSecondary, fontSize: 13),
                   ),
                 )
               else if (_filter == 'grouped')
@@ -311,13 +286,14 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                     margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppColors.surface,
+                      color: pal.surface,
                       borderRadius: BorderRadius.circular(18),
                       border: Border.all(
                         color: isOverdue
-                            ? AppColors.danger.withValues(alpha: 0.6)
-                            : AppColors.border,
+                            ? pal.danger.withValues(alpha: 0.6)
+                            : pal.border,
                       ),
+                      boxShadow: pal.cardShadow,
                     ),
                     child: Row(
                       children: [
@@ -327,18 +303,20 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                             children: [
                               Text(
                                 batch.items.length > 1
-                                    ? '${batch.providerName} (${batch.items.length} cicilan gabungan)'
+                                    ? '${batch.providerName} (${batch.items.length}x)'
                                     : '${batch.items.first.contractTitle} (${batch.items.first.installmentNo}/${batch.items.first.totalTenor})',
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.w800, fontSize: 14),
+                                style: TextStyle(
+                                    color: pal.textPrimary,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14),
                               ),
                               const SizedBox(height: 3),
                               Text(
-                                'Jatuh tempo: ${fmt.format(batch.dueDate)}',
+                                '${tr.dueDateLabel}: ${fmt.format(batch.dueDate)}',
                                 style: TextStyle(
                                   color: isOverdue
-                                      ? AppColors.danger
-                                      : AppColors.textSecondary,
+                                      ? pal.danger
+                                      : pal.textSecondary,
                                   fontSize: 11,
                                   fontWeight: isOverdue
                                       ? FontWeight.w700
@@ -348,8 +326,8 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                               const SizedBox(height: 4),
                               Text(
                                 CurrencyFormatter.format(batch.totalAmount),
-                                style: const TextStyle(
-                                    color: AppColors.primary,
+                                style: TextStyle(
+                                    color: pal.primary,
                                     fontWeight: FontWeight.w800,
                                     fontSize: 15),
                               ),
@@ -358,8 +336,8 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                         ),
                         ElevatedButton(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            foregroundColor: AppColors.background,
+                            backgroundColor: pal.primary,
+                            foregroundColor: const Color(0xFF090D16),
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12)),
                           ),
@@ -368,8 +346,9 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                             ref: ref,
                             batch: batch,
                           ),
-                          child: const Text('Bayar',
-                              style: TextStyle(fontWeight: FontWeight.w800)),
+                          child: Text(tr.payBtn,
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w800)),
                         ),
                       ],
                     ),
@@ -380,9 +359,9 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                       margin: const EdgeInsets.only(bottom: 10),
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: AppColors.surface,
+                        color: pal.surface,
                         borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: AppColors.border),
+                        border: Border.all(color: pal.border),
                       ),
                       child: Row(
                         children: [
@@ -392,22 +371,22 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                               children: [
                                 Text(
                                   '${item.contractTitle} (${item.installmentNo}/${item.totalTenor})',
-                                  style: const TextStyle(
+                                  style: TextStyle(
+                                      color: pal.textPrimary,
                                       fontWeight: FontWeight.w800,
                                       fontSize: 13),
                                 ),
                                 const SizedBox(height: 3),
                                 Text(
-                                  'Jatuh tempo: ${fmt.format(item.dueDate)}',
-                                  style: const TextStyle(
-                                      color: AppColors.textSecondary,
-                                      fontSize: 11),
+                                  '${tr.dueDateLabel}: ${fmt.format(item.dueDate)}',
+                                  style: TextStyle(
+                                      color: pal.textSecondary, fontSize: 11),
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
                                   CurrencyFormatter.format(item.amountDue),
-                                  style: const TextStyle(
-                                      color: AppColors.primary,
+                                  style: TextStyle(
+                                      color: pal.primary,
                                       fontWeight: FontWeight.w800,
                                       fontSize: 14),
                                 ),
@@ -418,12 +397,12 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 10, vertical: 5),
                             decoration: BoxDecoration(
-                              color: AppColors.primary.withValues(alpha: 0.16),
+                              color: pal.primary.withValues(alpha: 0.16),
                               borderRadius: BorderRadius.circular(10),
                             ),
-                            child: const Text('LUNAS',
+                            child: Text(tr.paidLabel.toUpperCase(),
                                 style: TextStyle(
-                                    color: AppColors.primary,
+                                    color: pal.primary,
                                     fontWeight: FontWeight.w800,
                                     fontSize: 11)),
                           ),
@@ -438,6 +417,7 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
   }
 
   Widget _kindPill(String key, String label) {
+    final pal = context.colors;
     final active = _kindFilter == key;
     return Expanded(
       child: InkWell(
@@ -446,13 +426,10 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
           decoration: BoxDecoration(
-            color: active
-                ? AppColors.secondary.withValues(alpha: 0.2)
-                : AppColors.surface,
+            color:
+                active ? pal.secondary.withValues(alpha: 0.18) : pal.surface,
             borderRadius: BorderRadius.circular(11),
-            border: Border.all(
-              color: active ? AppColors.secondary : AppColors.border,
-            ),
+            border: Border.all(color: active ? pal.secondary : pal.border),
           ),
           alignment: Alignment.center,
           child: Text(
@@ -462,7 +439,7 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w800,
-              color: active ? AppColors.secondary : AppColors.textSecondary,
+              color: active ? pal.secondary : pal.textSecondary,
             ),
           ),
         ),
@@ -471,6 +448,7 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
   }
 
   Widget _tabBtn(String key, String label) {
+    final pal = context.colors;
     final active = _filter == key;
     return Expanded(
       child: InkWell(
@@ -479,12 +457,9 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 9),
           decoration: BoxDecoration(
-            color: active
-                ? AppColors.primary.withValues(alpha: 0.2)
-                : AppColors.surface,
+            color: active ? pal.primary.withValues(alpha: 0.18) : pal.surface,
             borderRadius: BorderRadius.circular(12),
-            border:
-                Border.all(color: active ? AppColors.primary : AppColors.border),
+            border: Border.all(color: active ? pal.primary : pal.border),
           ),
           alignment: Alignment.center,
           child: Text(
@@ -494,7 +469,7 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w700,
-              color: active ? AppColors.primary : AppColors.textSecondary,
+              color: active ? pal.primary : pal.textSecondary,
             ),
           ),
         ),

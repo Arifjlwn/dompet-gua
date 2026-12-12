@@ -15,31 +15,36 @@ class SettingsDataLegalCards extends ConsumerWidget {
   });
 
   void _showLegalDialog(BuildContext context, String title, String body) {
+    final pal = context.colors;
+    final tr = ProviderScope.containerOf(context).read(appStringsProvider);
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
+        backgroundColor: pal.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(title,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            style: TextStyle(
+                color: pal.textPrimary,
+                fontSize: 16,
+                fontWeight: FontWeight.w800)),
         content: SingleChildScrollView(
           child: Text(
             body,
-            style: const TextStyle(
-                color: AppColors.textSecondary, fontSize: 12, height: 1.5),
+            style: TextStyle(color: pal.textSecondary, fontSize: 12, height: 1.5),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Tutup'),
+            child: Text(tr.close),
           ),
         ],
       ),
     );
   }
 
-  Future<void> _confirmReset(BuildContext context) async {
+  Future<void> _confirmReset(BuildContext context, AppStrings tr) async {
+    final pal = context.colors;
     bool processing = false;
     String? dlgError;
 
@@ -47,34 +52,32 @@ class SettingsDataLegalCards extends ConsumerWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) => AlertDialog(
-          backgroundColor: AppColors.surface,
+          backgroundColor: pal.surface,
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Text('Hapus Semua Riwayat Transaksi?',
-              style: TextStyle(fontWeight: FontWeight.w800)),
+          title: Text(tr.resetTxTitle,
+              style: TextStyle(
+                  color: pal.textPrimary, fontWeight: FontWeight.w800)),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Seluruh catatan mutasi transaksi akan dihapus permanen (saldo dompet saat ini tidak berubah).',
-                style: TextStyle(fontSize: 13),
-              ),
+              Text(tr.resetTxSub,
+                  style: TextStyle(color: pal.textSecondary, fontSize: 13)),
               if (dlgError != null) ...[
                 const SizedBox(height: 12),
                 Text(dlgError!,
-                    style:
-                        const TextStyle(color: AppColors.danger, fontSize: 11)),
+                    style: TextStyle(color: pal.danger, fontSize: 11)),
               ],
             ],
           ),
           actions: [
             TextButton(
               onPressed: processing ? null : () => Navigator.pop(ctx),
-              child: const Text('Batal'),
+              child: Text(tr.cancel),
             ),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
+              style: ElevatedButton.styleFrom(backgroundColor: pal.danger),
               onPressed: processing
                   ? null
                   : () async {
@@ -88,12 +91,11 @@ class SettingsDataLegalCards extends ConsumerWidget {
                       } catch (e) {
                         setDlgState(() {
                           processing = false;
-                          dlgError = 'Error reset transaksi: $e';
+                          dlgError = 'Error: $e';
                         });
                       }
                     },
-              child:
-                  Text(processing ? 'Menghapus...' : 'Hapus Semua Transaksi'),
+              child: Text(processing ? tr.savingText : tr.delete),
             ),
           ],
         ),
@@ -103,6 +105,7 @@ class SettingsDataLegalCards extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final pal = context.colors;
     final tr = ref.watch(appStringsProvider);
 
     return Column(
@@ -113,18 +116,18 @@ class SettingsDataLegalCards extends ConsumerWidget {
           children: [
             SettingsActionTile(
               icon: Icons.table_chart_rounded,
-              accentColor: AppColors.secondary,
-              title: 'Ekspor Mutasi ke CSV',
-              subtitle: 'Salin laporan untuk Excel / Google Sheets',
+              accentColor: pal.secondary,
+              title: tr.exportCsvTitle,
+              subtitle: tr.exportCsvSub,
               onTap: onExportCsv,
             ),
-            const Divider(color: AppColors.border, height: 16),
+            Divider(color: pal.border, height: 16),
             SettingsActionTile(
               icon: Icons.delete_sweep_rounded,
-              accentColor: AppColors.danger,
-              title: 'Bersihkan Riwayat Transaksi',
-              subtitle: 'Hapus catatan mutasi uji coba (saldo tetap aman)',
-              onTap: () => _confirmReset(context),
+              accentColor: pal.danger,
+              title: tr.resetTxTitle,
+              subtitle: tr.resetTxSub,
+              onTap: () => _confirmReset(context, tr),
               isDanger: true,
             ),
           ],
@@ -136,32 +139,24 @@ class SettingsDataLegalCards extends ConsumerWidget {
           children: [
             SettingsActionTile(
               icon: Icons.privacy_tip_outlined,
-              accentColor: AppColors.primary,
-              title: 'Kebijakan Privasi',
-              subtitle: 'Perlindungan & enkripsi data keuangan pengguna',
-              onTap: () => _showLegalDialog(
-                context,
-                'Kebijakan Privasi DompetGua',
-                'Seluruh data transaksi, saldo dompet, dan jadwal cicilan disimpan secara terenkripsi untuk keperluan pencatatan keuangan pribadi pengguna. DompetGua tidak pernah menjual data finansial kepada pihak ketiga maupun mengakses kredensial perbankan secara langsung.',
-              ),
+              accentColor: pal.primary,
+              title: tr.privacyTitle,
+              subtitle: tr.privacySub,
+              onTap: () => _showLegalDialog(context, tr.privacyTitle, tr.privacySub),
             ),
-            const Divider(color: AppColors.border, height: 16),
+            Divider(color: pal.border, height: 16),
             SettingsActionTile(
               icon: Icons.description_outlined,
-              accentColor: AppColors.secondary,
-              title: 'Ketentuan Layanan',
-              subtitle: 'Aturan penggunaan aplikasi DompetGua',
-              onTap: () => _showLegalDialog(
-                context,
-                'Ketentuan Layanan',
-                'DompetGua adalah alat bantu pencatatan dan perencanaan keuangan personal. Perhitungan sisa aman harian dan estimasi cicilan bersifat informatif sesuai data yang dicatat oleh pengguna.',
-              ),
+              accentColor: pal.secondary,
+              title: tr.termsTitle,
+              subtitle: tr.termsSub,
+              onTap: () => _showLegalDialog(context, tr.termsTitle, tr.termsSub),
             ),
             const SizedBox(height: 10),
-            const Center(
+            Center(
               child: Text(
-                'DompetGua v1.0.0 • Build Production',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 11),
+                'DompetGua v1.0.0 • Production',
+                style: TextStyle(color: pal.textSecondary, fontSize: 11),
               ),
             ),
           ],

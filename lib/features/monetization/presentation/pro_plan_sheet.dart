@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/user_prefs_provider.dart';
 import '../../../core/widgets/smooth_motion.dart';
 
@@ -8,11 +9,12 @@ class ProPlanSheet extends ConsumerWidget {
   const ProPlanSheet({super.key});
 
   static Future<void> show(BuildContext context) {
+    final pal = context.colors;
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: AppColors.surface,
+      backgroundColor: pal.surface,
       constraints: const BoxConstraints(maxWidth: 430),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -23,6 +25,8 @@ class ProPlanSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
     final prefs = ref.watch(userPrefsProvider);
     final isPro = prefs.isPro;
 
@@ -37,22 +41,25 @@ class ProPlanSheet extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Paket DompetGua',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                Text(
+                  tr.planSheetTitle,
+                  style: TextStyle(
+                      color: pal.textPrimary,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800),
                 ),
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: (isPro ? AppColors.primary : AppColors.warning)
+                    color: (isPro ? pal.primary : pal.warning)
                         .withValues(alpha: 0.18),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    isPro ? 'STATUS: PRO AKTIF' : 'STATUS: FREE TIER',
+                    isPro ? 'PRO' : 'FREE',
                     style: TextStyle(
-                      color: isPro ? AppColors.primary : AppColors.warning,
+                      color: isPro ? pal.primary : pal.warning,
                       fontSize: 10,
                       fontWeight: FontWeight.w900,
                     ),
@@ -60,62 +67,60 @@ class ProPlanSheet extends ConsumerWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
-            const Text(
-              'Rancangan paket berlangganan siap integrasi Midtrans QRIS / Virtual Account.',
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-            ),
             const SizedBox(height: 16),
             _planCard(
+              pal: pal,
               title: 'DompetGua Free',
-              price: 'Rp 0 / selamanya',
+              price: 'Rp 0',
               active: !isPro,
               features: const [
-                'Maksimal 3 dompet / rekening',
-                'Pencatatan mutasi harian & offline mode',
-                'Maksimal 2 kontrak cicilan aktif',
+                '3 Wallets / Accounts',
+                'Offline-First Daily Mutations',
+                '2 Active Installment Contracts',
               ],
             ),
             const SizedBox(height: 12),
             _planCard(
+              pal: pal,
               title: 'DompetGua PRO',
-              price: 'Rp 19.000 / bulan (Midtrans Ready)',
+              price: 'Rp 19.000 / mo (Midtrans)',
               active: isPro,
               isHighlighted: true,
               features: const [
-                'Unlimited dompet, kartu NFC & limit PayLater',
-                'Unlimited sub-kontrak cicilan & tagihan gabungan',
-                'Mode Shift Ojol multi-akun & kalkulator setoran',
-                'Cloud Sync multi-perangkat & ekspor laporan CSV',
+                'Unlimited Wallets, NFC Cards & PayLater',
+                'Unlimited Consolidated Installments',
+                'Multi-Account Ojol Shift Tracker',
+                'Cloud Sync & CSV Export',
               ],
             ),
             const SizedBox(height: 16),
-            // Kontrol simulasi selama masa tester sebelum Midtrans Snap diaktifkan
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppColors.background,
+                color: pal.surfaceLight,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: pal.border),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Simulasi Tier (Mode Tester)',
+                        Text(tr.testerTierTitle,
                             style: TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.w800)),
-                        Text('Uji tampilan Free vs Pro sebelum live Midtrans',
+                                color: pal.textPrimary,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800)),
+                        Text(tr.testerTierSub,
                             style: TextStyle(
-                                color: AppColors.textSecondary, fontSize: 10)),
+                                color: pal.textSecondary, fontSize: 10)),
                       ],
                     ),
                   ),
                   Switch(
-                    activeThumbColor: AppColors.primary,
+                    activeThumbColor: pal.primary,
                     value: prefs.planTier == 'pro',
                     onChanged: (v) => ref
                         .read(userPrefsProvider.notifier)
@@ -131,6 +136,7 @@ class ProPlanSheet extends ConsumerWidget {
   }
 
   Widget _planCard({
+    required AppPalette pal,
     required String title,
     required String price,
     required bool active,
@@ -141,15 +147,15 @@ class ProPlanSheet extends ConsumerWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: isHighlighted
-            ? AppColors.primary.withValues(alpha: 0.1)
-            : AppColors.background,
+            ? pal.primary.withValues(alpha: 0.1)
+            : pal.surfaceLight,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: active
-              ? AppColors.primary
+              ? pal.primary
               : (isHighlighted
-                  ? AppColors.primary.withValues(alpha: 0.4)
-                  : AppColors.border),
+                  ? pal.primary.withValues(alpha: 0.4)
+                  : pal.border),
           width: active ? 1.5 : 1.0,
         ),
       ),
@@ -160,13 +166,13 @@ class ProPlanSheet extends ConsumerWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(title,
-                  style: const TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.w800)),
+                  style: TextStyle(
+                      color: pal.textPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800)),
               Text(price,
                   style: TextStyle(
-                    color: isHighlighted
-                        ? AppColors.primary
-                        : AppColors.textSecondary,
+                    color: isHighlighted ? pal.primary : pal.textSecondary,
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
                   )),
@@ -180,15 +186,13 @@ class ProPlanSheet extends ConsumerWidget {
                     Icon(
                       Icons.check_circle_rounded,
                       size: 15,
-                      color: isHighlighted
-                          ? AppColors.primary
-                          : AppColors.textSecondary,
+                      color: isHighlighted ? pal.primary : pal.textSecondary,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(f,
-                          style: const TextStyle(
-                              fontSize: 12, color: Colors.white)),
+                          style: TextStyle(
+                              fontSize: 12, color: pal.textPrimary)),
                     ),
                   ],
                 ),

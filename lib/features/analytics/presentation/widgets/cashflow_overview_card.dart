@@ -1,10 +1,12 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../models/analytics_summary_model.dart';
 
-class CashflowOverviewCard extends StatelessWidget {
+class CashflowOverviewCard extends ConsumerWidget {
   final AnalyticsSummaryModel summary;
   final bool showOjolBar;
 
@@ -29,7 +31,8 @@ class CashflowOverviewCard extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tr = ref.watch(appStringsProvider);
     final values = showOjolBar
         ? [summary.mainIncome, summary.sideIncome, summary.totalExpense, 1]
         : [summary.totalIncome, summary.totalExpense, 1];
@@ -52,9 +55,9 @@ class CashflowOverviewCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'ARUS KAS BERSIH (CASHFLOW)',
-                style: TextStyle(
+              Text(
+                tr.netCashflowHeader,
+                style: const TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 10,
                   fontWeight: FontWeight.w800,
@@ -101,7 +104,7 @@ class CashflowOverviewCard extends StatelessWidget {
             children: [
               Expanded(
                 child: _miniPill(
-                  'Total Masuk',
+                  tr.totalInLabel,
                   CurrencyFormatter.format(summary.totalIncome),
                   AppColors.secondary,
                 ),
@@ -109,7 +112,7 @@ class CashflowOverviewCard extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: _miniPill(
-                  'Burn Rate / Hari',
+                  tr.dailyBurnLabel,
                   CurrencyFormatter.format(summary.dailyBurnRate),
                   AppColors.danger,
                 ),
@@ -136,8 +139,8 @@ class CashflowOverviewCard extends StatelessWidget {
                       showTitles: true,
                       getTitlesWidget: (val, _) {
                         final labels = showOjolBar
-                            ? ['Gaji', 'Ojol', 'Keluar']
-                            : ['Pemasukan', 'Pengeluaran'];
+                            ? [tr.filterIn, tr.filterOjol, tr.filterOut]
+                            : [tr.filterIn, tr.filterOut];
                         final idx = val.toInt();
                         if (idx < 0 || idx >= labels.length) {
                           return const SizedBox.shrink();

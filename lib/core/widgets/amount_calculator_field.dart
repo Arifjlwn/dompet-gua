@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../constants/app_colors.dart';
+import '../localization/app_strings.dart';
+import '../utils/currency_formatter.dart';
 import '../utils/thousands_formatter.dart';
 
 class _MathExpressionFormatter extends TextInputFormatter {
@@ -9,7 +12,6 @@ class _MathExpressionFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    // Hanya izinkan angka 0-9 dan operator matematika (+ - * / × ÷)
     final cleaned = newValue.text.replaceAll(RegExp(r'[^0-9+\-*/×÷]'), '');
     if (cleaned.isEmpty) {
       return const TextEditingValue(
@@ -18,7 +20,6 @@ class _MathExpressionFormatter extends TextInputFormatter {
       );
     }
 
-    // Format setiap segmen angka dengan titik ribuan secara otomatis
     final formatted = cleaned.replaceAllMapped(RegExp(r'\d+'), (match) {
       final numVal = int.tryParse(match.group(0)!) ?? 0;
       return ThousandsSeparatorFormatter.formatNumber(numVal);
@@ -31,19 +32,19 @@ class _MathExpressionFormatter extends TextInputFormatter {
   }
 }
 
-class AmountCalculatorField extends StatefulWidget {
+class AmountCalculatorField extends ConsumerStatefulWidget {
   final TextEditingController controller;
-  final String label;
+  final String? label;
   const AmountCalculatorField({
     super.key,
     required this.controller,
-    this.label = 'Nominal (Rp)',
+    this.label,
   });
 
-  /// Helper statis untuk mengekstrak hasil akhir (termasuk jika user lupa tekan '=')
   static int resolveAmount(String rawText) {
     final cleaned = rawText
         .replaceAll('.', '')
+        .replaceAll(',', '')
         .replaceAll('×', '*')
         .replaceAll('÷', '/')
         .replaceAll(' ', '');
@@ -86,10 +87,11 @@ class AmountCalculatorField extends StatefulWidget {
   }
 
   @override
-  State<AmountCalculatorField> createState() => _AmountCalculatorFieldState();
+  ConsumerState<AmountCalculatorField> createState() =>
+      _AmountCalculatorFieldState();
 }
 
-class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
+class _AmountCalculatorFieldState extends ConsumerState<AmountCalculatorField> {
   bool _showCalc = true;
 
   void _setFormattedFromRaw(String raw) {
@@ -128,7 +130,6 @@ class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
       return;
     }
 
-    // Cegah dua operator berurutan
     const ops = ['+', '-', '×', '÷'];
     if (ops.contains(key)) {
       if (text.isEmpty) return;
@@ -144,6 +145,9 @@ class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -151,30 +155,24 @@ class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
           controller: widget.controller,
           keyboardType: TextInputType.number,
           inputFormatters: [_MathExpressionFormatter()],
-          style: const TextStyle(
+          style: TextStyle(
+            color: pal.textPrimary,
             fontSize: 18,
             fontWeight: FontWeight.w800,
             letterSpacing: 0.4,
           ),
           decoration: InputDecoration(
-            labelText: widget.label,
-            prefixText: 'Rp ',
-            prefixStyle: const TextStyle(
-              color: AppColors.primary,
+            labelText: widget.label ?? tr.amountLabel,
+            prefixText: CurrencyFormatter.symbol,
+            prefixStyle: TextStyle(
+              color: pal.primary,
               fontWeight: FontWeight.w800,
               fontSize: 18,
             ),
-            filled: true,
-            fillColor: AppColors.surfaceLight,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.border),
-            ),
             suffixIcon: IconButton(
-              tooltip: _showCalc ? 'Sembunyikan Kalkulator' : 'Tampilkan Kalkulator',
               icon: Icon(
                 Icons.calculate_rounded,
-                color: _showCalc ? AppColors.primary : AppColors.textSecondary,
+                color: _showCalc ? pal.primary : pal.textSecondary,
               ),
               onPressed: () => setState(() => _showCalc = !_showCalc),
             ),
@@ -183,13 +181,13 @@ class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
         const SizedBox(height: 8),
         Row(
           children: [
-            _presetChip('+10rb', () => _addPreset(10000)),
+            _presetChip(pal, '+10k', () => _addPreset(10000)),
             const SizedBox(width: 6),
-            _presetChip('+20rb', () => _addPreset(20000)),
+            _presetChip(pal, '+20k', () => _addPreset(20000)),
             const SizedBox(width: 6),
-            _presetChip('+50rb', () => _addPreset(50000)),
+            _presetChip(pal, '+50k', () => _addPreset(50000)),
             const SizedBox(width: 6),
-            _presetChip('+100rb', () => _addPreset(100000)),
+            _presetChip(pal, '+100k', () => _addPreset(100000)),
             const SizedBox(width: 6),
             Expanded(
               child: InkWell(
@@ -198,16 +196,16 @@ class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(vertical: 7),
                   decoration: BoxDecoration(
-                    color: AppColors.danger.withValues(alpha: 0.14),
+                    color: pal.danger.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
-                        color: AppColors.danger.withValues(alpha: 0.6)),
+                        color: pal.danger.withValues(alpha: 0.5)),
                   ),
                   alignment: Alignment.center,
-                  child: const Text(
-                    'Reset',
+                  child: Text(
+                    tr.resetBtn,
                     style: TextStyle(
-                      color: AppColors.danger,
+                      color: pal.danger,
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
                     ),
@@ -222,39 +220,39 @@ class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: AppColors.background,
+              color: pal.background,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: pal.border),
             ),
             child: Column(
               children: [
-                _calcRow(['7', '8', '9', '÷']),
+                _calcRow(pal, ['7', '8', '9', '÷']),
                 const SizedBox(height: 6),
-                _calcRow(['4', '5', '6', '×']),
+                _calcRow(pal, ['4', '5', '6', '×']),
                 const SizedBox(height: 6),
-                _calcRow(['1', '2', '3', '-']),
+                _calcRow(pal, ['1', '2', '3', '-']),
                 const SizedBox(height: 6),
-                _calcRow(['0', '000', 'DEL', '+']),
+                _calcRow(pal, ['0', '000', 'DEL', '+']),
                 const SizedBox(height: 6),
                 SizedBox(
                   width: double.infinity,
-                  height: 34,
+                  height: 36,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary.withValues(alpha: 0.2),
-                      foregroundColor: AppColors.primary,
+                      backgroundColor: pal.primary.withValues(alpha: 0.18),
+                      foregroundColor: pal.primary,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
                         side: BorderSide(
-                            color: AppColors.primary.withValues(alpha: 0.5)),
+                            color: pal.primary.withValues(alpha: 0.5)),
                       ),
                     ),
                     onPressed: () => _onKey('='),
-                    child: const Text(
-                      '= Hitung Hasil',
-                      style:
-                          TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                    child: Text(
+                      tr.calcResultBtn,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800, fontSize: 12),
                     ),
                   ),
                 ),
@@ -266,22 +264,23 @@ class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
     );
   }
 
-  Widget _presetChip(String label, VoidCallback onTap) => Expanded(
+  Widget _presetChip(AppPalette pal, String label, VoidCallback onTap) =>
+      Expanded(
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(10),
           child: Container(
             padding: const EdgeInsets.symmetric(vertical: 7),
             decoration: BoxDecoration(
-              color: AppColors.surfaceLight,
+              color: pal.surfaceLight,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: pal.border),
             ),
             alignment: Alignment.center,
             child: Text(
               label,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
+              style: TextStyle(
+                color: pal.textSecondary,
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
               ),
@@ -290,7 +289,7 @@ class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
         ),
       );
 
-  Widget _calcRow(List<String> keys) => Row(
+  Widget _calcRow(AppPalette pal, List<String> keys) => Row(
         children: keys.asMap().entries.map((entry) {
           final idx = entry.key;
           final k = entry.value;
@@ -302,21 +301,22 @@ class _AmountCalculatorFieldState extends State<AmountCalculatorField> {
                 onTap: () => _onKey(k),
                 borderRadius: BorderRadius.circular(10),
                 child: Container(
-                  height: 36,
+                  height: 38,
                   decoration: BoxDecoration(
                     color: isOp
-                        ? AppColors.primary.withValues(alpha: 0.14)
-                        : AppColors.surfaceLight,
+                        ? pal.primary.withValues(alpha: 0.14)
+                        : pal.surface,
                     borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: pal.border),
                   ),
                   alignment: Alignment.center,
                   child: k == 'DEL'
-                      ? const Icon(Icons.backspace_outlined,
-                          size: 16, color: AppColors.primary)
+                      ? Icon(Icons.backspace_outlined,
+                          size: 16, color: pal.primary)
                       : Text(
                           k,
                           style: TextStyle(
-                            color: isOp ? AppColors.primary : Colors.white,
+                            color: isOp ? pal.primary : pal.textPrimary,
                             fontWeight: FontWeight.w800,
                             fontSize: 14,
                           ),

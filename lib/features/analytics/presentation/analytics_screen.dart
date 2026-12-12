@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/user_prefs_provider.dart';
 import '../../installments/providers/installment_provider.dart';
 import '../../settings/providers/settings_provider.dart';
@@ -24,6 +25,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tr = ref.watch(appStringsProvider);
     final txAsync = ref.watch(transactionsProvider);
     final settings = ref.watch(settingsProvider).valueOrNull;
     final wallets = ref.watch(walletsProvider).valueOrNull ?? [];
@@ -32,7 +34,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
 
     return txAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Gagal memuat analisa: $e')),
+      error: (e, _) => Center(child: Text('Error: $e')),
       data: (allTx) {
         final summary = AnalyticsSummaryModel.compute(
           allTransactions: allTx,
@@ -53,9 +55,9 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
             children: [
               Row(
                 children: [
-                  _periodChip(true, 'Periode Gajian Ini'),
+                  _periodChip(true, tr.cycleOnlyTab),
                   const SizedBox(width: 8),
-                  _periodChip(false, 'Semua Riwayat'),
+                  _periodChip(false, tr.allHistoryTab),
                 ],
               ),
               const SizedBox(height: 14),
@@ -84,6 +86,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
   }
 
   Widget _periodChip(bool isCycle, String label) {
+    final pal = context.colors;
     final active = _cycleOnly == isCycle;
     return Expanded(
       child: InkWell(
@@ -92,12 +95,9 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 9),
           decoration: BoxDecoration(
-            color: active
-                ? AppColors.primary.withValues(alpha: 0.2)
-                : AppColors.surface,
+            color: active ? pal.primary.withValues(alpha: 0.18) : pal.surface,
             borderRadius: BorderRadius.circular(12),
-            border:
-                Border.all(color: active ? AppColors.primary : AppColors.border),
+            border: Border.all(color: active ? pal.primary : pal.border),
           ),
           alignment: Alignment.center,
           child: Text(
@@ -105,7 +105,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
-              color: active ? AppColors.primary : AppColors.textSecondary,
+              color: active ? pal.primary : pal.textSecondary,
             ),
           ),
         ),

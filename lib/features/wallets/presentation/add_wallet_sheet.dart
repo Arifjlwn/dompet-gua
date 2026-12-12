@@ -1,42 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
+import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/nfc_card_reader.dart';
+import '../../../core/utils/thousands_formatter.dart';
+import '../../../core/widgets/smooth_motion.dart';
 import '../models/wallet_model.dart';
 import '../providers/wallet_provider.dart';
-
-class _ThousandsSeparatorFormatter extends TextInputFormatter {
-  static final _fmt = NumberFormat.decimalPattern('id_ID');
-
-  static String formatNumber(int value) => value == 0 ? '0' : _fmt.format(value);
-
-  static int parseNumber(String text) {
-    final digits = text.replaceAll(RegExp(r'[^0-9]'), '');
-    return int.tryParse(digits) ?? 0;
-  }
-
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
-    final digits = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
-    if (digits.isEmpty) {
-      return const TextEditingValue(
-        text: '',
-        selection: TextSelection.collapsed(offset: 0),
-      );
-    }
-    final number = int.tryParse(digits) ?? 0;
-    final formatted = _fmt.format(number);
-    return TextEditingValue(
-      text: formatted,
-      selection: TextSelection.collapsed(offset: formatted.length),
-    );
-  }
-}
 
 class AddWalletSheet extends ConsumerStatefulWidget {
   final WalletModel? existing;
@@ -63,10 +35,10 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
     if (widget.existing != null) {
       final w = widget.existing!;
       _nameCtrl.text = w.name;
-      _balanceCtrl.text = _ThousandsSeparatorFormatter.formatNumber(w.balance);
+      _balanceCtrl.text = ThousandsSeparatorFormatter.formatNumber(w.balance);
       _type = w.walletType;
       _maxLimitCtrl.text =
-          _ThousandsSeparatorFormatter.formatNumber(w.effectiveMaxLimit);
+          ThousandsSeparatorFormatter.formatNumber(w.effectiveMaxLimit);
       _dueDayCtrl.text = '${w.dueDay}';
     }
   }
@@ -83,7 +55,7 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
   Future<void> _scanNfc() async {
     setState(() {
       _scanningNfc = true;
-      _nfcStatus = 'Tempelkan kartu e-Money / Flazz ke bagian belakang HP...';
+      _nfcStatus = null;
       _errorMsg = null;
     });
 
@@ -96,9 +68,9 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
             _nameCtrl.text = res.cardType;
           }
           _balanceCtrl.text =
-              _ThousandsSeparatorFormatter.formatNumber(res.balance);
+              ThousandsSeparatorFormatter.formatNumber(res.balance);
           _nfcStatus =
-              'Berhasil membaca ${res.cardType}: Rp ${_ThousandsSeparatorFormatter.formatNumber(res.balance)}';
+              '${res.cardType}: ${CurrencyFormatter.format(res.balance)}';
         });
       },
       onError: (msg) {
@@ -114,15 +86,14 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
 
   Future<void> _submit() async {
     final name = _nameCtrl.text.trim();
-    final balance = _ThousandsSeparatorFormatter.parseNumber(_balanceCtrl.text);
-    final rawMax = _ThousandsSeparatorFormatter.parseNumber(_maxLimitCtrl.text);
-    final maxLimit = _type == 'credit'
-        ? ((rawMax < balance ? balance : rawMax))
-        : 0;
+    final balance = ThousandsSeparatorFormatter.parseNumber(_balanceCtrl.text);
+    final rawMax = ThousandsSeparatorFormatter.parseNumber(_maxLimitCtrl.text);
+    final maxLimit =
+        _type == 'credit' ? ((rawMax < balance ? balance : rawMax)) : 0;
     final dueDay = (int.tryParse(_dueDayCtrl.text.trim()) ?? 10).clamp(1, 31);
 
     if (name.isEmpty) {
-      setState(() => _errorMsg = 'Nama dompet atau kartu wajib diisi.');
+      setState(() => _errorMsg = 'Required');
       return;
     }
 
@@ -155,13 +126,15 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _errorMsg = 'Gagal menyimpan dompet: $e';
+        _errorMsg = 'Error: $e';
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
     final isEdit = widget.existing != null;
     final isCredit = _type == 'credit';
 
@@ -169,7 +142,7 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
           20,
-          20,
+          14,
           20,
           MediaQuery.of(context).viewInsets.bottom + 24,
         ),
@@ -177,31 +150,45 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const SheetDragHandle(),
             Text(
-              isEdit ? 'Edit Dompet / Kartu' : 'Tambah Dompet / Kartu',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              isEdit ? tr.editWalletTitle : tr.addWalletTitle,
+              style: TextStyle(
+                  color: pal.textPrimary,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 14),
             DropdownButtonFormField<String>(
               initialValue: _type,
               isExpanded: true,
-              dropdownColor: AppColors.surface,
-              decoration: _dec('Jenis Akun / Kartu'),
-              items: const [
+              dropdownColor: pal.surface,
+              style: TextStyle(color: pal.textPrimary),
+              decoration: InputDecoration(labelText: tr.accountTypeLabel),
+              items: [
                 DropdownMenuItem(
                     value: 'bank',
-                    child: Text('Rekening Bank (BCA, Mandiri, Jago, dll)')),
+                    child: Text(tr.isEn
+                        ? 'Bank Account (BCA, Mandiri, Jago)'
+                        : 'Rekening Bank (BCA, Mandiri, Jago)')),
                 DropdownMenuItem(
                     value: 'ewallet',
-                    child: Text('E-Wallet (GoPay, OVO, DANA, ShopeePay)')),
+                    child: Text(tr.isEn
+                        ? 'E-Wallet (GoPay, OVO, DANA)'
+                        : 'E-Wallet (GoPay, OVO, DANA)')),
                 DropdownMenuItem(
                     value: 'nfc_card',
-                    child: Text('Kartu NFC (e-Money, Flazz, TapCash, Brizzi)')),
+                    child: Text(tr.isEn
+                        ? 'NFC Card (e-Money, Flazz, TapCash)'
+                        : 'Kartu NFC (e-Money, Flazz, TapCash)')),
                 DropdownMenuItem(
                     value: 'credit',
-                    child: Text('Kartu Kredit & PayLater (SPayLater, SPinjam, Kredivo)')),
+                    child: Text(tr.isEn
+                        ? 'Credit & PayLater (SPayLater, Kredivo)'
+                        : 'Kredit & PayLater (SPayLater, Kredivo)')),
                 DropdownMenuItem(
-                    value: 'cash', child: Text('Uang Tunai / Cash')),
+                    value: 'cash',
+                    child: Text(tr.isEn ? 'Cash' : 'Uang Tunai / Cash')),
               ],
               onChanged: (v) => setState(() => _type = v ?? 'bank'),
             ),
@@ -212,8 +199,8 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                 height: 46,
                 child: OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.primary,
-                    side: const BorderSide(color: AppColors.primary),
+                    foregroundColor: pal.primary,
+                    side: BorderSide(color: pal.primary),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12)),
                   ),
@@ -225,30 +212,19 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                     size: 20,
                   ),
                   label: Text(
-                    _scanningNfc
-                        ? 'Menunggu Tap Kartu NFC...'
-                        : 'Scan Saldo Kartu via NFC',
+                    _scanningNfc ? tr.scanningNfcBtn : tr.scanNfcBtn,
                     style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
                 ),
               ),
               if (_nfcStatus != null) ...[
                 const SizedBox(height: 8),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppColors.primary),
-                  ),
-                  child: Text(
-                    _nfcStatus!,
-                    style: const TextStyle(
-                        color: AppColors.primary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600),
-                  ),
+                Text(
+                  _nfcStatus!,
+                  style: TextStyle(
+                      color: pal.primary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700),
                 ),
               ],
             ],
@@ -256,9 +232,12 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
             TextField(
               controller: _nameCtrl,
               textCapitalization: TextCapitalization.words,
-              decoration: _dec(isCredit
-                  ? 'Nama Kartu / PayLater (contoh: SPayLater, SPinjam, BCA Visa)'
-                  : 'Nama Dompet / Kartu (contoh: BCA Utama, e-Money)'),
+              style: TextStyle(color: pal.textPrimary),
+              decoration: InputDecoration(
+                labelText:
+                    isCredit ? tr.creditNameLabel : tr.walletNameLabel,
+                hintText: isCredit ? 'SPayLater, SPinjam' : 'BCA, GoPay',
+              ),
             ),
             const SizedBox(height: 12),
             if (isCredit) ...[
@@ -267,12 +246,15 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                 keyboardType: TextInputType.number,
                 inputFormatters: [
                   FilteringTextInputFormatter.digitsOnly,
-                  _ThousandsSeparatorFormatter(),
+                  ThousandsSeparatorFormatter(),
                 ],
-                style:
-                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                decoration: _dec('Total Plafon / Limit (Rp)').copyWith(
-                  prefixText: 'Rp ',
+                style: TextStyle(
+                    color: pal.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700),
+                decoration: InputDecoration(
+                  labelText: tr.maxLimitLabel,
+                  prefixText: CurrencyFormatter.symbol,
                 ),
               ),
               const SizedBox(height: 12),
@@ -282,20 +264,20 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
               keyboardType: TextInputType.number,
               inputFormatters: [
                 FilteringTextInputFormatter.digitsOnly,
-                _ThousandsSeparatorFormatter(),
+                ThousandsSeparatorFormatter(),
               ],
-              style: const TextStyle(
+              style: TextStyle(
+                color: pal.textPrimary,
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
-                letterSpacing: 0.5,
               ),
-              decoration: _dec(isCredit
-                      ? 'Sisa Limit Tersedia Saat Ini (Rp)'
-                      : (isEdit ? 'Saldo Saat Ini (Rp)' : 'Saldo Awal (Rp)'))
-                  .copyWith(
-                prefixText: 'Rp ',
-                prefixStyle: const TextStyle(
-                  color: AppColors.primary,
+              decoration: InputDecoration(
+                labelText: isCredit
+                    ? tr.availLimitLabel
+                    : (isEdit ? tr.currentBalanceLabel : tr.initialBalanceLabel),
+                prefixText: CurrencyFormatter.symbol,
+                prefixStyle: TextStyle(
+                  color: pal.primary,
                   fontWeight: FontWeight.w800,
                   fontSize: 18,
                 ),
@@ -306,28 +288,18 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
               TextField(
                 controller: _dueDayCtrl,
                 keyboardType: TextInputType.number,
+                style: TextStyle(color: pal.textPrimary),
                 inputFormatters: [
                   FilteringTextInputFormatter.digitsOnly,
                   LengthLimitingTextInputFormatter(2),
                 ],
-                decoration: _dec('Tanggal Jatuh Tempo Bulanan (1 - 31)'),
+                decoration: InputDecoration(labelText: tr.dueDayLabel),
               ),
             ],
             if (_errorMsg != null) ...[
-              const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppColors.danger.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.danger),
-                ),
-                child: Text(
-                  _errorMsg!,
-                  style: const TextStyle(color: AppColors.danger, fontSize: 12),
-                ),
-              ),
+              const SizedBox(height: 10),
+              Text(_errorMsg!,
+                  style: TextStyle(color: pal.danger, fontSize: 12)),
             ],
             const SizedBox(height: 18),
             SizedBox(
@@ -335,16 +307,16 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
               height: 48,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: AppColors.background,
+                  backgroundColor: pal.primary,
+                  foregroundColor: const Color(0xFF090D16),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14)),
                 ),
                 onPressed: _saving ? null : _submit,
                 child: Text(
                   _saving
-                      ? 'Menyimpan...'
-                      : (isEdit ? 'Simpan Perubahan' : 'Simpan Dompet'),
+                      ? tr.savingText
+                      : (isEdit ? tr.saveChangesBtn : tr.saveWalletBtn),
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
@@ -354,14 +326,4 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
       ),
     );
   }
-
-  InputDecoration _dec(String label) => InputDecoration(
-        labelText: label,
-        filled: true,
-        fillColor: AppColors.surfaceLight,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.border),
-        ),
-      );
 }

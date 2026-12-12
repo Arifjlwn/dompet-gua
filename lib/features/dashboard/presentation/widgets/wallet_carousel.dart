@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../wallets/models/wallet_model.dart';
 import '../../../wallets/presentation/add_wallet_sheet.dart';
@@ -50,10 +51,12 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
   }
 
   void _openSheet([WalletModel? wallet]) {
+    final pal = context.colors;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.surface,
+      useSafeArea: true,
+      backgroundColor: pal.surface,
       constraints: const BoxConstraints(maxWidth: 430),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -63,10 +66,13 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
   }
 
   Future<void> _showCardActions(WalletModel w) async {
+    final pal = context.colors;
+    final tr = ref.read(appStringsProvider);
     final isSelected = widget.selectedWalletId == w.id;
+
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: AppColors.surface,
+      backgroundColor: pal.surface,
       constraints: const BoxConstraints(maxWidth: 430),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -79,15 +85,16 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(w.name,
-                  style: const TextStyle(
-                      fontSize: 17, fontWeight: FontWeight.w800)),
+                  style: TextStyle(
+                      color: pal.textPrimary,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800)),
               const SizedBox(height: 4),
               Text(
                 w.isCredit
-                    ? 'Sisa Limit: ${CurrencyFormatter.format(w.balance)} / ${CurrencyFormatter.format(w.effectiveMaxLimit)}'
+                    ? '${CurrencyFormatter.format(w.balance)} / ${CurrencyFormatter.format(w.effectiveMaxLimit)}'
                     : CurrencyFormatter.format(w.balance),
-                style: const TextStyle(
-                    color: AppColors.textSecondary, fontSize: 12),
+                style: TextStyle(color: pal.textSecondary, fontSize: 12),
               ),
               const SizedBox(height: 16),
               ListTile(
@@ -96,13 +103,12 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
                   isSelected
                       ? Icons.filter_alt_off_rounded
                       : Icons.filter_alt_rounded,
-                  color: AppColors.primary,
+                  color: pal.primary,
                 ),
                 title: Text(
-                  isSelected
-                      ? 'Tampilkan Semua Mutasi'
-                      : 'Filter Mutasi Khusus ${w.name}',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  isSelected ? tr.seeAll : '${tr.recentMutations}: ${w.name}',
+                  style: TextStyle(
+                      color: pal.textPrimary, fontWeight: FontWeight.w700),
                 ),
                 onTap: () {
                   Navigator.pop(ctx);
@@ -111,13 +117,11 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
               ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading:
-                    const Icon(Icons.edit_rounded, color: AppColors.primary),
+                leading: Icon(Icons.edit_rounded, color: pal.primary),
                 title: Text(
-                  w.isCredit
-                      ? 'Edit Limit & Jatuh Tempo'
-                      : 'Edit Nama & Saldo Dompet',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  w.isCredit ? tr.editLimitDue : tr.editWalletInfo,
+                  style: TextStyle(
+                      color: pal.textPrimary, fontWeight: FontWeight.w700),
                 ),
                 onTap: () {
                   Navigator.pop(ctx);
@@ -126,11 +130,10 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
               ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.delete_outline_rounded,
-                    color: AppColors.danger),
-                title: const Text('Hapus Dompet / Kartu',
+                leading: Icon(Icons.delete_outline_rounded, color: pal.danger),
+                title: Text(tr.deleteWallet,
                     style: TextStyle(
-                        color: AppColors.danger, fontWeight: FontWeight.w700)),
+                        color: pal.danger, fontWeight: FontWeight.w700)),
                 onTap: () async {
                   Navigator.pop(ctx);
                   if (isSelected) widget.onWalletSelected?.call(null);
@@ -146,6 +149,9 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
+
     final sortedAll = [...widget.wallets]..sort((a, b) {
         final p =
             _typePriority(a.walletType).compareTo(_typePriority(b.walletType));
@@ -179,10 +185,10 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
-              'DOMPET & KARTU SAYA',
+            Text(
+              tr.myWalletsHeader,
               style: TextStyle(
-                color: AppColors.textSecondary,
+                color: pal.textSecondary,
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 1.0,
@@ -195,13 +201,13 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.16),
+                  color: pal.primary.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Text(
-                  '+ Tambah',
+                child: Text(
+                  tr.addBtn,
                   style: TextStyle(
-                    color: AppColors.primary,
+                    color: pal.primary,
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
                   ),
@@ -215,15 +221,15 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              _categoryTab('all', 'Semua (${sortedAll.length})'),
+              _categoryTab('all', '${tr.catAll} (${sortedAll.length})'),
               const SizedBox(width: 6),
-              _categoryTab('bank_cash', 'Bank & Tunai ($bankCashCount)'),
+              _categoryTab('bank_cash', '${tr.catBankCash} ($bankCashCount)'),
               const SizedBox(width: 6),
-              _categoryTab('ewallet', 'E-Wallet ($ewalletCount)'),
+              _categoryTab('ewallet', '${tr.catEwallet} ($ewalletCount)'),
               const SizedBox(width: 6),
-              _categoryTab('nfc_card', 'Kartu NFC ($nfcCount)'),
+              _categoryTab('nfc_card', '${tr.catNfc} ($nfcCount)'),
               const SizedBox(width: 6),
-              _categoryTab('credit', 'Kredit & PayLater ($creditCount)'),
+              _categoryTab('credit', '${tr.catCredit} ($creditCount)'),
             ],
           ),
         ),
@@ -231,10 +237,10 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
           const SizedBox(height: 8),
           Text(
             _selectedTab == 'credit'
-                ? 'Total sisa limit kredit: ${CurrencyFormatter.format(tabSubtotal)}'
-                : 'Subtotal kategori ini: ${CurrencyFormatter.format(tabSubtotal)}',
-            style: const TextStyle(
-              color: AppColors.primary,
+                ? '${tr.totalCreditLimitRemaining}: ${CurrencyFormatter.format(tabSubtotal)}'
+                : '${tr.subtotalCategory}: ${CurrencyFormatter.format(tabSubtotal)}',
+            style: TextStyle(
+              color: pal.primary,
               fontSize: 11,
               fontWeight: FontWeight.w700,
             ),
@@ -249,16 +255,15 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
               width: double.infinity,
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: AppColors.surface,
+                color: pal.surface,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: pal.border),
               ),
               child: Text(
                 widget.wallets.isEmpty
-                    ? 'Belum ada dompet. Ketuk + Tambah untuk mulai.'
-                    : 'Belum ada kartu/dompet di kategori ini.',
-                style: const TextStyle(
-                    color: AppColors.textSecondary, fontSize: 13),
+                    ? tr.emptyWallets
+                    : tr.emptyCategoryWallets,
+                style: TextStyle(color: pal.textSecondary, fontSize: 13),
               ),
             ),
           )
@@ -287,6 +292,7 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
   }
 
   Widget _categoryTab(String key, String label) {
+    final pal = context.colors;
     final active = _selectedTab == key;
     return InkWell(
       onTap: () {
@@ -298,20 +304,16 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: active
-              ? AppColors.primary.withValues(alpha: 0.2)
-              : AppColors.surface,
+          color: active ? pal.primary.withValues(alpha: 0.16) : pal.surface,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: active ? AppColors.primary : AppColors.border,
-          ),
+          border: Border.all(color: active ? pal.primary : pal.border),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w700,
-            color: active ? AppColors.primary : AppColors.textSecondary,
+            color: active ? pal.primary : pal.textSecondary,
           ),
         ),
       ),

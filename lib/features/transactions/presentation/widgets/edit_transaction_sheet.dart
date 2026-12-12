@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/thousands_formatter.dart';
+import '../../../../core/widgets/smooth_motion.dart';
 import '../../../wallets/models/wallet_model.dart';
 import '../../models/transaction_model.dart';
 import '../../providers/transaction_provider.dart';
@@ -28,10 +30,12 @@ class EditTransactionSheet extends ConsumerStatefulWidget {
     required List<WalletModel> wallets,
     required Map<String, WalletModel> walletMap,
   }) {
+    final pal = context.colors;
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.surface,
+      useSafeArea: true,
+      backgroundColor: pal.surface,
       constraints: const BoxConstraints(maxWidth: 430),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -84,27 +88,30 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
     });
   }
 
-  Future<void> _confirmDelete() async {
+  Future<void> _confirmDelete(AppStrings tr) async {
+    final pal = context.colors;
     final wallet = widget.walletMap[widget.transaction.walletId];
     if (wallet == null) return;
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text('Hapus Transaksi?'),
+        backgroundColor: pal.surface,
+        title: Text(tr.deleteTxTitle,
+            style: TextStyle(color: pal.textPrimary)),
         content: Text(
-          'Hapus "${widget.transaction.note}" (${CurrencyFormatter.format(widget.transaction.amount)})? Saldo dompet akan dikembalikan otomatis.',
+          '${widget.transaction.note} (${CurrencyFormatter.format(widget.transaction.amount)})\n${tr.deleteTxConfirm}',
+          style: TextStyle(color: pal.textSecondary),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
+            child: Text(tr.cancel),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
+            style: ElevatedButton.styleFrom(backgroundColor: pal.danger),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Hapus & Kembalikan'),
+            child: Text(tr.deleteAndRefundBtn),
           ),
         ],
       ),
@@ -121,7 +128,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
         if (mounted) {
           setState(() {
             _saving = false;
-            _errorMsg = 'Gagal menghapus: $e';
+            _errorMsg = 'Error: $e';
           });
         }
       }
@@ -131,7 +138,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
   Future<void> _save() async {
     final cleanAmt = ThousandsSeparatorFormatter.parseNumber(_amountCtrl.text);
     if (cleanAmt <= 0) {
-      setState(() => _errorMsg = 'Nominal harus lebih dari 0.');
+      setState(() => _errorMsg = 'Nominal > 0');
       return;
     }
     setState(() {
@@ -155,7 +162,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _errorMsg = 'Gagal menyimpan: $e';
+          _errorMsg = 'Error: $e';
         });
       }
     }
@@ -163,6 +170,8 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
     final dateFmt = DateFormat('dd MMM yyyy');
     final timeFmt = DateFormat('HH:mm');
 
@@ -170,7 +179,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           20,
-          20,
+          14,
           20,
           MediaQuery.of(context).viewInsets.bottom + 24,
         ),
@@ -179,29 +188,31 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const SheetDragHandle(),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Edit Transaksi',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                  Text(
+                    tr.editTxTitle,
+                    style: TextStyle(
+                        color: pal.textPrimary,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800),
                   ),
                   IconButton(
-                    onPressed: _saving ? null : _confirmDelete,
-                    tooltip: 'Hapus Transaksi',
-                    icon: const Icon(Icons.delete_outline_rounded,
-                        color: AppColors.danger),
+                    onPressed: _saving ? null : () => _confirmDelete(tr),
+                    icon: Icon(Icons.delete_outline_rounded, color: pal.danger),
                   ),
                 ],
               ),
               const SizedBox(height: 10),
               Row(
                 children: [
-                  _typeChip('Keluar', 'expense', AppColors.danger),
+                  _typeChip(pal, tr.filterOut, 'expense', pal.danger),
                   const SizedBox(width: 8),
-                  _typeChip('Masuk', 'income', AppColors.secondary),
+                  _typeChip(pal, tr.filterIn, 'income', pal.secondary),
                   const SizedBox(width: 8),
-                  _typeChip('Ojol', 'side_income', AppColors.primary),
+                  _typeChip(pal, tr.filterOjol, 'side_income', pal.primary),
                 ],
               ),
               const SizedBox(height: 14),
@@ -218,51 +229,33 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
                   FilteringTextInputFormatter.digitsOnly,
                   ThousandsSeparatorFormatter(),
                 ],
-                style:
-                    const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                style: TextStyle(
+                    color: pal.textPrimary,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800),
                 decoration: InputDecoration(
-                  labelText: 'Nominal (Rp)',
-                  prefixText: 'Rp ',
-                  prefixStyle: const TextStyle(
-                    color: AppColors.primary,
+                  labelText: tr.amountLabel,
+                  prefixText: CurrencyFormatter.symbol,
+                  prefixStyle: TextStyle(
+                    color: pal.primary,
                     fontWeight: FontWeight.w800,
                     fontSize: 18,
-                  ),
-                  filled: true,
-                  fillColor: AppColors.surfaceLight,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: AppColors.border),
                   ),
                 ),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: _noteCtrl,
-                decoration: InputDecoration(
-                  labelText: 'Catatan Tambahan (opsional)',
-                  filled: true,
-                  fillColor: AppColors.surfaceLight,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: AppColors.border),
-                  ),
-                ),
+                style: TextStyle(color: pal.textPrimary),
+                decoration: InputDecoration(labelText: tr.optionalNoteLabel),
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 initialValue: _selectedWalletId,
                 isExpanded: true,
-                dropdownColor: AppColors.surface,
-                decoration: InputDecoration(
-                  labelText: 'Dompet / Kartu',
-                  filled: true,
-                  fillColor: AppColors.surfaceLight,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: AppColors.border),
-                  ),
-                ),
+                dropdownColor: pal.surface,
+                style: TextStyle(color: pal.textPrimary),
+                decoration: InputDecoration(labelText: tr.selectWalletLabel),
                 items: widget.wallets
                     .map(
                       (w) => DropdownMenuItem(
@@ -339,8 +332,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
               if (_errorMsg != null) ...[
                 const SizedBox(height: 10),
                 Text(_errorMsg!,
-                    style:
-                        const TextStyle(color: AppColors.danger, fontSize: 12)),
+                    style: TextStyle(color: pal.danger, fontSize: 12)),
               ],
               const SizedBox(height: 16),
               SizedBox(
@@ -348,14 +340,14 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
                 height: 48,
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: AppColors.background,
+                    backgroundColor: pal.primary,
+                    foregroundColor: const Color(0xFF090D16),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14)),
                   ),
                   onPressed: _saving ? null : _save,
                   child: Text(
-                    _saving ? 'Menyimpan...' : 'Simpan Perubahan',
+                    _saving ? tr.savingText : tr.saveChangesBtn,
                     style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
                 ),
@@ -367,7 +359,8 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
     );
   }
 
-  Widget _typeChip(String label, String value, Color activeColor) {
+  Widget _typeChip(
+      AppPalette pal, String label, String value, Color activeColor) {
     final active = _selectedType == value;
     return Expanded(
       child: InkWell(
@@ -377,12 +370,10 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
             color: active
-                ? activeColor.withValues(alpha: 0.2)
-                : AppColors.background,
+                ? activeColor.withValues(alpha: 0.18)
+                : pal.surfaceLight,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: active ? activeColor : AppColors.border,
-            ),
+            border: Border.all(color: active ? activeColor : pal.border),
           ),
           alignment: Alignment.center,
           child: Text(
@@ -390,7 +381,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
-              color: active ? activeColor : AppColors.textSecondary,
+              color: active ? activeColor : pal.textSecondary,
             ),
           ),
         ),

@@ -1,13 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/thousands_formatter.dart';
 import '../../../wallets/models/wallet_model.dart';
 
 typedef WalletList = List<WalletModel>;
 
-class LoanDisbursementFields extends StatelessWidget {
+class LoanDisbursementFields extends ConsumerWidget {
   final TextEditingController disbursedController;
   final WalletList cashWallets;
   final WalletList creditWallets;
@@ -31,32 +33,25 @@ class LoanDisbursementFields extends StatelessWidget {
     required this.onCreditWalletChanged,
   });
 
-  InputDecoration _dec(String label) => InputDecoration(
-        labelText: label,
-        filled: true,
-        fillColor: AppColors.surfaceLight,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.border),
-        ),
-      );
-
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: pal.surfaceLight,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.secondary.withValues(alpha: 0.35)),
+        border: Border.all(color: pal.secondary.withValues(alpha: 0.4)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'DETAIL PENCAIRAN DANA HARI INI',
+          Text(
+            tr.newLoanTab.toUpperCase(),
             style: TextStyle(
-              color: AppColors.secondary,
+              color: pal.secondary,
               fontSize: 10,
               fontWeight: FontWeight.w800,
               letterSpacing: 0.8,
@@ -70,11 +65,15 @@ class LoanDisbursementFields extends StatelessWidget {
               FilteringTextInputFormatter.digitsOnly,
               ThousandsSeparatorFormatter(),
             ],
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-            decoration: _dec('Dana Cair Bersih Masuk Rekening (Rp)').copyWith(
-              prefixText: 'Rp ',
-              prefixStyle: const TextStyle(
-                color: AppColors.secondary,
+            style: TextStyle(
+                color: pal.textPrimary,
+                fontSize: 17,
+                fontWeight: FontWeight.w800),
+            decoration: InputDecoration(
+              labelText: tr.amountLabel,
+              prefixText: CurrencyFormatter.symbol,
+              prefixStyle: TextStyle(
+                color: pal.secondary,
                 fontWeight: FontWeight.w800,
                 fontSize: 17,
               ),
@@ -82,16 +81,15 @@ class LoanDisbursementFields extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           if (cashWallets.isEmpty)
-            const Text(
-              'Buat rekening bank / e-wallet dulu di Beranda.',
-              style: TextStyle(color: AppColors.danger, fontSize: 12),
-            )
+            Text(tr.emptyWallets,
+                style: TextStyle(color: pal.danger, fontSize: 12))
           else
             DropdownButtonFormField<String>(
               initialValue: selectedTargetWalletId,
               isExpanded: true,
-              dropdownColor: AppColors.surface,
-              decoration: _dec('Masuk ke Rekening / E-Wallet'),
+              dropdownColor: pal.surface,
+              style: TextStyle(color: pal.textPrimary),
+              decoration: InputDecoration(labelText: tr.toWalletLabel),
               items: cashWallets
                   .map((w) => DropdownMenuItem(
                         value: w.id,
@@ -108,14 +106,17 @@ class LoanDisbursementFields extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Potong Limit Kartu Pinjaman',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    tr.restoreLimitSwitch,
+                    style: TextStyle(
+                        color: pal.textPrimary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600),
                   ),
                 ),
                 Switch(
-                  activeThumbColor: AppColors.primary,
+                  activeThumbColor: pal.primary,
                   value: deductCreditLimit,
                   onChanged: onDeductCreditChanged,
                 ),
@@ -125,13 +126,14 @@ class LoanDisbursementFields extends StatelessWidget {
               DropdownButtonFormField<String>(
                 initialValue: selectedCreditWalletId,
                 isExpanded: true,
-                dropdownColor: AppColors.surface,
-                decoration: _dec('Akun Limit Pinjaman'),
+                dropdownColor: pal.surface,
+                style: TextStyle(color: pal.textPrimary),
+                decoration: InputDecoration(labelText: tr.catCredit),
                 items: creditWallets
                     .map((w) => DropdownMenuItem(
                           value: w.id,
                           child: Text(
-                            '${w.name} (Sisa: ${CurrencyFormatter.format(w.balance)})',
+                            '${w.name} (${CurrencyFormatter.format(w.balance)})',
                             overflow: TextOverflow.ellipsis,
                           ),
                         ))

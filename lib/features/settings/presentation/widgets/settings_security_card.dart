@@ -13,6 +13,7 @@ class SettingsSecurityCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final pal = context.colors;
     final pinState = ref.watch(pinLockProvider);
     final tr = ref.watch(appStringsProvider);
 
@@ -23,33 +24,29 @@ class SettingsSecurityCard extends ConsumerWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Kunci PIN 6-Digit',
+                  Text(tr.pinLockTitle,
                       style: TextStyle(
-                          color: Colors.white,
+                          color: pal.textPrimary,
                           fontSize: 13,
                           fontWeight: FontWeight.w700)),
-                  Text('Wajib verifikasi saat membuka DompetGua',
-                      style: TextStyle(
-                          color: AppColors.textSecondary, fontSize: 11)),
+                  Text(tr.pinLockSub,
+                      style:
+                          TextStyle(color: pal.textSecondary, fontSize: 11)),
                 ],
               ),
             ),
             Switch(
-              activeThumbColor: AppColors.primary,
+              activeThumbColor: pal.primary,
               value: pinState.isPinEnabled,
               onChanged: (enable) async {
                 final ok =
                     await PinSetupSheet.show(context, disableMode: !enable);
                 if (ok == true) {
-                  onStatus(
-                    enable
-                        ? 'Kunci PIN 6-Digit berhasil diaktifkan!'
-                        : 'Kunci PIN 6-Digit dinonaktifkan.',
-                  );
+                  onStatus(enable ? 'PIN Active' : 'PIN Disabled');
                 }
               },
             ),
@@ -57,62 +54,57 @@ class SettingsSecurityCard extends ConsumerWidget {
         ),
         if (pinState.isPinEnabled) ...[
           if (pinState.isBiometricSupported) ...[
-            const Divider(color: AppColors.border, height: 18),
+            Divider(color: pal.border, height: 18),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Sidik Jari / Pengenalan Wajah',
+                      Text(tr.biometricTitle,
                           style: TextStyle(
-                              color: Colors.white,
+                              color: pal.textPrimary,
                               fontSize: 13,
                               fontWeight: FontWeight.w700)),
-                      Text('Buka kunci cepat menggunakan biometrik HP',
+                      Text(tr.biometricSub,
                           style: TextStyle(
-                              color: AppColors.textSecondary, fontSize: 11)),
+                              color: pal.textSecondary, fontSize: 11)),
                     ],
                   ),
                 ),
                 Switch(
-                  activeThumbColor: AppColors.primary,
+                  activeThumbColor: pal.primary,
                   value: pinState.isBiometricEnabled,
                   onChanged: (v) async {
                     final ok = await ref
                         .read(pinLockProvider.notifier)
                         .toggleBiometric(v);
                     if (!ok) {
-                      onStatus(
-                        'Verifikasi biometrik gagal atau dibatalkan.',
-                        isError: true,
-                      );
+                      onStatus('Biometric failed', isError: true);
                     }
                   },
                 ),
               ],
             ),
           ],
-          const Divider(color: AppColors.border, height: 18),
+          Divider(color: pal.border, height: 18),
           SettingsActionTile(
             icon: Icons.password_rounded,
-            accentColor: AppColors.primary,
-            title: 'Ubah PIN 6-Digit',
-            subtitle: 'Ganti kombinasi PIN keamanan perangkat',
+            accentColor: pal.primary,
+            title: tr.changePinTitle,
+            subtitle: tr.changePinSub,
             onTap: () async {
               final ok = await PinSetupSheet.show(context);
-              if (ok == true) {
-                onStatus('PIN keamanan berhasil diperbarui!');
-              }
+              if (ok == true) onStatus('PIN Updated');
             },
           ),
-          const Divider(color: AppColors.border, height: 14),
+          Divider(color: pal.border, height: 14),
           SettingsActionTile(
             icon: Icons.phonelink_lock_rounded,
-            accentColor: AppColors.warning,
-            title: 'Kunci Aplikasi Sekarang',
-            subtitle: 'Tutup layar saldo dan minta PIN / Biometrik',
+            accentColor: pal.warning,
+            title: tr.lockNowTitle,
+            subtitle: tr.lockNowSub,
             onTap: () {
               ref.read(pinLockProvider.notifier).lockNow();
               Navigator.of(context).popUntil((route) => route.isFirst);

@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
+import '../../../core/widgets/smooth_motion.dart';
 import '../providers/pin_lock_provider.dart';
 import '../services/pin_lock_service.dart';
 import 'widgets/pin_keypad_widget.dart';
@@ -10,10 +12,12 @@ class PinSetupSheet extends ConsumerStatefulWidget {
   const PinSetupSheet({super.key, this.disableMode = false});
 
   static Future<bool?> show(BuildContext context, {bool disableMode = false}) {
+    final pal = context.colors;
     return showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.surface,
+      useSafeArea: true,
+      backgroundColor: pal.surface,
       constraints: const BoxConstraints(maxWidth: 430),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -31,7 +35,7 @@ class _PinSetupSheetState extends ConsumerState<PinSetupSheet> {
   String? _firstPin;
   String? _errorMsg;
 
-  Future<void> _onDigit(String d) async {
+  Future<void> _onDigit(String d, AppStrings tr) async {
     if (_currentInput.length >= 6) return;
     setState(() {
       _currentInput += d;
@@ -46,7 +50,7 @@ class _PinSetupSheetState extends ConsumerState<PinSetupSheet> {
       if (!valid) {
         setState(() {
           _currentInput = '';
-          _errorMsg = 'PIN saat ini salah.';
+          _errorMsg = tr.wrongPinError;
         });
         return;
       }
@@ -67,7 +71,7 @@ class _PinSetupSheetState extends ConsumerState<PinSetupSheet> {
       setState(() {
         _firstPin = null;
         _currentInput = '';
-        _errorMsg = 'Konfirmasi PIN tidak cocok. Ulangi dari awal.';
+        _errorMsg = tr.pinMismatchError;
       });
       return;
     }
@@ -86,30 +90,34 @@ class _PinSetupSheetState extends ConsumerState<PinSetupSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
+
     final title = widget.disableMode
-        ? 'Nonaktifkan Kunci PIN'
-        : (_firstPin == null ? 'Buat PIN 6-Digit Baru' : 'Konfirmasi PIN Baru');
+        ? tr.disablePinTitle
+        : (_firstPin == null ? tr.createPinTitle : tr.confirmPinTitle);
     final subtitle = widget.disableMode
-        ? 'Masukkan PIN saat ini untuk mematikan kunci layar'
-        : (_firstPin == null
-            ? 'PIN digunakan setiap kali membuka DompetGua'
-            : 'Masukkan ulang 6 digit PIN yang sama');
+        ? tr.disablePinSub
+        : (_firstPin == null ? tr.createPinSub : tr.confirmPinSub);
 
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            const SheetDragHandle(),
             Text(
               title,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              style: TextStyle(
+                  color: pal.textPrimary,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 4),
             Text(
               subtitle,
-              style:
-                  const TextStyle(color: AppColors.textSecondary, fontSize: 12),
+              style: TextStyle(color: pal.textSecondary, fontSize: 12),
             ),
             const SizedBox(height: 20),
             PinDotsIndicator(
@@ -121,8 +129,8 @@ class _PinSetupSheetState extends ConsumerState<PinSetupSheet> {
               height: 18,
               child: Text(
                 _errorMsg ?? '',
-                style: const TextStyle(
-                  color: AppColors.danger,
+                style: TextStyle(
+                  color: pal.danger,
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                 ),
@@ -130,7 +138,7 @@ class _PinSetupSheetState extends ConsumerState<PinSetupSheet> {
             ),
             const SizedBox(height: 10),
             PinKeypadWidget(
-              onDigitTap: _onDigit,
+              onDigitTap: (d) => _onDigit(d, tr),
               onBackspaceTap: _onBackspace,
             ),
           ],

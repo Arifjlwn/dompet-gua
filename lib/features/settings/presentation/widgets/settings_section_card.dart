@@ -15,24 +15,26 @@ class SettingsSectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.colors;
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: pal.surface,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: pal.border),
+        boxShadow: pal.cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(icon, size: 15, color: AppColors.primary),
+              Icon(icon, size: 15, color: pal.primary),
               const SizedBox(width: 7),
               Text(
                 title,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
+                style: TextStyle(
+                  color: pal.textSecondary,
                   fontSize: 10,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 1.0,
@@ -68,13 +70,14 @@ class SettingsActionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.colors;
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: Container(
         width: 40,
         height: 40,
         decoration: BoxDecoration(
-          color: accentColor.withValues(alpha: 0.15),
+          color: accentColor.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Icon(icon, color: accentColor, size: 20),
@@ -82,22 +85,19 @@ class SettingsActionTile extends StatelessWidget {
       title: Text(
         title,
         style: TextStyle(
-          color: isDanger ? AppColors.danger : Colors.white,
+          color: isDanger ? pal.danger : pal.textPrimary,
           fontWeight: FontWeight.w700,
           fontSize: 14,
         ),
       ),
       subtitle: Text(
         subtitle,
-        style: const TextStyle(
-          color: AppColors.textSecondary,
-          fontSize: 11,
-        ),
+        style: TextStyle(color: pal.textSecondary, fontSize: 11),
       ),
       trailing: Icon(
         Icons.chevron_right_rounded,
         size: 20,
-        color: isDanger ? AppColors.danger : AppColors.textSecondary,
+        color: isDanger ? pal.danger : pal.textSecondary,
       ),
       onTap: onTap,
     );

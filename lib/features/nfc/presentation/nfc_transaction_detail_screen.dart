@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../models/nfc_card_models.dart';
 import '../providers/nfc_provider.dart';
 
@@ -31,16 +32,15 @@ class _NfcTransactionDetailScreenState
 
   @override
   void dispose() {
-    if (_noteInitialized) {
-      _noteController.dispose();
-    }
+    if (_noteInitialized) _noteController.dispose();
     super.dispose();
   }
 
   String _buildRecordCode(NfcCardInfo card, NfcTransactionItem tx) {
     final seed =
         '${card.cardNumber}-${tx.id}-${tx.amount}-${tx.balanceAfter}-${tx.timestamp.millisecondsSinceEpoch}';
-    final h1 = seed.hashCode.abs().toRadixString(16).toUpperCase().padLeft(4, '0');
+    final h1 =
+        seed.hashCode.abs().toRadixString(16).toUpperCase().padLeft(4, '0');
     final h2 = (seed.hashCode * 31)
         .abs()
         .toRadixString(16)
@@ -54,7 +54,8 @@ class _NfcTransactionDetailScreenState
     return 'DG-${h1.substring(0, 4)}-${h2.substring(0, 4)}-${h3.substring(0, 4)}';
   }
 
-  Future<void> _previewCapturedReceipt() async {
+  Future<void> _previewCapturedReceipt(AppStrings tr) async {
+    final pal = context.colors;
     try {
       final boundary = _receiptBoundaryKey.currentContext?.findRenderObject()
           as RenderRepaintBoundary?;
@@ -67,19 +68,20 @@ class _NfcTransactionDetailScreenState
       showDialog<void>(
         context: context,
         builder: (ctx) => Dialog(
-          backgroundColor: AppColors.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          backgroundColor: pal.surface,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
-                  'Struk Digital Siap Screenshot',
+                Text(
+                  tr.receiptPreviewTitle,
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
-                    color: Colors.white,
+                    color: pal.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -92,7 +94,7 @@ class _NfcTransactionDetailScreenState
                   width: double.infinity,
                   child: ElevatedButton(
                     onPressed: () => Navigator.pop(ctx),
-                    child: const Text('Tutup'),
+                    child: Text(tr.close),
                   ),
                 ),
               ],
@@ -105,6 +107,8 @@ class _NfcTransactionDetailScreenState
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
     final nfcState = ref.watch(nfcProvider);
     final notifier = ref.read(nfcProvider.notifier);
 
@@ -124,32 +128,31 @@ class _NfcTransactionDetailScreenState
       _noteInitialized = true;
     }
 
-    final rp = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
+    final rp = NumberFormat.currency(
+        locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
     final rpCompact =
         NumberFormat.currency(locale: 'id_ID', symbol: 'Rp', decimalDigits: 0);
     final stampFmt = DateFormat('dd/MM/yyyy HH:mm:ss');
     final longDateFmt = DateFormat('EEEE, dd MMMM yyyy HH.mm');
 
-    final locationDisplay = (tx.location != null && tx.location!.trim().isNotEmpty)
-        ? tx.location!.trim()
-        : 'Transaksi Kartu';
+    final locationDisplay =
+        (tx.location != null && tx.location!.trim().isNotEmpty)
+            ? tx.location!.trim()
+            : tx.title;
     final recordCode = _buildRecordCode(card, tx);
     final absRp = rp.format(tx.amount.abs());
 
     return Scaffold(
-      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
         elevation: 0,
-        title: const Text(
-          'Detail transaksi',
-          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+        title: Text(
+          tr.txDetailTitle,
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
         ),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
         children: [
-          // 1. STRUK DIGITAL (THERMAL RECEIPT CARD)
           Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 340),
@@ -160,18 +163,11 @@ class _NfcTransactionDetailScreenState
                   decoration: BoxDecoration(
                     color: const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(14),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.45),
-                        blurRadius: 20,
-                        offset: const Offset(0, 10),
-                      ),
-                    ],
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Header Brand DompetGua
                       Row(
                         children: [
                           Container(
@@ -215,7 +211,7 @@ class _NfcTransactionDetailScreenState
                       ),
                       const SizedBox(height: 18),
                       Text(
-                        tx.isTopUp ? 'CATATAN TOP UP' : 'CATATAN PEMBAYARAN',
+                        tx.isTopUp ? 'TOP UP RECEIPT' : 'PAYMENT RECEIPT',
                         style: const TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
@@ -234,7 +230,7 @@ class _NfcTransactionDetailScreenState
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '${stampFmt.format(tx.timestamp)} WIB',
+                        stampFmt.format(tx.timestamp),
                         style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
@@ -267,14 +263,14 @@ class _NfcTransactionDetailScreenState
                         ],
                       ),
                       const SizedBox(height: 12),
-                      _receiptRow(card.provider.displayName, card.formattedCardNumber),
+                      _receiptRow(
+                          card.provider.displayName, card.formattedCardNumber),
                       const SizedBox(height: 5),
-                      _receiptRow('Sisa saldo', rpCompact.format(tx.balanceAfter)),
+                      _receiptRow(
+                          tr.endingBalanceLabel, rpCompact.format(tx.balanceAfter)),
                       const SizedBox(height: 5),
-                      _receiptRow('ID catatan', recordCode),
+                      _receiptRow('ID', recordCode),
                       const SizedBox(height: 18),
-
-                      // QR Code Verifikasi
                       Center(
                         child: Container(
                           padding: const EdgeInsets.all(8),
@@ -284,36 +280,11 @@ class _NfcTransactionDetailScreenState
                             border: Border.all(color: const Color(0xFFE2E8F0)),
                           ),
                           child: CustomPaint(
-                            size: const Size(124, 124),
+                            size: const Size(120, 120),
                             painter: _DeterministicQrPainter(
-                              payload: '$recordCode|${card.cardNumber}|${tx.amount}|${tx.balanceAfter}',
+                              payload:
+                                  '$recordCode|${card.cardNumber}|${tx.amount}|${tx.balanceAfter}',
                             ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      const Center(
-                        child: Text(
-                          'Pindai untuk verifikasi\ndompetgua.app/verify',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF334155),
-                            height: 1.3,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Center(
-                        child: Text(
-                          tx.fromChip
-                              ? 'Dibaca langsung dari chip kartu oleh DompetGua'
-                              : 'Dicatat otomatis dari selisih saldo oleh DompetGua',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 9,
-                            color: Color(0xFF64748B),
                           ),
                         ),
                       ),
@@ -323,20 +294,17 @@ class _NfcTransactionDetailScreenState
               ),
             ),
           ),
-
           const SizedBox(height: 20),
-
-          // 2. TOMBOL AKSI STRUK (PRATINJAU GAMBAR & SALIN TEKS)
           Row(
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: _previewCapturedReceipt,
+                  onPressed: () => _previewCapturedReceipt(tr),
                   icon: const Icon(Icons.image_outlined, size: 18),
-                  label: const Text('Gambar struk'),
+                  label: Text(tr.receiptImageBtn),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    side: const BorderSide(color: AppColors.border),
+                    foregroundColor: pal.textPrimary,
+                    side: BorderSide(color: pal.border),
                     padding: const EdgeInsets.symmetric(vertical: 13),
                     shape: const StadiumBorder(),
                   ),
@@ -347,20 +315,20 @@ class _NfcTransactionDetailScreenState
                 child: OutlinedButton.icon(
                   onPressed: () {
                     final summary =
-                        'STRUK DOMPETGUA\n$locationDisplay\n${stampFmt.format(tx.timestamp)} WIB\nTotal: $absRp\nKartu: ${card.provider.displayName} (${card.formattedCardNumber})\nSisa Saldo: ${rp.format(tx.balanceAfter)}\nID: $recordCode';
+                        'DOMPETGUA RECEIPT\n$locationDisplay\n${stampFmt.format(tx.timestamp)}\nTotal: $absRp\n${card.provider.displayName} (${card.formattedCardNumber})\n${tr.endingBalanceLabel}: ${rp.format(tx.balanceAfter)}\nID: $recordCode';
                     Clipboard.setData(ClipboardData(text: summary));
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Struk transaksi disalin ke clipboard!'),
-                        duration: Duration(seconds: 2),
+                      SnackBar(
+                        content: Text(tr.copiedToClipboard),
+                        duration: const Duration(seconds: 2),
                       ),
                     );
                   },
                   icon: const Icon(Icons.share_outlined, size: 18),
-                  label: const Text('Salin struk'),
+                  label: Text(tr.copyReceiptBtn),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    side: const BorderSide(color: AppColors.border),
+                    foregroundColor: pal.textPrimary,
+                    side: BorderSide(color: pal.border),
                     padding: const EdgeInsets.symmetric(vertical: 13),
                     shape: const StadiumBorder(),
                   ),
@@ -368,41 +336,38 @@ class _NfcTransactionDetailScreenState
               ),
             ],
           ),
-
-          const SizedBox(height: 22),
-
-          // 3. TABEL METADATA TRANSAKSI
+          const SizedBox(height: 20),
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: AppColors.surface,
+              color: pal.surface,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: pal.border),
+              boxShadow: pal.cardShadow,
             ),
             child: Column(
               children: [
-                _metaRow('Sumber', tx.fromChip ? 'Kartu' : 'Tersimpan otomatis'),
+                _metaRow(pal, tr.sourceLabel,
+                    tx.fromChip ? tr.onCardChip : tr.autoSavedLabel),
                 const SizedBox(height: 14),
-                _metaRow('Transaksi', tx.title),
+                _metaRow(pal, tr.transactionLabel, tx.title),
                 const SizedBox(height: 14),
-                _metaRow('Tanggal', longDateFmt.format(tx.timestamp)),
+                _metaRow(pal, tr.dateLabel, longDateFmt.format(tx.timestamp)),
                 const SizedBox(height: 14),
-                _metaRow('Tarif', absRp),
+                _metaRow(pal, tr.fareLabel, absRp),
                 const SizedBox(height: 14),
-                _metaRow('Saldo', rp.format(tx.balanceAfter)),
+                _metaRow(pal, tr.balanceLabel, rp.format(tx.balanceAfter)),
               ],
             ),
           ),
-
           const SizedBox(height: 16),
-
-          // 4. EDIT LOKASI (OTOMATIS TERSIMPAN UNTUK ID TERMINAL YANG SAMA)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
-              color: AppColors.surface,
+              color: pal.surface,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: pal.border),
+              boxShadow: pal.cardShadow,
             ),
             child: Row(
               children: [
@@ -411,20 +376,18 @@ class _NfcTransactionDetailScreenState
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Lokasi: $locationDisplay',
-                        style: const TextStyle(
+                        '${tr.locationLabel}: $locationDisplay',
+                        style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: Colors.white,
+                          color: pal.textPrimary,
                         ),
                       ),
                       if (tx.terminalId != null)
                         Text(
-                          'ID Perangkat: ${tx.terminalId}',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.textSecondary,
-                          ),
+                          'ID: ${tx.terminalId}',
+                          style: TextStyle(
+                              fontSize: 11, color: pal.textSecondary),
                         ),
                     ],
                   ),
@@ -436,28 +399,27 @@ class _NfcTransactionDetailScreenState
                     tx,
                     locationDisplay,
                     notifier,
+                    tr,
                   ),
-                  icon: const Icon(Icons.edit_rounded, color: Color(0xFF60A5FA), size: 20),
+                  icon: Icon(Icons.edit_rounded, color: pal.primary, size: 20),
                 ),
               ],
             ),
           ),
-
           const SizedBox(height: 18),
-
-          // 5. KETERANGAN / CATATAN PRIBADI
-          const Text(
-            'Kegiatan',
+          Text(
+            tr.activityHeader,
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w800,
-              color: Colors.white,
+              color: pal.textPrimary,
             ),
           ),
           const SizedBox(height: 10),
           TextField(
             controller: _noteController,
             maxLines: 2,
+            style: TextStyle(color: pal.textPrimary),
             onChanged: (val) {
               notifier.updateTransactionDetails(
                 cardNumber: card.cardNumber,
@@ -465,20 +427,7 @@ class _NfcTransactionDetailScreenState
                 note: val,
               );
             },
-            decoration: InputDecoration(
-              labelText: 'Keterangan',
-              hintText: 'Contoh: Tol berangkat kerja / Parkir mall',
-              filled: true,
-              fillColor: AppColors.surface,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: AppColors.border),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: AppColors.border),
-              ),
-            ),
+            decoration: InputDecoration(labelText: tr.noteLabel),
           ),
         ],
       ),
@@ -489,10 +438,8 @@ class _NfcTransactionDetailScreenState
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          label,
-          style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
-        ),
+        Text(label,
+            style: const TextStyle(fontSize: 11, color: Color(0xFF475569))),
         Text(
           value,
           style: const TextStyle(
@@ -506,22 +453,19 @@ class _NfcTransactionDetailScreenState
     );
   }
 
-  Widget _metaRow(String label, String value) {
+  Widget _metaRow(AppPalette pal, String label, String value) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          label,
-          style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
-        ),
+        Text(label, style: TextStyle(fontSize: 13, color: pal.textSecondary)),
         Flexible(
           child: Text(
             value,
             textAlign: TextAlign.end,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
-              color: Colors.white,
+              color: pal.textPrimary,
             ),
           ),
         ),
@@ -537,7 +481,8 @@ class _NfcTransactionDetailScreenState
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: List.generate(
             count,
-            (_) => Container(width: 4, height: 1, color: const Color(0xFFCBD5E1)),
+            (_) =>
+                Container(width: 4, height: 1, color: const Color(0xFFCBD5E1)),
           ),
         );
       },
@@ -550,36 +495,24 @@ class _NfcTransactionDetailScreenState
     NfcTransactionItem tx,
     String currentLocation,
     NfcNotifier notifier,
+    AppStrings tr,
   ) async {
-    final isGeneric = currentLocation.startsWith('Merchant EDC (') ||
-        currentLocation.startsWith('Gerbang Tol (') ||
-        currentLocation.startsWith('Channel Top Up (') ||
-        currentLocation.startsWith('Halte / Stasiun (');
-    final ctrl = TextEditingController(text: isGeneric ? '' : currentLocation);
-
+    final pal = context.colors;
+    final ctrl = TextEditingController(text: currentLocation);
     final quickOptions = tx.isTopUp
-        ? [
-            "Livin' by Mandiri",
-            'ATM Mandiri',
-            'Indomaret',
-            'Alfamart',
-            'Tokopedia / Shopee',
-          ]
-        : [
-            'Gerbang Tol',
-            'Parkir',
-            'TransJakarta',
-            'KRL Commuter',
-            'Indomaret / Alfamart',
-          ];
+        ? ["Livin' by Mandiri", 'ATM Mandiri', 'Indomaret', 'Alfamart']
+        : ['Gerbang Tol', 'Parkir', 'TransJakarta', 'KRL Commuter'];
 
     final res = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
+        backgroundColor: pal.surface,
         title: Text(
-          tx.isTopUp ? 'Sumber Top Up' : 'Nama Lokasi / Merchant',
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          tx.isTopUp ? tr.topUpSourceTitle : tr.merchantLocationTitle,
+          style: TextStyle(
+              color: pal.textPrimary,
+              fontSize: 16,
+              fontWeight: FontWeight.w800),
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -588,11 +521,7 @@ class _NfcTransactionDetailScreenState
             TextField(
               controller: ctrl,
               autofocus: true,
-              decoration: InputDecoration(
-                hintText: tx.isTopUp
-                    ? "Contoh: Livin' by Mandiri / Indomaret"
-                    : 'Contoh: Street Foos / Gerbang Tol Cililitan',
-              ),
+              style: TextStyle(color: pal.textPrimary),
             ),
             const SizedBox(height: 12),
             Wrap(
@@ -601,12 +530,12 @@ class _NfcTransactionDetailScreenState
               children: quickOptions
                   .map(
                     (opt) => ActionChip(
-                      label: Text(opt, style: const TextStyle(fontSize: 11)),
-                      backgroundColor: AppColors.background,
-                      side: const BorderSide(color: AppColors.border),
-                      onPressed: () {
-                        ctrl.text = opt;
-                      },
+                      label: Text(opt,
+                          style: TextStyle(
+                              fontSize: 11, color: pal.textPrimary)),
+                      backgroundColor: pal.surfaceLight,
+                      side: BorderSide(color: pal.border),
+                      onPressed: () => ctrl.text = opt,
                     ),
                   )
                   .toList(),
@@ -614,10 +543,11 @@ class _NfcTransactionDetailScreenState
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: Text(tr.cancel)),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, ctrl.text),
-            child: const Text('Simpan'),
+            child: Text(tr.save),
           ),
         ],
       ),
@@ -649,7 +579,8 @@ class _DeterministicQrPainter extends CustomPainter {
           final isCenter = x >= 2 && x <= 4 && y >= 2 && y <= 4;
           if (isBorder || isCenter) {
             canvas.drawRect(
-              Rect.fromLTWH((startX + x) * cell, (startY + y) * cell, cell, cell),
+              Rect.fromLTWH(
+                  (startX + x) * cell, (startY + y) * cell, cell, cell),
               paint,
             );
           }
@@ -669,7 +600,8 @@ class _DeterministicQrPainter extends CustomPainter {
         final inBottomLeft = x < 8 && y >= grid - 8;
         if (inTopLeft || inTopRight || inBottomLeft) continue;
 
-        hash = ((hash * 1103515245) + 12345 + (x * 17) + (y * 31)) & 0x7FFFFFFF;
+        hash =
+            ((hash * 1103515245) + 12345 + (x * 17) + (y * 31)) & 0x7FFFFFFF;
         if ((hash >> 16) & 1 == 1) {
           canvas.drawRect(
             Rect.fromLTWH(x * cell, y * cell, cell, cell),

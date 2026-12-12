@@ -15,13 +15,14 @@ class PinDotsIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.colors;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: List.generate(length, (i) {
         final active = i < filledCount;
         final color = hasError
-            ? AppColors.danger
-            : (active ? AppColors.primary : AppColors.border);
+            ? pal.danger
+            : (active ? pal.primary : pal.border);
         return AnimatedContainer(
           duration: const Duration(milliseconds: 140),
           margin: const EdgeInsets.symmetric(horizontal: 7),
@@ -54,6 +55,7 @@ class PinKeypadWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.colors;
     final rows = [
       ['1', '2', '3'],
       ['4', '5', '6'],
@@ -82,15 +84,15 @@ class PinKeypadWidget extends StatelessWidget {
                       width: 76,
                       height: 58,
                       decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.14),
+                        color: pal.primary.withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(29),
                         border: Border.all(
-                            color: AppColors.primary.withValues(alpha: 0.45)),
+                            color: pal.primary.withValues(alpha: 0.45)),
                       ),
                       alignment: Alignment.center,
-                      child: const Icon(
+                      child: Icon(
                         Icons.fingerprint_rounded,
-                        color: AppColors.primary,
+                        color: pal.primary,
                         size: 28,
                       ),
                     ),
@@ -107,9 +109,9 @@ class PinKeypadWidget extends StatelessWidget {
                       width: 76,
                       height: 58,
                       alignment: Alignment.center,
-                      child: const Icon(
+                      child: Icon(
                         Icons.backspace_outlined,
-                        color: AppColors.textSecondary,
+                        color: pal.textSecondary,
                         size: 22,
                       ),
                     ),
@@ -125,15 +127,15 @@ class PinKeypadWidget extends StatelessWidget {
                     width: 76,
                     height: 58,
                     decoration: BoxDecoration(
-                      color: AppColors.surface,
+                      color: pal.surfaceLight,
                       borderRadius: BorderRadius.circular(29),
-                      border: Border.all(color: AppColors.border),
+                      border: Border.all(color: pal.border),
                     ),
                     alignment: Alignment.center,
                     child: Text(
                       key,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: pal.textPrimary,
                         fontSize: 22,
                         fontWeight: FontWeight.w800,
                       ),

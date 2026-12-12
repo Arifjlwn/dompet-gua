@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/card_brand_theme.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../models/installment_model.dart';
 
-class ProviderBillCard extends StatelessWidget {
+class ProviderBillCard extends ConsumerWidget {
   final String providerName;
   final ScheduleList schedules;
   final bool isExpanded;
@@ -24,7 +26,9 @@ class ProviderBillCard extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
     final fmt = DateFormat('dd MMM yyyy');
     final unpaidList = schedules.where((s) => s.status != 'paid').toList();
     final paidCount = schedules.length - unpaidList.length;
@@ -50,9 +54,10 @@ class ProviderBillCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: pal.surface,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: pal.border),
+        boxShadow: pal.cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -70,52 +75,32 @@ class ProviderBillCard extends StatelessWidget {
                         providerName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.w800),
+                        style: TextStyle(
+                            color: pal.textPrimary,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800),
                       ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              Row(
-                children: [
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: (isLoan ? AppColors.secondary : AppColors.primary)
-                          .withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(7),
-                    ),
-                    child: Text(
-                      isLoan ? 'PINJAMAN' : 'PAYLATER',
-                      style: TextStyle(
-                        color:
-                            isLoan ? AppColors.secondary : AppColors.primary,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: (isLoan ? pal.secondary : pal.primary)
+                      .withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: Text(
+                  isLoan ? 'LOAN' : 'PAYLATER',
+                  style: TextStyle(
+                    color: isLoan ? pal.secondary : pal.primary,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w800,
                   ),
-                  const SizedBox(width: 6),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceLight,
-                      borderRadius: BorderRadius.circular(7),
-                    ),
-                    child: Text(
-                      '${contractsMap.length} kontrak',
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ],
           ),
@@ -124,16 +109,16 @@ class ProviderBillCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Sisa Tagihan: ${CurrencyFormatter.format(providerRemaining)}',
-                style: const TextStyle(
-                    color: AppColors.textSecondary,
+                '${tr.remainingBill}: ${CurrencyFormatter.format(providerRemaining)}',
+                style: TextStyle(
+                    color: pal.textSecondary,
                     fontSize: 12,
                     fontWeight: FontWeight.w600),
               ),
               Text(
                 '$paidCount/${schedules.length}x',
-                style: const TextStyle(
-                    color: AppColors.primary,
+                style: TextStyle(
+                    color: pal.primary,
                     fontSize: 11,
                     fontWeight: FontWeight.w800),
               ),
@@ -145,9 +130,8 @@ class ProviderBillCard extends StatelessWidget {
             child: LinearProgressIndicator(
               value: providerProgress,
               minHeight: 6,
-              backgroundColor: AppColors.surfaceLight,
-              valueColor:
-                  const AlwaysStoppedAnimation<Color>(AppColors.secondary),
+              backgroundColor: pal.surfaceLight,
+              valueColor: AlwaysStoppedAnimation<Color>(pal.secondary),
             ),
           ),
           if (nextBatch != null) ...[
@@ -155,10 +139,9 @@ class ProviderBillCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(13),
               decoration: BoxDecoration(
-                color: AppColors.background,
+                color: pal.surfaceLight,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                    color: AppColors.primary.withValues(alpha: 0.3)),
+                border: Border.all(color: pal.primary.withValues(alpha: 0.35)),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -169,27 +152,27 @@ class ProviderBillCard extends StatelessWidget {
                       children: [
                         Text(
                           nextBatch.items.length > 1
-                              ? 'Tagihan Gabungan (${nextBatch.items.length} cicilan)'
-                              : 'Tagihan Ke-${nextBatch.items.first.installmentNo}/${nextBatch.items.first.totalTenor}',
-                          style: const TextStyle(
-                              color: AppColors.textSecondary,
+                              ? '${nextBatch.items.length}x ${tr.tabBills}'
+                              : '#${nextBatch.items.first.installmentNo}/${nextBatch.items.first.totalTenor}',
+                          style: TextStyle(
+                              color: pal.textSecondary,
                               fontWeight: FontWeight.w700,
                               fontSize: 11),
                         ),
                         const SizedBox(height: 3),
                         Text(
                           CurrencyFormatter.format(nextBatch.totalAmount),
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: pal.textPrimary,
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Jatuh tempo ${fmt.format(nextBatch.dueDate)}',
-                          style: const TextStyle(
-                              color: AppColors.warning,
+                          '${tr.dueDateLabel} ${fmt.format(nextBatch.dueDate)}',
+                          style: TextStyle(
+                              color: pal.warning,
                               fontSize: 11,
                               fontWeight: FontWeight.w600),
                         ),
@@ -199,16 +182,16 @@ class ProviderBillCard extends StatelessWidget {
                   const SizedBox(width: 10),
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: AppColors.background,
+                      backgroundColor: pal.primary,
+                      foregroundColor: const Color(0xFF090D16),
                       padding: const EdgeInsets.symmetric(
                           horizontal: 16, vertical: 10),
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12)),
                     ),
                     onPressed: () => onPayBatch(nextBatch),
-                    child: const Text('Bayar',
-                        style: TextStyle(
+                    child: Text(tr.payBtn,
+                        style: const TextStyle(
                             fontWeight: FontWeight.w800, fontSize: 12)),
                   ),
                 ],
@@ -216,10 +199,10 @@ class ProviderBillCard extends StatelessWidget {
             ),
           ] else ...[
             const SizedBox(height: 10),
-            const Text(
-              'Seluruh tagihan penyedia ini sudah 100% LUNAS!',
+            Text(
+              '100% ${tr.paidLabel.toUpperCase()}',
               style: TextStyle(
-                  color: AppColors.primary,
+                  color: pal.primary,
                   fontWeight: FontWeight.w800,
                   fontSize: 12),
             ),
@@ -235,10 +218,10 @@ class ProviderBillCard extends StatelessWidget {
                 children: [
                   Text(
                     isExpanded
-                        ? 'Sembunyikan Rincian'
-                        : 'Lihat Jadwal Pembayaran & ${contractsMap.length} Kontrak',
-                    style: const TextStyle(
-                      color: AppColors.primary,
+                        ? tr.hideDetails
+                        : '${tr.showDetails} (${contractsMap.length})',
+                    style: TextStyle(
+                      color: pal.primary,
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
                     ),
@@ -249,73 +232,14 @@ class ProviderBillCard extends StatelessWidget {
                         ? Icons.keyboard_arrow_up_rounded
                         : Icons.keyboard_arrow_down_rounded,
                     size: 16,
-                    color: AppColors.primary,
+                    color: pal.primary,
                   ),
                 ],
               ),
             ),
           ),
           if (isExpanded) ...[
-            const Divider(color: AppColors.border, height: 18),
-            if (batches.length > 1) ...[
-              const Text(
-                'JADWAL PEMBAYARAN GABUNGAN',
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.8,
-                ),
-              ),
-              const SizedBox(height: 6),
-              ...batches.map((b) => Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          '${fmt.format(b.dueDate)} (${b.items.length}x)',
-                          style: const TextStyle(
-                              color: AppColors.textSecondary, fontSize: 12),
-                        ),
-                        Row(
-                          children: [
-                            Text(
-                              CurrencyFormatter.format(b.totalAmount),
-                              style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800),
-                            ),
-                            const SizedBox(width: 8),
-                            InkWell(
-                              onTap: () => onPayBatch(b),
-                              child: const Text(
-                                'Bayar',
-                                style: TextStyle(
-                                  color: AppColors.primary,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  )),
-              const SizedBox(height: 8),
-            ],
-            const Text(
-              'RINCIAN KONTRAK BERJALAN',
-              style: TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 10,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.8,
-              ),
-            ),
-            const SizedBox(height: 6),
+            Divider(color: pal.border, height: 18),
             ...contractsMap.entries.map((cEntry) {
               final cList = cEntry.value;
               final first = cList.first;
@@ -325,8 +249,9 @@ class ProviderBillCard extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceLight,
+                  color: pal.surfaceLight,
                   borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: pal.border),
                 ),
                 child: Row(
                   children: [
@@ -338,21 +263,23 @@ class ProviderBillCard extends StatelessWidget {
                             first.contractTitle,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.w700),
+                            style: TextStyle(
+                                color: pal.textPrimary,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700),
                           ),
                           Text(
-                            '${CurrencyFormatter.format(first.amountDue)}/bln • Sisa ${cList.length - cPaid}x (Tenor ${first.totalTenor} bln)',
-                            style: const TextStyle(
-                                color: AppColors.textSecondary, fontSize: 10),
+                            '${CurrencyFormatter.format(first.amountDue)} • $cPaid/${first.totalTenor}x',
+                            style: TextStyle(
+                                color: pal.textSecondary, fontSize: 10),
                           ),
                         ],
                       ),
                     ),
                     IconButton(
                       visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.delete_outline_rounded,
-                          color: AppColors.danger, size: 18),
+                      icon: Icon(Icons.delete_outline_rounded,
+                          color: pal.danger, size: 18),
                       onPressed: () => onDeleteContract(
                           first.contractId, first.contractTitle),
                     ),

@@ -1,17 +1,21 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../models/analytics_summary_model.dart';
 
-class FinancialHealthCard extends StatelessWidget {
+class FinancialHealthCard extends ConsumerWidget {
   final AnalyticsSummaryModel summary;
   const FinancialHealthCard({super.key, required this.summary});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
     final scoreColor = summary.healthScore >= 75
-        ? AppColors.primary
-        : (summary.healthScore >= 45 ? AppColors.warning : AppColors.danger);
+        ? pal.primary
+        : (summary.healthScore >= 45 ? pal.warning : pal.danger);
 
     final activeAllocations = summary.assetAllocation.entries
         .where((e) => e.value > 0)
@@ -21,9 +25,10 @@ class FinancialHealthCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: pal.surface,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: pal.border),
+        boxShadow: pal.cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -31,10 +36,10 @@ class FinancialHealthCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'SKOR KESEHATAN FINANSIAL',
+              Text(
+                tr.healthScoreHeader,
                 style: TextStyle(
-                  color: AppColors.textSecondary,
+                  color: pal.textSecondary,
                   fontSize: 10,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 1.0,
@@ -70,12 +75,12 @@ class FinancialHealthCard extends StatelessWidget {
                   fontWeight: FontWeight.w900,
                 ),
               ),
-              const Padding(
-                padding: EdgeInsets.only(bottom: 5, left: 4),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 5, left: 4),
                 child: Text(
                   '/ 100',
                   style: TextStyle(
-                      color: AppColors.textSecondary,
+                      color: pal.textSecondary,
                       fontSize: 13,
                       fontWeight: FontWeight.w700),
                 ),
@@ -88,7 +93,7 @@ class FinancialHealthCard extends StatelessWidget {
             child: LinearProgressIndicator(
               value: summary.healthScore / 100,
               minHeight: 7,
-              backgroundColor: AppColors.surfaceLight,
+              backgroundColor: pal.surfaceLight,
               valueColor: AlwaysStoppedAnimation<Color>(scoreColor),
             ),
           ),
@@ -97,27 +102,29 @@ class FinancialHealthCard extends StatelessWidget {
             children: [
               Expanded(
                 child: _statCell(
-                  'Aset Likuid',
+                  pal,
+                  tr.liquidAssetsLabel,
                   CurrencyFormatter.format(summary.totalLiquidAssets),
-                  AppColors.primary,
+                  pal.primary,
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: _statCell(
-                  'Cicilan 30 Hari',
+                  pal,
+                  tr.bills30Days,
                   CurrencyFormatter.format(summary.dueNext30Days),
-                  AppColors.warning,
+                  pal.warning,
                 ),
               ),
             ],
           ),
           if (activeAllocations.isNotEmpty) ...[
-            const Divider(color: AppColors.border, height: 22),
-            const Text(
-              'ALOKASI ASET TUNAI & REKENING',
+            Divider(color: pal.border, height: 22),
+            Text(
+              tr.assetAllocHeader,
               style: TextStyle(
-                color: AppColors.textSecondary,
+                color: pal.textSecondary,
                 fontSize: 10,
                 fontWeight: FontWeight.w800,
                 letterSpacing: 0.8,
@@ -135,15 +142,15 @@ class FinancialHealthCard extends StatelessWidget {
                   children: [
                     Text(
                       '${entry.key} (${pct.toStringAsFixed(0)}%)',
-                      style: const TextStyle(
-                          color: AppColors.textSecondary,
+                      style: TextStyle(
+                          color: pal.textSecondary,
                           fontSize: 12,
                           fontWeight: FontWeight.w600),
                     ),
                     Text(
                       CurrencyFormatter.format(entry.value),
-                      style: const TextStyle(
-                          color: Colors.white,
+                      style: TextStyle(
+                          color: pal.textPrimary,
                           fontSize: 12,
                           fontWeight: FontWeight.w800),
                     ),
@@ -157,20 +164,19 @@ class FinancialHealthCard extends StatelessWidget {
     );
   }
 
-  Widget _statCell(String label, String value, Color color) {
+  Widget _statCell(
+      AppPalette pal, String label, String value, Color color) {
     return Container(
       padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: pal.surfaceLight,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: pal.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label,
-              style: const TextStyle(
-                  color: AppColors.textSecondary, fontSize: 10)),
+          Text(label, style: TextStyle(color: pal.textSecondary, fontSize: 10)),
           const SizedBox(height: 3),
           FittedBox(
             fit: BoxFit.scaleDown,

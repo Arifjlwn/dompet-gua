@@ -119,9 +119,7 @@ class _RootNavigationGateState extends ConsumerState<_RootNavigationGate>
     final sysStatus = ref.watch(systemStatusProvider).valueOrNull;
 
     if (!prefs.loaded || !pinState.loaded) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     final sessionAsync = ref.watch(authSessionProvider);
@@ -157,9 +155,7 @@ class _RootNavigationGateState extends ConsumerState<_RootNavigationGate>
 
     if (session == null && !prefs.isGuestMode) {
       if (sessionAsync.isLoading) {
-        return const Scaffold(
-          body: Center(child: CircularProgressIndicator()),
-        );
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
       }
       return const WelcomeAuthScreen();
     }
@@ -191,32 +187,28 @@ class _MainShellState extends ConsumerState<MainShell> {
       {bool isOfflineFallback = false}) {
     final c = CycleDateHelper.getCycle(payday: s.paydayDate);
     final left = CycleDateHelper.daysLeft(payday: s.paydayDate);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final pal = context.colors;
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.surface : Colors.white,
+        color: pal.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isDark ? AppColors.border : const Color(0xFFE2E8F0),
-        ),
+        border: Border.all(color: pal.border),
+        boxShadow: pal.cardShadow,
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const AppSvgIcon(AppIcons.calendar, size: 15, color: AppColors.primary),
+          AppSvgIcon(AppIcons.calendar, size: 15, color: pal.primary),
           const SizedBox(width: 8),
           Flexible(
             child: Text(
               '${tr.cycleLabel}: ${fmt.format(c.start)} - ${fmt.format(c.end)}  •  $left ${tr.daysToPayday}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                color: isDark ? AppColors.textSecondary : const Color(0xFF475569),
-              ),
+              style: TextStyle(fontSize: 12, color: pal.textSecondary),
             ),
           ),
           if (isOfflineFallback) ...[
@@ -224,13 +216,13 @@ class _MainShellState extends ConsumerState<MainShell> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
-                color: AppColors.warning.withValues(alpha: 0.16),
+                color: pal.warning.withValues(alpha: 0.16),
                 borderRadius: BorderRadius.circular(6),
               ),
-              child: const Text(
+              child: Text(
                 'OFFLINE',
                 style: TextStyle(
-                  color: AppColors.warning,
+                  color: pal.warning,
                   fontSize: 9,
                   fontWeight: FontWeight.w800,
                 ),
@@ -248,7 +240,7 @@ class _MainShellState extends ConsumerState<MainShell> {
     final isOjolEnabled = ref.watch(userPrefsProvider).isOjolEnabled;
     final tr = ref.watch(appStringsProvider);
     final fmt = DateFormat('dd MMM');
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final pal = context.colors;
 
     final pages = isOjolEnabled
         ? const [
@@ -295,18 +287,14 @@ class _MainShellState extends ConsumerState<MainShell> {
                 context,
                 MaterialPageRoute(builder: (_) => const NfcScannerScreen()),
               ),
-              icon: const Icon(Icons.contactless_rounded,
-                  color: AppColors.primary),
+              icon: Icon(Icons.contactless_rounded, color: pal.primary),
             ),
             IconButton(
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const SettingsScreen()),
               ),
-              icon: AppSvgIcon(
-                AppIcons.settings,
-                color: isDark ? AppColors.textPrimary : const Color(0xFF0F172A),
-              ),
+              icon: AppSvgIcon(AppIcons.settings, color: pal.textPrimary),
             ),
           ],
         ),
@@ -327,10 +315,7 @@ class _MainShellState extends ConsumerState<MainShell> {
                 data: (s) => _buildCycleHeader(s, fmt, tr),
               ),
               Expanded(
-                child: _LazyIndexedStack(
-                  index: safeIndex,
-                  children: pages,
-                ),
+                child: _LazyIndexedStack(index: safeIndex, children: pages),
               ),
             ],
           ),
@@ -340,18 +325,18 @@ class _MainShellState extends ConsumerState<MainShell> {
             context: context,
             isScrollControlled: true,
             useSafeArea: true,
-            backgroundColor: AppColors.surface,
+            backgroundColor: pal.surface,
             constraints: const BoxConstraints(maxWidth: 430),
             shape: const RoundedRectangleBorder(
               borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
             ),
             builder: (_) => const AddTransactionSheet(),
           ),
-          backgroundColor: AppColors.primary,
-          foregroundColor: AppColors.background,
+          backgroundColor: pal.primary,
+          foregroundColor: const Color(0xFF090D16),
           shape: const CircleBorder(),
           child: const AppSvgIcon(AppIcons.plus,
-              size: 26, color: AppColors.background),
+              size: 26, color: Color(0xFF090D16)),
         ),
         floatingActionButtonLocation: isOjolEnabled
             ? FloatingActionButtonLocation.centerDocked
@@ -359,7 +344,7 @@ class _MainShellState extends ConsumerState<MainShell> {
         bottomNavigationBar: BottomAppBar(
           height: 66,
           padding: const EdgeInsets.symmetric(horizontal: 8),
-          color: isDark ? AppColors.surface : Colors.white,
+          color: pal.surface,
           shape: isOjolEnabled ? const CircularNotchedRectangle() : null,
           notchMargin: 8,
           child: Row(
@@ -386,8 +371,9 @@ class _MainShellState extends ConsumerState<MainShell> {
   }
 
   Widget _navItem(int idx, String svg, String label, int currentIdx) {
+    final pal = context.colors;
     final active = currentIdx == idx;
-    final color = active ? AppColors.primary : AppColors.textSecondary;
+    final color = active ? pal.primary : pal.textSecondary;
     return Expanded(
       child: InkWell(
         onTap: () => setState(() => _index = idx),
@@ -421,10 +407,7 @@ class _LazyIndexedStack extends StatefulWidget {
   final int index;
   final List<Widget> children;
 
-  const _LazyIndexedStack({
-    required this.index,
-    required this.children,
-  });
+  const _LazyIndexedStack({required this.index, required this.children});
 
   @override
   State<_LazyIndexedStack> createState() => _LazyIndexedStackState();
@@ -450,9 +433,7 @@ class _LazyIndexedStackState extends State<_LazyIndexedStack> {
     return IndexedStack(
       index: widget.index,
       children: List.generate(widget.children.length, (i) {
-        if (!_activated.contains(i)) {
-          return const SizedBox.shrink();
-        }
+        if (!_activated.contains(i)) return const SizedBox.shrink();
         return widget.children[i];
       }),
     );

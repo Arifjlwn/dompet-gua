@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/localization/app_strings.dart';
 
-class OngoingInstallmentFields extends StatelessWidget {
+class OngoingInstallmentFields extends ConsumerWidget {
   final TextEditingController startNoController;
   final TextEditingController totalTenorController;
   final int remainingMonths;
@@ -14,19 +16,12 @@ class OngoingInstallmentFields extends StatelessWidget {
     required this.remainingMonths,
   });
 
-  InputDecoration _dec(String label) => InputDecoration(
-        labelText: label,
-        filled: true,
-        fillColor: AppColors.surfaceLight,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.border),
-        ),
-      );
-
   @override
-  Widget build(BuildContext context) {
-    final startNo = (int.tryParse(startNoController.text.trim()) ?? 1).clamp(1, 240);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
+    final startNo =
+        (int.tryParse(startNoController.text.trim()) ?? 1).clamp(1, 240);
     final totalTenor =
         (int.tryParse(totalTenorController.text.trim()) ?? startNo)
             .clamp(startNo, 240);
@@ -34,43 +29,36 @@ class OngoingInstallmentFields extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: pal.surfaceLight,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.warning.withValues(alpha: 0.4)),
+        border: Border.all(color: pal.warning.withValues(alpha: 0.45)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'PINJAMAN / CICILAN SUDAH BERJALAN',
+          Text(
+            tr.ongoingTab.toUpperCase(),
             style: TextStyle(
-              color: AppColors.warning,
+              color: pal.warning,
               fontSize: 10,
               fontWeight: FontWeight.w800,
               letterSpacing: 0.8,
             ),
           ),
-          const SizedBox(height: 4),
-          const Text(
-            'Saldo rekening & limit kartu tidak akan diubah. Hanya menjadwalkan sisa angsuran yang belum dibayar.',
-            style: TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 11,
-              height: 1.35,
-            ),
-          ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
                 child: TextField(
                   controller: startNoController,
                   keyboardType: TextInputType.number,
+                  style: TextStyle(color: pal.textPrimary),
                   inputFormatters: [
                     FilteringTextInputFormatter.digitsOnly,
                     LengthLimitingTextInputFormatter(3),
                   ],
-                  decoration: _dec('Sisa Mulai Ke-'),
+                  decoration: InputDecoration(
+                      labelText: tr.isEn ? 'Start No.' : 'Mulai Ke-'),
                 ),
               ),
               const SizedBox(width: 10),
@@ -78,20 +66,22 @@ class OngoingInstallmentFields extends StatelessWidget {
                 child: TextField(
                   controller: totalTenorController,
                   keyboardType: TextInputType.number,
+                  style: TextStyle(color: pal.textPrimary),
                   inputFormatters: [
                     FilteringTextInputFormatter.digitsOnly,
                     LengthLimitingTextInputFormatter(3),
                   ],
-                  decoration: _dec('Total Tenor Kontrak'),
+                  decoration: InputDecoration(
+                      labelText: tr.isEn ? 'Total Tenor' : 'Total Tenor'),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 8),
           Text(
-            'Otomatis membuat $remainingMonths jadwal tagihan: angsuran ke-$startNo/$totalTenor s/d $totalTenor/$totalTenor.',
-            style: const TextStyle(
-              color: AppColors.primary,
+            '$remainingMonths ${tr.monthsUnit} (#$startNo/$totalTenor – #$totalTenor/$totalTenor)',
+            style: TextStyle(
+              color: pal.primary,
               fontSize: 11,
               fontWeight: FontWeight.w700,
             ),

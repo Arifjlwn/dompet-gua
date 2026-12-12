@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/cycle_date_helper.dart';
 import '../../settings/providers/settings_provider.dart';
@@ -27,37 +28,38 @@ class MutationHistoryScreen extends ConsumerStatefulWidget {
 
 class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
   late String? _selectedWalletId = widget.initialWalletId;
-  String _txFilter = 'all'; // all | expense | income | side_income
-  String _datePreset = 'all'; // all | cycle | today | 7d | 30d | custom
+  String _txFilter = 'all';
+  String _datePreset = 'all';
   DateTimeRange? _customRange;
   String _searchQuery = '';
   bool _showSearch = false;
 
-  String _datePresetTitle() {
+  String _datePresetTitle(AppStrings tr) {
     switch (_datePreset) {
       case 'cycle':
-        return 'Periode Gajian';
+        return tr.cycleOnlyTab;
       case 'today':
-        return 'Hari Ini';
+        return tr.todayLabel;
       case '7d':
-        return '7 Hari Terakhir';
+        return tr.last7DaysLabel;
       case '30d':
-        return '30 Hari Terakhir';
+        return tr.last30DaysLabel;
       case 'custom':
         if (_customRange != null) {
           final fmt = DateFormat('dd MMM');
           return '${fmt.format(_customRange!.start)} - ${fmt.format(_customRange!.end)}';
         }
-        return 'Pilih Tanggal';
+        return tr.customDateLabel;
       default:
-        return 'Semua Waktu';
+        return tr.allTimeLabel;
     }
   }
 
-  Future<void> _openWalletPicker(List<WalletModel> wallets) async {
+  Future<void> _openWalletPicker(List<WalletModel> wallets, AppStrings tr) async {
+    final pal = context.colors;
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: AppColors.surface,
+      backgroundColor: pal.surface,
       constraints: const BoxConstraints(maxWidth: 430),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -69,12 +71,15 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Pilih Rekening / Dompet',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+              Text(tr.selectWalletLabel,
+                  style: TextStyle(
+                      color: pal.textPrimary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800)),
               const SizedBox(height: 12),
               _pickerTile(
-                title: 'Semua Rekening & Kartu',
-                subtitle: 'Gabungan seluruh saldo',
+                pal: pal,
+                title: tr.allAccountsLabel,
                 selected: _selectedWalletId == null,
                 onTap: () {
                   setState(() => _selectedWalletId = null);
@@ -83,6 +88,7 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
               ),
               ...wallets.map(
                 (w) => _pickerTile(
+                  pal: pal,
                   title: w.name,
                   subtitle: CurrencyFormatter.format(w.balance),
                   selected: _selectedWalletId == w.id,
@@ -99,10 +105,11 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
     );
   }
 
-  Future<void> _openPeriodPicker() async {
+  Future<void> _openPeriodPicker(AppStrings tr) async {
+    final pal = context.colors;
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: AppColors.surface,
+      backgroundColor: pal.surface,
       constraints: const BoxConstraints(maxWidth: 430),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -114,11 +121,15 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Rentang Waktu Mutasi',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+              Text(tr.txTimeHeader,
+                  style: TextStyle(
+                      color: pal.textPrimary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800)),
               const SizedBox(height: 12),
               _pickerTile(
-                title: 'Semua Waktu',
+                pal: pal,
+                title: tr.allTimeLabel,
                 selected: _datePreset == 'all',
                 onTap: () {
                   setState(() => _datePreset = 'all');
@@ -126,7 +137,8 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                 },
               ),
               _pickerTile(
-                title: 'Periode Gajian Aktif',
+                pal: pal,
+                title: tr.cycleOnlyTab,
                 selected: _datePreset == 'cycle',
                 onTap: () {
                   setState(() => _datePreset = 'cycle');
@@ -134,7 +146,8 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                 },
               ),
               _pickerTile(
-                title: 'Hari Ini',
+                pal: pal,
+                title: tr.todayLabel,
                 selected: _datePreset == 'today',
                 onTap: () {
                   setState(() => _datePreset = 'today');
@@ -142,7 +155,8 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                 },
               ),
               _pickerTile(
-                title: '7 Hari Terakhir',
+                pal: pal,
+                title: tr.last7DaysLabel,
                 selected: _datePreset == '7d',
                 onTap: () {
                   setState(() => _datePreset = '7d');
@@ -150,7 +164,8 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                 },
               ),
               _pickerTile(
-                title: '30 Hari Terakhir',
+                pal: pal,
+                title: tr.last30DaysLabel,
                 selected: _datePreset == '30d',
                 onTap: () {
                   setState(() => _datePreset = '30d');
@@ -158,8 +173,8 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                 },
               ),
               _pickerTile(
-                title: 'Pilih Rentang Tanggal Sendiri...',
-                subtitle: 'Atur tanggal mulai & tanggal akhir',
+                pal: pal,
+                title: tr.customDateLabel,
                 selected: _datePreset == 'custom',
                 onTap: () async {
                   Navigator.pop(ctx);
@@ -190,6 +205,7 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
   }
 
   Widget _pickerTile({
+    required AppPalette pal,
     required String title,
     String? subtitle,
     required bool selected,
@@ -202,33 +218,35 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
         title,
         style: TextStyle(
           fontWeight: FontWeight.w700,
-          color: selected ? AppColors.primary : Colors.white,
+          color: selected ? pal.primary : pal.textPrimary,
         ),
       ),
       subtitle: subtitle != null
           ? Text(subtitle,
-              style:
-                  const TextStyle(color: AppColors.textSecondary, fontSize: 11))
+              style: TextStyle(color: pal.textSecondary, fontSize: 11))
           : null,
       trailing: selected
-          ? const Icon(Icons.check_circle_rounded,
-              color: AppColors.primary, size: 20)
+          ? Icon(Icons.check_circle_rounded, color: pal.primary, size: 20)
           : null,
       onTap: onTap,
     );
   }
 
-  String _groupDateLabel(DateTime dt, DateTime now) {
+  String _groupDateLabel(DateTime dt, DateTime now, AppStrings tr) {
     final today = DateTime(now.year, now.month, now.day);
     final target = DateTime(dt.year, dt.month, dt.day);
     final diff = today.difference(target).inDays;
-    if (diff == 0) return 'Hari Ini • ${DateFormat('dd MMM').format(dt)}';
-    if (diff == 1) return 'Kemarin • ${DateFormat('dd MMM').format(dt)}';
+    if (diff == 0) return '${tr.todayLabel} • ${DateFormat('dd MMM').format(dt)}';
+    if (diff == 1) {
+      return '${tr.yesterdayLabel} • ${DateFormat('dd MMM').format(dt)}';
+    }
     return DateFormat('EEEE, dd MMM yyyy').format(dt);
   }
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
     final wallets = ref.watch(walletsProvider).valueOrNull ?? [];
     final transactions = ref.watch(transactionsProvider).valueOrNull ?? [];
     final settings = ref.watch(settingsProvider).valueOrNull;
@@ -303,7 +321,6 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
         .fold<int>(0, (s, t) => s + t.amount);
     final netFlow = totalIn - totalOut;
 
-    // Hitung subtotal bersih per tanggal
     final dailyNetMap = <String, int>{};
     for (final t in filtered) {
       final d = t.createdAt.toLocal();
@@ -313,13 +330,11 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
     }
 
     return Scaffold(
-      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
         elevation: 0,
-        title: const Text(
-          'Mutasi Rekening',
-          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+        title: Text(
+          tr.mutationHistoryTitle,
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
         ),
         actions: [
           IconButton(
@@ -329,7 +344,7 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
             }),
             icon: Icon(
               _showSearch ? Icons.close_rounded : Icons.search_rounded,
-              color: AppColors.primary,
+              color: pal.primary,
             ),
           ),
         ],
@@ -343,50 +358,41 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
               if (_showSearch) ...[
                 TextField(
                   autofocus: true,
+                  style: TextStyle(color: pal.textPrimary),
                   onChanged: (v) => setState(() => _searchQuery = v.trim()),
                   decoration: InputDecoration(
-                    hintText: 'Cari catatan transaksi...',
-                    hintStyle: const TextStyle(
-                        color: AppColors.textSecondary, fontSize: 12),
-                    prefixIcon: const Icon(Icons.search_rounded,
-                        size: 18, color: AppColors.textSecondary),
+                    hintText: tr.searchTxHint,
+                    prefixIcon: Icon(Icons.search_rounded,
+                        size: 18, color: pal.textSecondary),
                     isDense: true,
-                    filled: true,
-                    fillColor: AppColors.surface,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: AppColors.border),
-                    ),
                   ),
                 ),
                 const SizedBox(height: 10),
               ],
-
-              // 1. Dua Dropdown Selector Bersih (Rekening & Periode)
               Row(
                 children: [
                   Expanded(
                     child: _selectorButton(
+                      pal: pal,
                       icon: Icons.account_balance_wallet_outlined,
-                      label: selectedWallet?.name ?? 'Semua Rekening',
+                      label: selectedWallet?.name ?? tr.allAccountsLabel,
                       active: selectedWallet != null,
-                      onTap: () => _openWalletPicker(wallets),
+                      onTap: () => _openWalletPicker(wallets, tr),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: _selectorButton(
+                      pal: pal,
                       icon: Icons.calendar_today_rounded,
-                      label: _datePresetTitle(),
+                      label: _datePresetTitle(tr),
                       active: _datePreset != 'all',
-                      onTap: _openPeriodPicker,
+                      onTap: () => _openPeriodPicker(tr),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 12),
-
-              // 2. Hero Cashflow Card
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -396,7 +402,8 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                     end: Alignment.bottomRight,
                   ),
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.border),
+                  border: Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.3)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -404,9 +411,9 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'ARUS KAS BERSIH',
-                          style: TextStyle(
+                        Text(
+                          tr.netCashflowHeader,
+                          style: const TextStyle(
                             color: AppColors.textSecondary,
                             fontSize: 10,
                             fontWeight: FontWeight.w700,
@@ -414,7 +421,7 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                           ),
                         ),
                         Text(
-                          '${filtered.length} transaksi',
+                          '${filtered.length} ${tr.txCountUnit}',
                           style: const TextStyle(
                             color: AppColors.textSecondary,
                             fontSize: 11,
@@ -428,7 +435,7 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                       '${netFlow >= 0 ? '+' : '-'}${CurrencyFormatter.format(netFlow.abs())}',
                       style: TextStyle(
                         color: netFlow >= 0
-                            ? AppColors.secondary
+                            ? AppColors.primary
                             : AppColors.danger,
                         fontSize: 22,
                         fontWeight: FontWeight.w800,
@@ -440,16 +447,16 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                         Expanded(
                           child: _flowPill(
                             icon: Icons.south_west_rounded,
-                            label: 'Masuk',
+                            label: tr.filterIn,
                             amount: '+${CurrencyFormatter.format(totalIn)}',
-                            color: AppColors.secondary,
+                            color: const Color(0xFF38BDF8),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: _flowPill(
                             icon: Icons.north_east_rounded,
-                            label: 'Keluar',
+                            label: tr.filterOut,
                             amount: '-${CurrencyFormatter.format(totalOut)}',
                             color: AppColors.danger,
                           ),
@@ -460,44 +467,41 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-
-              // 3. Segmented Control 1 Baris
               Container(
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
-                  color: AppColors.surface,
+                  color: pal.surface,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.border),
+                  border: Border.all(color: pal.border),
                 ),
                 child: Row(
                   children: [
-                    _segmentItem('all', 'Semua'),
-                    _segmentItem('expense', 'Keluar'),
-                    _segmentItem('income', 'Masuk'),
-                    _segmentItem('side_income', 'Ojol'),
+                    _segmentItem(pal, 'all', tr.filterAll),
+                    _segmentItem(pal, 'expense', tr.filterOut),
+                    _segmentItem(pal, 'income', tr.filterIn),
+                    _segmentItem(pal, 'side_income', tr.filterOjol),
                   ],
                 ),
               ),
               const SizedBox(height: 14),
-
-              // 4. Daftar Mutasi Harian
               if (filtered.isEmpty)
                 Container(
-                  padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
                   decoration: BoxDecoration(
-                    color: AppColors.surface,
+                    color: pal.surface,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.border),
+                    border: Border.all(color: pal.border),
                   ),
-                  child: const Column(
+                  child: Column(
                     children: [
                       Icon(Icons.receipt_long_rounded,
-                          size: 32, color: AppColors.textSecondary),
-                      SizedBox(height: 8),
+                          size: 32, color: pal.textSecondary),
+                      const SizedBox(height: 8),
                       Text(
-                        'Belum ada mutasi di periode ini',
+                        tr.emptyMutationsPeriod,
                         style: TextStyle(
-                            color: AppColors.textSecondary,
+                            color: pal.textSecondary,
                             fontSize: 13,
                             fontWeight: FontWeight.w600),
                       ),
@@ -508,9 +512,8 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                 ...List.generate(filtered.length, (i) {
                   final t = filtered[i];
                   final local = t.createdAt.toLocal();
-                  final prevLocal = i > 0
-                      ? filtered[i - 1].createdAt.toLocal()
-                      : null;
+                  final prevLocal =
+                      i > 0 ? filtered[i - 1].createdAt.toLocal() : null;
                   final showDateHeader = prevLocal == null ||
                       local.year != prevLocal.year ||
                       local.month != prevLocal.month ||
@@ -522,8 +525,8 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                   final isExpense = t.type == 'expense';
                   final isOjol = t.type == 'side_income';
                   final color = isExpense
-                      ? AppColors.danger
-                      : (isOjol ? AppColors.primary : AppColors.secondary);
+                      ? pal.danger
+                      : (isOjol ? pal.primary : pal.secondary);
                   final sign = isExpense ? '-' : '+';
                   final wallet = walletMap[t.walletId];
 
@@ -533,14 +536,17 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                       if (showDateHeader)
                         Padding(
                           padding: EdgeInsets.only(
-                              top: i == 0 ? 2 : 14, bottom: 8, left: 2, right: 2),
+                              top: i == 0 ? 2 : 14,
+                              bottom: 8,
+                              left: 2,
+                              right: 2),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(
-                                _groupDateLabel(local, now),
-                                style: const TextStyle(
-                                  color: AppColors.textSecondary,
+                                _groupDateLabel(local, now, tr),
+                                style: TextStyle(
+                                  color: pal.textSecondary,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w800,
                                 ),
@@ -549,8 +555,8 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                                 '${dayNet >= 0 ? '+' : '-'}${CurrencyFormatter.format(dayNet.abs())}',
                                 style: TextStyle(
                                   color: dayNet >= 0
-                                      ? AppColors.secondary
-                                      : AppColors.textSecondary,
+                                      ? pal.secondary
+                                      : pal.textSecondary,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -572,9 +578,10 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                           margin: const EdgeInsets.only(bottom: 8),
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                            color: AppColors.surface,
+                            color: pal.surface,
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: AppColors.border),
+                            border: Border.all(color: pal.border),
+                            boxShadow: pal.cardShadow,
                           ),
                           child: Row(
                             children: [
@@ -604,15 +611,16 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                                       t.note,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                      style: TextStyle(
+                                          color: pal.textPrimary,
                                           fontWeight: FontWeight.w700,
                                           fontSize: 14),
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
-                                      '${wallet?.name ?? 'Dompet'} • ${timeFmt.format(local)}',
-                                      style: const TextStyle(
-                                          color: AppColors.textSecondary,
+                                      '${wallet?.name ?? 'Wallet'} • ${timeFmt.format(local)}',
+                                      style: TextStyle(
+                                          color: pal.textSecondary,
                                           fontSize: 11),
                                     ),
                                   ],
@@ -641,6 +649,7 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
   }
 
   Widget _selectorButton({
+    required AppPalette pal,
     required IconData icon,
     required String label,
     required bool active,
@@ -652,19 +661,15 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: active
-              ? AppColors.primary.withValues(alpha: 0.14)
-              : AppColors.surface,
+          color: active ? pal.primary.withValues(alpha: 0.14) : pal.surface,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: active ? AppColors.primary : AppColors.border,
-          ),
+          border: Border.all(color: active ? pal.primary : pal.border),
+          boxShadow: pal.cardShadow,
         ),
         child: Row(
           children: [
             Icon(icon,
-                size: 15,
-                color: active ? AppColors.primary : AppColors.textSecondary),
+                size: 15, color: active ? pal.primary : pal.textSecondary),
             const SizedBox(width: 7),
             Expanded(
               child: Text(
@@ -674,13 +679,12 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: active ? AppColors.primary : Colors.white,
+                  color: active ? pal.primary : pal.textPrimary,
                 ),
               ),
             ),
             Icon(Icons.keyboard_arrow_down_rounded,
-                size: 16,
-                color: active ? AppColors.primary : AppColors.textSecondary),
+                size: 16, color: active ? pal.primary : pal.textSecondary),
           ],
         ),
       ),
@@ -696,7 +700,7 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.28),
+        color: Colors.black.withValues(alpha: 0.3),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
@@ -730,7 +734,7 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
     );
   }
 
-  Widget _segmentItem(String key, String label) {
+  Widget _segmentItem(AppPalette pal, String key, String label) {
     final active = _txFilter == key;
     return Expanded(
       child: InkWell(
@@ -739,7 +743,7 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            color: active ? AppColors.primary : Colors.transparent,
+            color: active ? pal.primary : Colors.transparent,
             borderRadius: BorderRadius.circular(10),
           ),
           alignment: Alignment.center,
@@ -748,7 +752,7 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w800,
-              color: active ? AppColors.background : AppColors.textSecondary,
+              color: active ? const Color(0xFF090D16) : pal.textSecondary,
             ),
           ),
         ),

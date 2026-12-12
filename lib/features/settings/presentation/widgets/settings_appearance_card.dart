@@ -17,18 +17,9 @@ class SettingsAppearanceCard extends ConsumerWidget {
     required this.onOjolChanged,
   });
 
-  InputDecoration _dec(String label) => InputDecoration(
-        labelText: label,
-        filled: true,
-        fillColor: AppColors.surfaceLight,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.border),
-        ),
-      );
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final pal = context.colors;
     final prefs = ref.watch(userPrefsProvider);
     final tr = ref.watch(appStringsProvider);
 
@@ -39,28 +30,33 @@ class SettingsAppearanceCard extends ConsumerWidget {
         TextField(
           controller: nameController,
           textCapitalization: TextCapitalization.words,
-          style: const TextStyle(color: Colors.white),
-          decoration: _dec(tr.fullNameLabel),
+          style: TextStyle(color: pal.textPrimary),
+          decoration: InputDecoration(labelText: tr.fullNameLabel),
         ),
         const SizedBox(height: 12),
         Text(
           tr.themeLabel,
-          style: const TextStyle(
-              color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
+          style: TextStyle(
+              color: pal.textPrimary,
+              fontSize: 13,
+              fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 8),
         Container(
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
-            color: AppColors.surfaceLight,
+            color: pal.surfaceLight,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: pal.border),
           ),
           child: Row(
             children: [
-              _themeOption(ref, 'system', tr.themeSystem, prefs.themeMode),
-              _themeOption(ref, 'dark', tr.themeDark, prefs.themeMode),
-              _themeOption(ref, 'light', tr.themeLight, prefs.themeMode),
+              _themeOption(
+                  context, ref, 'system', tr.themeSystem, prefs.themeMode),
+              _themeOption(
+                  context, ref, 'dark', tr.themeDark, prefs.themeMode),
+              _themeOption(
+                  context, ref, 'light', tr.themeLight, prefs.themeMode),
             ],
           ),
         ),
@@ -71,9 +67,9 @@ class SettingsAppearanceCard extends ConsumerWidget {
               child: DropdownButtonFormField<String>(
                 initialValue: prefs.languageCode,
                 isExpanded: true,
-                dropdownColor: AppColors.surface,
-                style: const TextStyle(color: Colors.white),
-                decoration: _dec(tr.languageLabel),
+                dropdownColor: pal.surface,
+                style: TextStyle(color: pal.textPrimary),
+                decoration: InputDecoration(labelText: tr.languageLabel),
                 items: const [
                   DropdownMenuItem(value: 'id', child: Text('Indonesia (ID)')),
                   DropdownMenuItem(value: 'en', child: Text('English (EN)')),
@@ -92,9 +88,9 @@ class SettingsAppearanceCard extends ConsumerWidget {
               child: DropdownButtonFormField<String>(
                 initialValue: prefs.currencyCode,
                 isExpanded: true,
-                dropdownColor: AppColors.surface,
-                style: const TextStyle(color: Colors.white),
-                decoration: _dec(tr.currencyLabel),
+                dropdownColor: pal.surface,
+                style: TextStyle(color: pal.textPrimary),
+                decoration: InputDecoration(labelText: tr.currencyLabel),
                 items: const [
                   DropdownMenuItem(value: 'IDR', child: Text('IDR (Rp)')),
                   DropdownMenuItem(value: 'USD', child: Text('USD (\$)')),
@@ -121,18 +117,18 @@ class SettingsAppearanceCard extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(tr.ojolToggleTitle,
-                      style: const TextStyle(
-                          color: Colors.white,
+                      style: TextStyle(
+                          color: pal.textPrimary,
                           fontSize: 13,
                           fontWeight: FontWeight.w700)),
                   Text(tr.ojolToggleSub,
-                      style: const TextStyle(
-                          color: AppColors.textSecondary, fontSize: 11)),
+                      style:
+                          TextStyle(color: pal.textSecondary, fontSize: 11)),
                 ],
               ),
             ),
             Switch(
-              activeThumbColor: AppColors.primary,
+              activeThumbColor: pal.primary,
               value: isOjolMode,
               onChanged: onOjolChanged,
             ),
@@ -143,11 +139,13 @@ class SettingsAppearanceCard extends ConsumerWidget {
   }
 
   Widget _themeOption(
+    BuildContext context,
     WidgetRef ref,
     String value,
     String label,
     String current,
   ) {
+    final pal = context.colors;
     final active = value == current;
     return Expanded(
       child: InkWell(
@@ -156,7 +154,7 @@ class SettingsAppearanceCard extends ConsumerWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 9),
           decoration: BoxDecoration(
-            color: active ? AppColors.primary : Colors.transparent,
+            color: active ? pal.primary : Colors.transparent,
             borderRadius: BorderRadius.circular(9),
           ),
           alignment: Alignment.center,
@@ -165,7 +163,7 @@ class SettingsAppearanceCard extends ConsumerWidget {
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w800,
-              color: active ? AppColors.background : AppColors.textSecondary,
+              color: active ? const Color(0xFF090D16) : pal.textSecondary,
             ),
           ),
         ),

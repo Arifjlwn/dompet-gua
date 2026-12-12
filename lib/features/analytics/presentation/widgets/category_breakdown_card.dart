@@ -1,10 +1,12 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../models/analytics_summary_model.dart';
 
-class CategoryBreakdownCard extends StatelessWidget {
+class CategoryBreakdownCard extends ConsumerWidget {
   final List<CategorySlice> categories;
   final int totalExpense;
 
@@ -15,30 +17,34 @@ class CategoryBreakdownCard extends StatelessWidget {
   });
 
   static const List<Color> _palette = [
-    Color(0xFF10B981),
-    Color(0xFF38BDF8),
-    Color(0xFFF59E0B),
-    Color(0xFFF43F5E),
-    Color(0xFFA855F7),
-    Color(0xFFEC4899),
+    Color(0xFF059669),
+    Color(0xFF0284C7),
+    Color(0xFFD97706),
+    Color(0xFFE11D48),
+    Color(0xFF9333EA),
+    Color(0xFFDB2777),
   ];
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
+
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: pal.surface,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: pal.border),
+        boxShadow: pal.cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'DISTRIBUSI PENGELUARAN PER KATEGORI',
+          Text(
+            tr.categorySpendHeader,
             style: TextStyle(
-              color: AppColors.textSecondary,
+              color: pal.textSecondary,
               fontSize: 10,
               fontWeight: FontWeight.w800,
               letterSpacing: 1.0,
@@ -46,9 +52,9 @@ class CategoryBreakdownCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           if (categories.isEmpty)
-            const Text(
-              'Belum ada transaksi pengeluaran pada periode ini.',
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+            Text(
+              tr.emptyExpensePeriod,
+              style: TextStyle(color: pal.textSecondary, fontSize: 12),
             )
           else ...[
             SizedBox(
@@ -106,7 +112,8 @@ class CategoryBreakdownCard extends StatelessWidget {
                                   entry.name,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
+                                      color: pal.textPrimary,
                                       fontWeight: FontWeight.w700,
                                       fontSize: 13),
                                 ),
@@ -131,7 +138,7 @@ class CategoryBreakdownCard extends StatelessWidget {
                       child: LinearProgressIndicator(
                         value: entry.ratio,
                         minHeight: 5,
-                        backgroundColor: AppColors.surfaceLight,
+                        backgroundColor: pal.surfaceLight,
                         valueColor: AlwaysStoppedAnimation<Color>(color),
                       ),
                     ),

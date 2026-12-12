@@ -3,69 +3,104 @@ import 'package:material_ui/material_ui.dart';
 import '../constants/app_colors.dart';
 
 class AppTheme {
+  static InputDecorationTheme _inputTheme(AppPalette p) {
+    return InputDecorationTheme(
+      filled: true,
+      fillColor: p.surfaceLight,
+      labelStyle: TextStyle(color: p.textSecondary, fontSize: 13),
+      hintStyle: TextStyle(
+        color: p.textSecondary.withValues(alpha: 0.7),
+        fontSize: 13,
+      ),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: p.border),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: p.border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: p.primary, width: 1.5),
+      ),
+    );
+  }
+
   static ThemeData get darkTheme {
+    const p = AppPalette.dark;
     final base = ThemeData.dark(useMaterial3: true);
     return base.copyWith(
       brightness: Brightness.dark,
-      scaffoldBackgroundColor: AppColors.background,
-      colorScheme: const ColorScheme.dark(
-        primary: AppColors.primary,
-        secondary: AppColors.secondary,
-        surface: AppColors.surface,
-        error: AppColors.danger,
+      scaffoldBackgroundColor: p.background,
+      extensions: const [p],
+      colorScheme: ColorScheme.dark(
+        primary: p.primary,
+        secondary: p.secondary,
+        surface: p.surface,
+        error: p.danger,
       ),
       textTheme: GoogleFonts.plusJakartaSansTextTheme(base.textTheme).apply(
-        bodyColor: AppColors.textPrimary,
-        displayColor: AppColors.textPrimary,
+        bodyColor: p.textPrimary,
+        displayColor: p.textPrimary,
       ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: AppColors.background,
-        foregroundColor: AppColors.textPrimary,
+      inputDecorationTheme: _inputTheme(p),
+      appBarTheme: AppBarTheme(
+        backgroundColor: p.background,
+        foregroundColor: p.textPrimary,
         elevation: 0,
         scrolledUnderElevation: 0,
       ),
-      cardTheme: CardThemeData(
-        color: AppColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: AppColors.border),
+      dialogTheme: DialogThemeData(
+        backgroundColor: p.surface,
+        titleTextStyle: TextStyle(
+          color: p.textPrimary,
+          fontSize: 16,
+          fontWeight: FontWeight.w800,
         ),
+        contentTextStyle: TextStyle(color: p.textSecondary, fontSize: 13),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: p.surface,
       ),
     );
   }
 
   static ThemeData get lightTheme {
+    const p = AppPalette.light;
     final base = ThemeData.light(useMaterial3: true);
-    const lightBg = Color(0xFFF3F6FA);
-    const lightSurface = Color(0xFFFFFFFF);
-    const lightText = Color(0xFF0F172A);
-    const lightBorder = Color(0xFFE2E8F0);
-
     return base.copyWith(
       brightness: Brightness.light,
-      scaffoldBackgroundColor: lightBg,
-      colorScheme: const ColorScheme.light(
-        primary: Color(0xFF059669),
-        secondary: Color(0xFF0284C7),
-        surface: lightSurface,
-        error: AppColors.danger,
+      scaffoldBackgroundColor: p.background,
+      extensions: const [p],
+      colorScheme: ColorScheme.light(
+        primary: p.primary,
+        secondary: p.secondary,
+        surface: p.surface,
+        error: p.danger,
       ),
       textTheme: GoogleFonts.plusJakartaSansTextTheme(base.textTheme).apply(
-        bodyColor: lightText,
-        displayColor: lightText,
+        bodyColor: p.textPrimary,
+        displayColor: p.textPrimary,
       ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: lightBg,
-        foregroundColor: lightText,
+      inputDecorationTheme: _inputTheme(p),
+      appBarTheme: AppBarTheme(
+        backgroundColor: p.background,
+        foregroundColor: p.textPrimary,
         elevation: 0,
         scrolledUnderElevation: 0,
       ),
-      cardTheme: CardThemeData(
-        color: lightSurface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: lightBorder),
+      dialogTheme: DialogThemeData(
+        backgroundColor: p.surface,
+        titleTextStyle: TextStyle(
+          color: p.textPrimary,
+          fontSize: 16,
+          fontWeight: FontWeight.w800,
         ),
+        contentTextStyle: TextStyle(color: p.textSecondary, fontSize: 13),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: p.surface,
       ),
     );
   }

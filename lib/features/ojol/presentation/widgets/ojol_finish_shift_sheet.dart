@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/thousands_formatter.dart';
+import '../../../../core/widgets/smooth_motion.dart';
 import '../../../transactions/providers/transaction_provider.dart';
 import '../../../wallets/providers/wallet_provider.dart';
 import '../../models/ojol_shift_model.dart';
@@ -70,11 +72,11 @@ class _OjolFinishShiftSheetState extends ConsumerState<OjolFinishShiftSheet> {
 
   String _formatDuration(DateTime start, DateTime end) {
     final diff = end.difference(start);
-    if (diff.isNegative) return '0 menit';
+    if (diff.isNegative) return '0m';
     final h = diff.inHours;
     final m = diff.inMinutes.remainder(60);
-    if (h <= 0) return '${m < 1 ? 1 : m} menit';
-    return '${h}j ${m}m';
+    if (h <= 0) return '${m < 1 ? 1 : m}m';
+    return '${h}h ${m}m';
   }
 
   Future<void> _pickEndDate() async {
@@ -101,10 +103,6 @@ class _OjolFinishShiftSheetState extends ConsumerState<OjolFinishShiftSheet> {
     final picked = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(_endDateTime),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
-        child: child!,
-      ),
     );
     if (picked != null) {
       setState(() {
@@ -128,6 +126,8 @@ class _OjolFinishShiftSheetState extends ConsumerState<OjolFinishShiftSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
     final allWallets = ref.watch(walletsProvider).valueOrNull ?? [];
     final cashWallets = allWallets.where((w) => !w.isCredit).toList();
     final activeWalletId = _selectedWalletId ??
@@ -147,7 +147,7 @@ class _OjolFinishShiftSheetState extends ConsumerState<OjolFinishShiftSheet> {
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
           20,
-          20,
+          14,
           20,
           MediaQuery.of(context).viewInsets.bottom + 24,
         ),
@@ -155,17 +155,21 @@ class _OjolFinishShiftSheetState extends ConsumerState<OjolFinishShiftSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Tutup Shift & Setor Hasil',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const SheetDragHandle(),
+            Text(tr.closeShiftTitle,
+                style: TextStyle(
+                    color: pal.textPrimary,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800)),
             const SizedBox(height: 12),
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: AppColors.background,
+                color: pal.surfaceLight,
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
-                  color: isInvalidRange ? AppColors.danger : AppColors.border,
+                  color: isInvalidRange ? pal.danger : pal.border,
                 ),
               ),
               child: Column(
@@ -176,8 +180,7 @@ class _OjolFinishShiftSheetState extends ConsumerState<OjolFinishShiftSheet> {
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 12,
-                      color:
-                          isInvalidRange ? AppColors.danger : AppColors.primary,
+                      color: isInvalidRange ? pal.danger : pal.primary,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -186,57 +189,57 @@ class _OjolFinishShiftSheetState extends ConsumerState<OjolFinishShiftSheet> {
                       Expanded(
                         child: OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            side: const BorderSide(color: AppColors.border),
+                            foregroundColor: pal.textPrimary,
+                            side: BorderSide(color: pal.border),
                             padding: const EdgeInsets.symmetric(vertical: 6),
                           ),
                           onPressed: _pickEndDate,
                           icon: const Icon(Icons.calendar_today_rounded,
                               size: 13),
-                          label: const Text('Ubah Tgl Stop',
-                              style: TextStyle(fontSize: 11)),
+                          label: Text(tr.changeDateBtn,
+                              style: const TextStyle(fontSize: 11)),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            side: const BorderSide(color: AppColors.border),
+                            foregroundColor: pal.textPrimary,
+                            side: BorderSide(color: pal.border),
                             padding: const EdgeInsets.symmetric(vertical: 6),
                           ),
                           onPressed: _pickEndTime,
                           icon:
                               const Icon(Icons.access_time_rounded, size: 13),
-                          label: const Text('Ubah Jam Stop',
-                              style: TextStyle(fontSize: 11)),
+                          label: Text(tr.changeTimeBtn,
+                              style: const TextStyle(fontSize: 11)),
                         ),
                       ),
                     ],
                   ),
                   if (isInvalidRange) ...[
                     const SizedBox(height: 6),
-                    const Text(
-                      'Waktu stop lebih awal dari waktu mulai. Perbaiki tanggal/jam stop.',
-                      style: TextStyle(color: AppColors.danger, fontSize: 11),
+                    Text(
+                      tr.invalidTimeRangeMsg,
+                      style: TextStyle(color: pal.danger, fontSize: 11),
                     ),
                   ],
-                  const Divider(color: AppColors.border, height: 18),
-                  _rekapRow(
-                      'Modal Awal', CurrencyFormatter.format(widget.modalAwal)),
-                  _rekapRow('Biaya Operasional (Non-Rembes)',
+                  Divider(color: pal.border, height: 18),
+                  _rekapRow(pal, tr.startingCapitalLabel,
+                      CurrencyFormatter.format(widget.modalAwal)),
+                  _rekapRow(pal, tr.opsCostLabel,
                       '- ${CurrencyFormatter.format(_opsCost)}',
-                      valueColor: AppColors.danger),
-                  _rekapRow('Dirembes Konsumen (Aman)',
+                      valueColor: pal.danger),
+                  _rekapRow(pal, tr.reimbursedLabel,
                       CurrencyFormatter.format(_reimbursedTotal),
-                      valueColor: AppColors.secondary),
+                      valueColor: pal.secondary),
                 ],
               ),
             ),
             const SizedBox(height: 14),
-            const Text('PENDAPATAN KOTOR PER AKUN',
+            Text(tr.grossIncomeHeader,
                 style: TextStyle(
-                    color: AppColors.textSecondary,
+                    color: pal.textSecondary,
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.8)),
@@ -251,40 +254,28 @@ class _OjolFinishShiftSheetState extends ConsumerState<OjolFinishShiftSheet> {
                       FilteringTextInputFormatter.digitsOnly,
                       ThousandsSeparatorFormatter(),
                     ],
-                    style: const TextStyle(
-                        fontSize: 16, fontWeight: FontWeight.w800),
+                    style: TextStyle(
+                        color: pal.textPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800),
                     decoration: InputDecoration(
-                      labelText: 'Pendapatan Kotor $platform (Rp)',
-                      prefixText: 'Rp ',
-                      prefixStyle: const TextStyle(
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.w800),
-                      filled: true,
-                      fillColor: AppColors.surfaceLight,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(color: AppColors.border),
-                      ),
+                      labelText: platform,
+                      prefixText: CurrencyFormatter.symbol,
+                      prefixStyle: TextStyle(
+                          color: pal.primary, fontWeight: FontWeight.w800),
                     ),
                   ),
                 )),
             if (cashWallets.isEmpty)
-              const Text('Buat minimal 1 rekening / e-wallet / tunai di Beranda.',
-                  style: TextStyle(color: AppColors.danger, fontSize: 12))
+              Text(tr.emptyWallets,
+                  style: TextStyle(color: pal.danger, fontSize: 12))
             else
               DropdownButtonFormField<String>(
                 initialValue: activeWalletId,
                 isExpanded: true,
-                dropdownColor: AppColors.surfaceLight,
-                decoration: InputDecoration(
-                  labelText: 'Setor Profit Bersih ke Dompet',
-                  filled: true,
-                  fillColor: AppColors.surfaceLight,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: AppColors.border),
-                  ),
-                ),
+                dropdownColor: pal.surface,
+                style: TextStyle(color: pal.textPrimary),
+                decoration: InputDecoration(labelText: tr.depositToWalletLabel),
                 items: cashWallets
                     .map((w) => DropdownMenuItem(
                           value: w.id,
@@ -302,10 +293,9 @@ class _OjolFinishShiftSheetState extends ConsumerState<OjolFinishShiftSheet> {
               width: double.infinity,
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.14),
+                color: pal.primary.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(14),
-                border:
-                    Border.all(color: AppColors.primary.withValues(alpha: 0.5)),
+                border: Border.all(color: pal.primary.withValues(alpha: 0.5)),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -313,15 +303,15 @@ class _OjolFinishShiftSheetState extends ConsumerState<OjolFinishShiftSheet> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('PROFIT BERSIH (NETTO)',
+                      Text(tr.netProfitHeader,
                           style: TextStyle(
-                              color: AppColors.textSecondary,
+                              color: pal.textSecondary,
                               fontSize: 10,
                               fontWeight: FontWeight.w700)),
                       Text(
                         CurrencyFormatter.format(netProfit),
-                        style: const TextStyle(
-                          color: AppColors.primary,
+                        style: TextStyle(
+                          color: pal.primary,
                           fontSize: 20,
                           fontWeight: FontWeight.w800,
                         ),
@@ -331,15 +321,15 @@ class _OjolFinishShiftSheetState extends ConsumerState<OjolFinishShiftSheet> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      const Text('RATA-RATA / JAM',
+                      Text(tr.avgPerHourHeader,
                           style: TextStyle(
-                              color: AppColors.textSecondary,
+                              color: pal.textSecondary,
                               fontSize: 10,
                               fontWeight: FontWeight.w700)),
                       Text(
-                        '${CurrencyFormatter.format(perHour)}/jam',
-                        style: const TextStyle(
-                          color: Colors.white,
+                        '${CurrencyFormatter.format(perHour)}/h',
+                        style: TextStyle(
+                          color: pal.textPrimary,
                           fontSize: 13,
                           fontWeight: FontWeight.w800,
                         ),
@@ -352,7 +342,7 @@ class _OjolFinishShiftSheetState extends ConsumerState<OjolFinishShiftSheet> {
             if (_errorMsg != null) ...[
               const SizedBox(height: 10),
               Text(_errorMsg!,
-                  style: const TextStyle(color: AppColors.danger, fontSize: 12)),
+                  style: TextStyle(color: pal.danger, fontSize: 12)),
             ],
             const SizedBox(height: 16),
             SizedBox(
@@ -360,8 +350,8 @@ class _OjolFinishShiftSheetState extends ConsumerState<OjolFinishShiftSheet> {
               height: 48,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: AppColors.background,
+                  backgroundColor: pal.primary,
+                  foregroundColor: const Color(0xFF090D16),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14)),
                 ),
@@ -389,7 +379,7 @@ class _OjolFinishShiftSheetState extends ConsumerState<OjolFinishShiftSheet> {
                               })
                               .join(', ');
                           final note =
-                              '[${widget.activePlatforms.join('+')} • $timeRange • $durationText] Kotor: ${CurrencyFormatter.format(gross)} ($breakdown) | Ops: ${CurrencyFormatter.format(_opsCost)} | Rembes: ${CurrencyFormatter.format(_reimbursedTotal)}';
+                              '[${widget.activePlatforms.join('+')} • $timeRange • $durationText] ${CurrencyFormatter.format(gross)} ($breakdown) | Ops: ${CurrencyFormatter.format(_opsCost)}';
 
                           await ref
                               .read(transactionsProvider.notifier)
@@ -406,12 +396,12 @@ class _OjolFinishShiftSheetState extends ConsumerState<OjolFinishShiftSheet> {
                         } catch (e) {
                           setState(() {
                             _saving = false;
-                            _errorMsg = 'Gagal menyimpan shift: $e';
+                            _errorMsg = 'Error: $e';
                           });
                         }
                       },
                 child: Text(
-                  _saving ? 'Menyimpan...' : 'Simpan & Setor Profit Bersih',
+                  _saving ? tr.savingText : tr.saveAndDepositBtn,
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
@@ -422,17 +412,18 @@ class _OjolFinishShiftSheetState extends ConsumerState<OjolFinishShiftSheet> {
     );
   }
 
-  Widget _rekapRow(String label, String value, {Color? valueColor}) => Padding(
+  Widget _rekapRow(AppPalette pal, String label, String value,
+          {Color? valueColor}) =>
+      Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(label,
-                style: const TextStyle(
-                    color: AppColors.textSecondary, fontSize: 12)),
+                style: TextStyle(color: pal.textSecondary, fontSize: 12)),
             Text(value,
                 style: TextStyle(
-                    color: valueColor ?? Colors.white,
+                    color: valueColor ?? pal.textPrimary,
                     fontSize: 12,
                     fontWeight: FontWeight.w700)),
           ],

@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/localization/app_strings.dart';
 
-class AccountSyncCard extends StatelessWidget {
+class AccountSyncCard extends ConsumerWidget {
   final bool isGuestMode;
   final String primaryEmail;
   final String displayName;
@@ -30,16 +32,19 @@ class AccountSyncCard extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
+
     final hasPending = !isGuestMode && pendingSyncCount > 0;
     final titleText = isGuestMode
-        ? (displayName.isNotEmpty ? displayName : 'Mode Lokal (HP Saja)')
-        : (displayName.isNotEmpty ? displayName : 'Akun Google Terverifikasi');
+        ? (displayName.isNotEmpty ? displayName : tr.localModeTitle)
+        : (displayName.isNotEmpty ? displayName : tr.verifiedGoogleTitle);
     final subtitleText = isGuestMode
-        ? 'Data tersimpan lokal di perangkat ini'
-        : (primaryEmail.isNotEmpty ? primaryEmail : 'Terproteksi RLS');
-    final badgeText = isGuestMode ? 'LOKAL HP' : 'RLS AKTIF';
-    final badgeColor = isGuestMode ? AppColors.warning : AppColors.primary;
+        ? tr.localModeSub
+        : (primaryEmail.isNotEmpty ? primaryEmail : tr.badgeRls);
+    final badgeText = isGuestMode ? tr.badgeLocal : tr.badgeRls;
+    final badgeColor = isGuestMode ? pal.warning : pal.primary;
     final initial = displayName.isNotEmpty
         ? displayName[0].toUpperCase()
         : (primaryEmail.isNotEmpty ? primaryEmail[0].toUpperCase() : 'D');
@@ -47,19 +52,10 @@ class AccountSyncCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: isGuestMode
-              ? [const Color(0xFF1E293B), const Color(0xFF0F172A)]
-              : (hasPending
-                  ? [const Color(0xFF3B240C), const Color(0xFF1A1412)]
-                  : [const Color(0xFF0F292E), const Color(0xFF131D36)]),
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        color: pal.surface,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: badgeColor.withValues(alpha: 0.4),
-        ),
+        border: Border.all(color: badgeColor.withValues(alpha: 0.45)),
+        boxShadow: pal.cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -68,7 +64,7 @@ class AccountSyncCard extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 22,
-                backgroundColor: badgeColor.withValues(alpha: 0.2),
+                backgroundColor: badgeColor.withValues(alpha: 0.18),
                 child: Text(
                   initial,
                   style: TextStyle(
@@ -90,8 +86,8 @@ class AccountSyncCard extends StatelessWidget {
                             titleText,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: pal.textPrimary,
                               fontSize: 14,
                               fontWeight: FontWeight.w800,
                             ),
@@ -102,7 +98,7 @@ class AccountSyncCard extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
-                            color: badgeColor.withValues(alpha: 0.18),
+                            color: badgeColor.withValues(alpha: 0.16),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
@@ -121,10 +117,7 @@ class AccountSyncCard extends StatelessWidget {
                       subtitleText,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 12,
-                      ),
+                      style: TextStyle(color: pal.textSecondary, fontSize: 12),
                     ),
                   ],
                 ),
@@ -137,12 +130,11 @@ class AccountSyncCard extends StatelessWidget {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                     decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.35),
+                      color: pal.surfaceLight,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color:
-                            (hasPending ? AppColors.warning : AppColors.primary)
-                                .withValues(alpha: 0.45),
+                        color: (hasPending ? pal.warning : pal.primary)
+                            .withValues(alpha: 0.45),
                       ),
                     ),
                     child: Row(
@@ -153,9 +145,7 @@ class AccountSyncCard extends StatelessWidget {
                               ? Icons.cloud_upload_rounded
                               : Icons.sync_rounded,
                           size: 14,
-                          color: hasPending
-                              ? AppColors.warning
-                              : AppColors.primary,
+                          color: hasPending ? pal.warning : pal.primary,
                         ),
                         const SizedBox(width: 5),
                         Text(
@@ -166,7 +156,7 @@ class AccountSyncCard extends StatelessWidget {
                                   : 'Sync'),
                           style: TextStyle(
                             color:
-                                hasPending ? AppColors.warning : Colors.white,
+                                hasPending ? pal.warning : pal.textPrimary,
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
                           ),
@@ -180,11 +170,11 @@ class AccountSyncCard extends StatelessWidget {
           const SizedBox(height: 12),
           Row(
             children: [
-              _statBadge('$walletCount Akun'),
+              _statBadge(pal, '$walletCount ${tr.statAccounts}'),
               const SizedBox(width: 8),
-              _statBadge('$txCount Mutasi'),
+              _statBadge(pal, '$txCount ${tr.statMutations}'),
               const SizedBox(width: 8),
-              _statBadge('$installmentCount Cicilan'),
+              _statBadge(pal, '$installmentCount ${tr.statBills}'),
             ],
           ),
           const SizedBox(height: 12),
@@ -193,18 +183,18 @@ class AccountSyncCard extends StatelessWidget {
               width: double.infinity,
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: AppColors.background,
+                  backgroundColor: pal.primary,
+                  foregroundColor: const Color(0xFF090D16),
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+                      borderRadius: BorderRadius.circular(12)),
                 ),
                 onPressed: onGoogleConnectTap,
                 icon: const Icon(Icons.g_mobiledata_rounded, size: 24),
-                label: const Text(
-                  'Masuk / Tautkan Akun Google',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                label: Text(
+                  tr.linkGoogleBtn,
+                  style: const TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.w800),
                 ),
               ),
             ),
@@ -214,20 +204,16 @@ class AccountSyncCard extends StatelessWidget {
             width: double.infinity,
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.danger,
-                side:
-                    BorderSide(color: AppColors.danger.withValues(alpha: 0.45)),
+                foregroundColor: pal.danger,
+                side: BorderSide(color: pal.danger.withValues(alpha: 0.45)),
                 padding: const EdgeInsets.symmetric(vertical: 9),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
+                    borderRadius: BorderRadius.circular(12)),
               ),
               onPressed: onSignOutTap,
               icon: const Icon(Icons.logout_rounded, size: 16),
               label: Text(
-                isGuestMode
-                    ? 'Keluar & Ulangi Setup Awal'
-                    : 'Keluar dari Akun Google',
+                isGuestMode ? tr.signOutGuestBtn : tr.signOutGoogleBtn,
                 style:
                     const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
               ),
@@ -238,19 +224,20 @@ class AccountSyncCard extends StatelessWidget {
     );
   }
 
-  Widget _statBadge(String label) {
+  Widget _statBadge(AppPalette pal, String label) {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 6),
         decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.28),
+          color: pal.surfaceLight,
           borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: pal.border),
         ),
         alignment: Alignment.center,
         child: Text(
           label,
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: pal.textPrimary,
             fontSize: 11,
             fontWeight: FontWeight.w700,
           ),

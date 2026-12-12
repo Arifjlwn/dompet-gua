@@ -81,37 +81,40 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _setStatus(msg);
     } catch (e) {
       if (mounted) setState(() => _saving = false);
-      _setStatus('Gagal menyimpan pengaturan: $e', isError: true);
+      _setStatus('Error: $e', isError: true);
     }
   }
 
   Future<void> _confirmSignOut() async {
+    final pal = context.colors;
+    final tr = ref.read(appStringsProvider);
     final isGuest = ref.read(userPrefsProvider).isGuestMode;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
+        backgroundColor: pal.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(
-          isGuest ? 'Keluar ke Layar Awal?' : 'Keluar dari Akun Google?',
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+          isGuest ? tr.signOutGuestBtn : tr.signOutGoogleBtn,
+          style: TextStyle(
+              color: pal.textPrimary,
+              fontSize: 16,
+              fontWeight: FontWeight.w800),
         ),
         content: Text(
-          isGuest
-              ? 'Kamu akan kembali ke layar pilihan masuk dan pengaturan profil awal.'
-              : 'Cache lokal di perangkat ini akan dibersihkan. Data tersinkron tetap aman di akun Google kamu.',
-          style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+          isGuest ? tr.localModeSub : tr.verifiedGoogleTitle,
+          style: TextStyle(color: pal.textSecondary, fontSize: 13),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
+            child: Text(tr.cancel),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
+            style: ElevatedButton.styleFrom(backgroundColor: pal.danger),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Keluar',
-                style: TextStyle(fontWeight: FontWeight.w800)),
+            child: Text(tr.delete,
+                style: const TextStyle(fontWeight: FontWeight.w800)),
           ),
         ],
       ),
@@ -123,6 +126,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.colors;
     final s =
         ref.watch(settingsProvider).valueOrNull ?? AppSettingsModel.fallback();
     final wallets = ref.watch(walletsProvider).valueOrNull ?? [];
@@ -184,7 +188,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   try {
                     await _ctrl.connectGoogleFromGuest();
                   } catch (e) {
-                    _setStatus('Gagal menghubungkan Google: $e', isError: true);
+                    _setStatus('Error: $e', isError: true);
                   }
                 },
                 onSignOutTap: _confirmSignOut,
@@ -197,10 +201,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   children: [
                     SettingsActionTile(
                       icon: Icons.public_rounded,
-                      accentColor: AppColors.warning,
-                      title: 'Admin Command Center',
-                      subtitle:
-                          'Lihat pengguna terdaftar, peta sebaran & mode maintenance',
+                      accentColor: pal.warning,
+                      title: tr.adminCenterTitle,
+                      subtitle: tr.adminCenterSub,
                       onTap: () => Navigator.push(
                         context,
                         MaterialPageRoute(
@@ -217,12 +220,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 children: [
                   SettingsActionTile(
                     icon: Icons.stars_rounded,
-                    accentColor:
-                        prefs.isPro ? AppColors.primary : AppColors.warning,
-                    title: prefs.isPro
-                        ? 'DompetGua PRO Aktif'
-                        : 'DompetGua Free Tier',
-                    subtitle: 'Lihat perbandingan fitur Free vs Pro & Midtrans',
+                    accentColor: prefs.isPro ? pal.primary : pal.warning,
+                    title: prefs.isPro ? tr.planProActive : tr.planFreeActive,
+                    subtitle: tr.planSub,
                     onTap: () => ProPlanSheet.show(context),
                   ),
                 ],
@@ -256,16 +256,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: (_isError ? AppColors.danger : AppColors.primary)
-                        .withValues(alpha: 0.15),
+                    color: (_isError ? pal.danger : pal.primary)
+                        .withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                        color: _isError ? AppColors.danger : AppColors.primary),
+                    border:
+                        Border.all(color: _isError ? pal.danger : pal.primary),
                   ),
                   child: Text(
                     _statusMsg!,
                     style: TextStyle(
-                      color: _isError ? AppColors.danger : AppColors.primary,
+                      color: _isError ? pal.danger : pal.primary,
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
@@ -277,15 +277,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 onExportCsv: () async {
                   final res = await _ctrl.exportCsvToClipboard();
                   if (res == null) {
-                    _setStatus('Belum ada data transaksi untuk diekspor.',
-                        isError: true);
+                    _setStatus('Empty', isError: true);
                   } else {
                     _setStatus(res);
                   }
                 },
                 onResetTransactions: () async {
                   await _ctrl.resetTransactions();
-                  _setStatus('Semua riwayat transaksi berhasil dibersihkan.');
+                  _setStatus('Cleared');
                 },
               ),
             ],
