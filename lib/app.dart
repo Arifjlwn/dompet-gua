@@ -74,6 +74,7 @@ class _RootNavigationGateState extends ConsumerState<_RootNavigationGate>
     with WidgetsBindingObserver {
   String? _lastSyncedUserId;
   DateTime? _pausedAt;
+  bool _adminBypassToLogin = false;
 
   @override
   void initState() {
@@ -113,16 +114,13 @@ class _RootNavigationGateState extends ConsumerState<_RootNavigationGate>
       );
     }
 
-    if (sysStatus != null && sysStatus.isMaintenance && !prefs.isAdmin) {
-      return MaintenanceScreen(status: sysStatus);
-    }
-
     final sessionAsync = ref.watch(authSessionProvider);
     final session = sessionAsync.valueOrNull;
     final currentUserId = session?.user.id;
 
     if (currentUserId != null && _lastSyncedUserId != currentUserId) {
       _lastSyncedUserId = currentUserId;
+      _adminBypassToLogin = false;
       Future.microtask(() async {
         await ref.read(userPrefsProvider.notifier).syncCloudProfile();
         ref.invalidate(walletsProvider);
@@ -133,6 +131,18 @@ class _RootNavigationGateState extends ConsumerState<_RootNavigationGate>
       });
     } else if (currentUserId == null) {
       _lastSyncedUserId = null;
+    }
+
+    if (sysStatus != null && sysStatus.isMaintenance && !prefs.isAdmin) {
+      if (_adminBypassToLogin && session == null) {
+        return const WelcomeAuthScreen();
+      }
+      return MaintenanceScreen(
+        status: sysStatus,
+        onAdminLoginTap: session == null
+            ? () => setState(() => _adminBypassToLogin = true)
+            : null,
+      );
     }
 
     if (session == null && !prefs.isGuestMode) {

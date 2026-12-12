@@ -7,7 +7,13 @@ import '../providers/auth_provider.dart';
 
 class MaintenanceScreen extends ConsumerWidget {
   final SystemStatusModel status;
-  const MaintenanceScreen({super.key, required this.status});
+  final VoidCallback? onAdminLoginTap;
+
+  const MaintenanceScreen({
+    super.key,
+    required this.status,
+    this.onAdminLoginTap,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -75,6 +81,22 @@ class MaintenanceScreen extends ConsumerWidget {
                       style: TextStyle(fontWeight: FontWeight.w800)),
                 ),
               ),
+              if (onAdminLoginTap != null) ...[
+                const SizedBox(height: 10),
+                TextButton.icon(
+                  onPressed: onAdminLoginTap,
+                  icon: const Icon(Icons.admin_panel_settings_outlined,
+                      size: 16, color: AppColors.textSecondary),
+                  label: const Text(
+                    'Akses Login Admin',
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
