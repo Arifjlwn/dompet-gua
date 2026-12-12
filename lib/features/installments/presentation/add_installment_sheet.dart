@@ -8,6 +8,7 @@ import '../../../core/utils/thousands_formatter.dart';
 import '../../wallets/models/wallet_model.dart';
 import '../../wallets/providers/wallet_provider.dart';
 import '../providers/installment_provider.dart';
+import 'widgets/variable_installment_fields.dart';
 
 class AddInstallmentSheet extends ConsumerStatefulWidget {
   const AddInstallmentSheet({super.key});
@@ -88,9 +89,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
       _titleCtrl.text = w.name;
       _dueDayCtrl.text = '${w.dueDay}';
       _creditWalletId = w.id;
-      if (_entryMode == 'loan') {
-        _deductCreditLimit = true;
-      }
+      if (_entryMode == 'loan') _deductCreditLimit = true;
     });
   }
 
@@ -208,7 +207,6 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
     final firstDueDate = DateTime(
         firstMonth.year, firstMonth.month, dueDay > maxDay ? maxDay : dueDay);
     final dateFmt = DateFormat('dd MMM yyyy');
-    final monthNameFmt = DateFormat('MMM yyyy');
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -225,7 +223,6 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
             const Text('Tambah Cicilan / Pinjaman',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
             const SizedBox(height: 12),
-
             Row(
               children: [
                 _modePill(
@@ -247,7 +244,6 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                 ),
               ],
             ),
-
             if (creditWallets.isNotEmpty) ...[
               const SizedBox(height: 12),
               const Text(
@@ -294,21 +290,21 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                 }).toList(),
               ),
             ],
-
             const SizedBox(height: 12),
             TextField(
               controller: _titleCtrl,
               onChanged: (_) => setState(() {}),
               textCapitalization: TextCapitalization.words,
-              decoration: _dec('Nama Penyedia / Akun (contoh: SeaBank Pinjam, Spaylater)'),
+              decoration: _dec(
+                  'Nama Penyedia / Akun (contoh: SeaBank Pinjam, Spaylater)'),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: _subNoteCtrl,
               textCapitalization: TextCapitalization.words,
-              decoration: _dec('Keterangan Sub-Kontrak (opsional, contoh: Cair 08 Des)'),
+              decoration: _dec(
+                  'Keterangan Sub-Kontrak (opsional, contoh: Cair 08 Des)'),
             ),
-
             if (_entryMode == 'loan') ...[
               const SizedBox(height: 12),
               TextField(
@@ -390,9 +386,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                   ),
               ],
             ],
-
             const SizedBox(height: 14),
-
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -423,7 +417,6 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
               ],
             ),
             const SizedBox(height: 10),
-
             if (!_variableMonthly) ...[
               TextField(
                 controller: _amountCtrl,
@@ -512,108 +505,22 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                   );
                 }).toList(),
               ),
-            ] else ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceLight,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text('Jumlah Bulan:',
-                              style: TextStyle(fontSize: 12)),
-                          Row(
-                            children: [
-                              InkWell(
-                                onTap: _variableMonths > 1
-                                    ? () => setState(() {
-                                          _variableMonths--;
-                                          _syncMonthControllers(
-                                              _variableMonths);
-                                        })
-                                    : null,
-                                child: const Padding(
-                                  padding: EdgeInsets.all(4),
-                                  child: Icon(Icons.remove_circle_outline,
-                                      size: 20, color: AppColors.primary),
-                                ),
-                              ),
-                              Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 8),
-                                child: Text(
-                                  '$_variableMonths',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 14),
-                                ),
-                              ),
-                              InkWell(
-                                onTap: _variableMonths < 12
-                                    ? () => setState(() {
-                                          _variableMonths++;
-                                          _syncMonthControllers(
-                                              _variableMonths);
-                                        })
-                                    : null,
-                                child: const Padding(
-                                  padding: EdgeInsets.all(4),
-                                  child: Icon(Icons.add_circle_outline,
-                                      size: 20, color: AppColors.primary),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    width: 110,
-                    child: TextField(
-                      controller: _dueDayCtrl,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(2),
-                      ],
-                      decoration: _dec('Tgl Tempo'),
-                    ),
-                  ),
-                ],
+            ] else
+              VariableInstallmentFields(
+                monthCount: _variableMonths,
+                monthOffset: offset,
+                monthControllers: _monthCtrls,
+                dueDayController: _dueDayCtrl,
+                onDecrementMonths: () => setState(() {
+                  _variableMonths--;
+                  _syncMonthControllers(_variableMonths);
+                }),
+                onIncrementMonths: () => setState(() {
+                  _variableMonths++;
+                  _syncMonthControllers(_variableMonths);
+                }),
               ),
-              const SizedBox(height: 10),
-              ...List.generate(_variableMonths, (i) {
-                final mDate = DateTime(now.year, now.month + offset + i, 1);
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: TextField(
-                    controller: _monthCtrls[i],
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                      ThousandsSeparatorFormatter(),
-                    ],
-                    style: const TextStyle(
-                        fontSize: 14, fontWeight: FontWeight.w700),
-                    decoration: _dec(
-                            'Bulan ke-${i + 1} (${monthNameFmt.format(mDate)})')
-                        .copyWith(prefixText: 'Rp '),
-                  ),
-                );
-              }),
-            ],
-
             const SizedBox(height: 12),
-
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -643,7 +550,6 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                 ),
               ],
             ),
-
             const SizedBox(height: 12),
             Container(
               width: double.infinity,
@@ -699,7 +605,6 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                 ],
               ),
             ),
-
             if (_errorMsg != null) ...[
               const SizedBox(height: 12),
               Container(

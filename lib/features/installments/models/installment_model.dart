@@ -1,3 +1,6 @@
+typedef ScheduleList = List<InstallmentScheduleModel>;
+typedef ScheduleMap = Map<String, ScheduleList>;
+
 class InstallmentScheduleModel {
   final String id;
   final String contractId;
@@ -21,7 +24,6 @@ class InstallmentScheduleModel {
 
   String get contractTitle => title;
 
-  /// Mengambil nama penyedia utama (misal "SeaBank Pinjam - Cair 08 Des" -> "SeaBank Pinjam")
   String get providerName {
     final cleaned = title.trim();
     final idxDash = cleaned.indexOf(' - ');
@@ -31,7 +33,6 @@ class InstallmentScheduleModel {
     return cleaned;
   }
 
-  /// Mengambil keterangan sub-kontrak jika ada (misal "Cair 08 Des")
   String? get subLabel {
     final cleaned = title.trim();
     final idxDash = cleaned.indexOf(' - ');
@@ -58,5 +59,49 @@ class InstallmentScheduleModel {
       dueDate: DateTime.parse(json['due_date'] as String),
       status: (json['status'] as String?) ?? 'unpaid',
     );
+  }
+}
+
+class MonthlyBillBatch {
+  final String providerName;
+  final String monthKey;
+  final DateTime dueDate;
+  final ScheduleList items;
+
+  const MonthlyBillBatch({
+    required this.providerName,
+    required this.monthKey,
+    required this.dueDate,
+    required this.items,
+  });
+
+  int get totalAmount => items.fold<int>(0, (s, e) => s + e.amountDue);
+
+  static List<MonthlyBillBatch> groupUnpaidByMonth(
+    String providerName,
+    ScheduleList unpaidSchedules,
+  ) {
+    final map = ScheduleMap();
+    for (final s in unpaidSchedules) {
+      final key =
+          '${s.dueDate.year}-${s.dueDate.month.toString().padLeft(2, '0')}';
+      map.putIfAbsent(key, () => []).add(s);
+    }
+
+    final batches = <MonthlyBillBatch>[];
+    map.forEach((key, list) {
+      list.sort((a, b) => a.dueDate.compareTo(b.dueDate));
+      batches.add(
+        MonthlyBillBatch(
+          providerName: providerName,
+          monthKey: key,
+          dueDate: list.first.dueDate,
+          items: list,
+        ),
+      );
+    });
+
+    batches.sort((a, b) => a.dueDate.compareTo(b.dueDate));
+    return batches;
   }
 }
