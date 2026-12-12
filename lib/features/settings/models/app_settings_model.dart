@@ -15,6 +15,15 @@ class AppSettingsModel {
     required this.reportEmails,
   });
 
+  factory AppSettingsModel.fallback() => const AppSettingsModel(
+        id: 'offline-default',
+        paydayDate: 28,
+        sideIncomeTargetPct: 30,
+        weeklyDivider: 4,
+        reminderDaysBefore: 3,
+        reportEmails: [],
+      );
+
   factory AppSettingsModel.fromJson(Map<String, dynamic> json) {
     return AppSettingsModel(
       id: json['id'] as String,
@@ -26,12 +35,21 @@ class AppSettingsModel {
     );
   }
 
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'payday_date': paydayDate,
+        'side_income_target_pct': sideIncomeTargetPct,
+        'weekly_divider': weeklyDivider,
+        'reminder_days_before': reminderDaysBefore,
+        'report_emails': reportEmails,
+      };
+
   Map<String, dynamic> toUpdateJson() => {
         'payday_date': paydayDate,
         'side_income_target_pct': sideIncomeTargetPct,
         'weekly_divider': weeklyDivider,
         'reminder_days_before': reminderDaysBefore,
         'report_emails': reportEmails,
-        'updated_at': DateTime.now().toIso8601String(),
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
       };
 }

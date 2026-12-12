@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/providers/offline_sync_provider.dart';
 import '../models/app_settings_model.dart';
 import '../repositories/settings_repository.dart';
 
@@ -20,5 +21,6 @@ class SettingsNotifier extends AsyncNotifier<AppSettingsModel> {
     state = await AsyncValue.guard(
       () => ref.read(settingsRepositoryProvider).updateSettings(updated),
     );
+    ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 }
