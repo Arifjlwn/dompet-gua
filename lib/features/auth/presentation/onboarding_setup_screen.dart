@@ -53,6 +53,7 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.colors;
     final prefs = ref.watch(userPrefsProvider);
     final tr = ref.watch(appStringsProvider);
 
@@ -71,14 +72,14 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
-                      color: AppColors.surfaceLight,
+                      color: pal.surfaceLight,
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppColors.border),
+                      border: Border.all(color: pal.border),
                     ),
                     child: Text(
-                      prefs.isGuestMode ? 'LOCAL MODE' : 'CLOUD SYNC',
-                      style: const TextStyle(
-                        color: AppColors.primary,
+                      prefs.isGuestMode ? tr.badgeLocal : 'CLOUD SYNC',
+                      style: TextStyle(
+                        color: pal.primary,
                         fontSize: 10,
                         fontWeight: FontWeight.w800,
                       ),
@@ -89,7 +90,8 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
               const SizedBox(height: 22),
               Text(
                 tr.setupTitle,
-                style: const TextStyle(
+                style: TextStyle(
+                  color: pal.textPrimary,
                   fontSize: 24,
                   fontWeight: FontWeight.w900,
                 ),
@@ -97,26 +99,21 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
               const SizedBox(height: 6),
               Text(
                 tr.setupSubtitle,
-                style: const TextStyle(
-                    color: AppColors.textSecondary, fontSize: 13),
+                style: TextStyle(color: pal.textSecondary, fontSize: 13),
               ),
               const SizedBox(height: 18),
               TextField(
                 controller: _nameCtrl,
                 textCapitalization: TextCapitalization.words,
-                style:
-                    const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                style: TextStyle(
+                    color: pal.textPrimary,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700),
                 decoration: InputDecoration(
                   labelText: tr.fullNameLabel,
-                  hintText: 'Contoh: Arif Juliawan',
-                  prefixIcon: const Icon(Icons.person_outline_rounded,
-                      color: AppColors.primary),
-                  filled: true,
-                  fillColor: AppColors.surfaceLight,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: const BorderSide(color: AppColors.border),
-                  ),
+                  hintText: 'Arif Juliawan',
+                  prefixIcon: Icon(Icons.person_outline_rounded,
+                      color: pal.primary),
                 ),
               ),
               const SizedBox(height: 14),
@@ -126,8 +123,9 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
                     child: DropdownButtonFormField<String>(
                       initialValue: prefs.languageCode,
                       isExpanded: true,
-                      dropdownColor: AppColors.surface,
-                      decoration: _dec(tr.languageLabel),
+                      dropdownColor: pal.surface,
+                      style: TextStyle(color: pal.textPrimary),
+                      decoration: InputDecoration(labelText: tr.languageLabel),
                       items: const [
                         DropdownMenuItem(
                             value: 'id', child: Text('Indonesia (ID)')),
@@ -148,8 +146,9 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
                     child: DropdownButtonFormField<String>(
                       initialValue: prefs.currencyCode,
                       isExpanded: true,
-                      dropdownColor: AppColors.surface,
-                      decoration: _dec(tr.currencyLabel),
+                      dropdownColor: pal.surface,
+                      style: TextStyle(color: pal.textPrimary),
+                      decoration: InputDecoration(labelText: tr.currencyLabel),
                       items: const [
                         DropdownMenuItem(
                             value: 'IDR', child: Text('IDR (Rp)')),
@@ -174,8 +173,8 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
               const SizedBox(height: 14),
               Text(
                 tr.themeLabel.toUpperCase(),
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
+                style: TextStyle(
+                  color: pal.textSecondary,
                   fontSize: 10,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 0.9,
@@ -185,23 +184,23 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
               Container(
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceLight,
+                  color: pal.surfaceLight,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.border),
+                  border: Border.all(color: pal.border),
                 ),
                 child: Row(
                   children: [
-                    _themePill('system', tr.themeSystem, prefs.themeMode),
-                    _themePill('dark', tr.themeDark, prefs.themeMode),
-                    _themePill('light', tr.themeLight, prefs.themeMode),
+                    _themePill(pal, 'system', tr.themeSystem, prefs.themeMode),
+                    _themePill(pal, 'dark', tr.themeDark, prefs.themeMode),
+                    _themePill(pal, 'light', tr.themeLight, prefs.themeMode),
                   ],
                 ),
               ),
               const SizedBox(height: 20),
               Text(
                 tr.userProfileHeader,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
+                style: TextStyle(
+                  color: pal.textSecondary,
                   fontSize: 10,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 0.9,
@@ -209,6 +208,7 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
               ),
               const SizedBox(height: 10),
               _roleOptionCard(
+                pal: pal,
                 selected: _isOjol,
                 icon: Icons.two_wheeler_rounded,
                 title: tr.ojolRoleTitle,
@@ -217,6 +217,7 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
               ),
               const SizedBox(height: 10),
               _roleOptionCard(
+                pal: pal,
                 selected: !_isOjol,
                 icon: Icons.account_balance_wallet_rounded,
                 title: tr.generalRoleTitle,
@@ -229,8 +230,8 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
                 height: 50,
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: AppColors.background,
+                    backgroundColor: pal.primary,
+                    foregroundColor: const Color(0xFF090D16),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(15)),
                   ),
@@ -249,7 +250,8 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
     );
   }
 
-  Widget _themePill(String value, String label, String current) {
+  Widget _themePill(
+      AppPalette pal, String value, String label, String current) {
     final active = value == current;
     return Expanded(
       child: InkWell(
@@ -258,7 +260,7 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            color: active ? AppColors.primary : Colors.transparent,
+            color: active ? pal.primary : Colors.transparent,
             borderRadius: BorderRadius.circular(9),
           ),
           alignment: Alignment.center,
@@ -267,7 +269,7 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w800,
-              color: active ? AppColors.background : AppColors.textSecondary,
+              color: active ? const Color(0xFF090D16) : pal.textSecondary,
             ),
           ),
         ),
@@ -275,17 +277,8 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
     );
   }
 
-  InputDecoration _dec(String label) => InputDecoration(
-        labelText: label,
-        filled: true,
-        fillColor: AppColors.surfaceLight,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: AppColors.border),
-        ),
-      );
-
   Widget _roleOptionCard({
+    required AppPalette pal,
     required bool selected,
     required IconData icon,
     required String title,
@@ -299,13 +292,14 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: selected
-              ? AppColors.primary.withValues(alpha: 0.14)
-              : AppColors.surface,
+              ? pal.primary.withValues(alpha: 0.14)
+              : pal.surface,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: selected ? AppColors.primary : AppColors.border,
+            color: selected ? pal.primary : pal.border,
             width: selected ? 1.5 : 1.0,
           ),
+          boxShadow: pal.cardShadow,
         ),
         child: Row(
           children: [
@@ -314,13 +308,12 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
               height: 42,
               decoration: BoxDecoration(
                 color: selected
-                    ? AppColors.primary.withValues(alpha: 0.22)
-                    : AppColors.surfaceLight,
+                    ? pal.primary.withValues(alpha: 0.2)
+                    : pal.surfaceLight,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(icon,
-                  color: selected ? AppColors.primary : AppColors.textSecondary,
-                  size: 22),
+                  color: selected ? pal.primary : pal.textSecondary, size: 22),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -329,8 +322,8 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: pal.textPrimary,
                       fontSize: 13,
                       fontWeight: FontWeight.w800,
                     ),
@@ -338,8 +331,7 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
                   const SizedBox(height: 3),
                   Text(
                     subtitle,
-                    style: const TextStyle(
-                        color: AppColors.textSecondary, fontSize: 11),
+                    style: TextStyle(color: pal.textSecondary, fontSize: 11),
                   ),
                 ],
               ),
@@ -348,7 +340,7 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
               selected
                   ? Icons.radio_button_checked_rounded
                   : Icons.radio_button_off_rounded,
-              color: selected ? AppColors.primary : AppColors.textSecondary,
+              color: selected ? pal.primary : pal.textSecondary,
             ),
           ],
         ),

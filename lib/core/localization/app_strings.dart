@@ -31,6 +31,39 @@ class AppStrings {
       ? 'Press back again to exit DompetGua'
       : 'Tekan kembali sekali lagi untuk keluar';
 
+  // Welcome & Maintenance
+  String get smartFintechBadge => 'SMART PERSONAL FINTECH';
+  String get welcomeHeadline => isEn
+      ? 'Master Cashflow, Bills & Daily Targets.'
+      : 'Kendalikan Arus Kas, Cicilan & Target Harian.';
+  String get welcomeSubheadline => isEn
+      ? 'Track bank accounts, e-wallets, PayLater limits, and installments in one place—with Google Cloud Sync or Local Mode.'
+      : 'Pantau saldo bank, e-wallet, limit PayLater, dan jadwal angsuran dalam satu layar—bisa pakai akun Google maupun tanpa login.';
+  String get loginGoogleCloudBtn => isEn
+      ? 'Continue with Google (Cloud Sync)'
+      : 'Masuk dengan Google (Cloud Sync)';
+  String get continueLocalBtn => isEn
+      ? 'Continue Without Login (Local Device)'
+      : 'Lanjut Tanpa Login (Simpan di HP Saja)';
+  String get maintenanceDefaultTitle => isEn
+      ? 'System Maintenance in Progress'
+      : 'Pemeliharaan Sistem Sedang Berlangsung';
+  String get maintenanceDefaultMsg => isEn
+      ? 'We are upgrading our servers and security. Please check back shortly.'
+      : 'Kami sedang melakukan peningkatan layanan server & keamanan. Silakan coba beberapa saat lagi.';
+  String get retryServerBtn =>
+      isEn ? 'Check Server Status Again' : 'Cek Status Server Lagi';
+  String get adminLoginBypassBtn =>
+      isEn ? 'Admin Sign-In Access' : 'Akses Login Admin';
+  String get kickedDeviceTitle => isEn
+      ? 'Logged Out — Active on Another Device'
+      : 'Sesi Berakhir — Login di Perangkat Lain';
+  String kickedDeviceBody(String deviceName) => isEn
+      ? 'Your account just signed in on $deviceName. For financial security, 1 account can only be active on 1 device at a time.'
+      : 'Akun kamu baru saja masuk di $deviceName. Demi keamanan saldo, 1 akun hanya bisa aktif di 1 perangkat.';
+  String get singleDeviceBadge =>
+      isEn ? '1-DEVICE GUARD' : 'PROTEKSI 1 PERANGKAT';
+
   // Dashboard & Dompet
   String get netWorth => isEn ? 'TOTAL NET WORTH' : 'TOTAL KEKAYAAN BERSIH';
   String get hide => isEn ? 'Hide' : 'Sembunyikan';
@@ -161,7 +194,7 @@ class AppStrings {
   String get startAppBtn =>
       isEn ? 'Start Using DompetGua' : 'Mulai Pakai DompetGua';
 
-  // Pengaturan
+  // Pengaturan & Admin
   String get settingsTitle => isEn ? 'Settings' : 'Pengaturan';
   String get saveConfig => isEn ? 'Save Settings' : 'Simpan Pengaturan';
   String get secAdmin => isEn ? 'CREATOR CONTROLS' : 'KONTROL PEMBUAT APLIKASI';
@@ -179,6 +212,36 @@ class AppStrings {
   String get adminCenterSub => isEn
       ? 'View registered users, global map & maintenance mode'
       : 'Lihat pengguna terdaftar, peta sebaran & mode maintenance';
+  String get totalUsersHeader => isEn ? 'TOTAL USERS' : 'TOTAL PENGGUNA';
+  String get ojolPartnersHeader => isEn ? 'OJOL PARTNERS' : 'MITRA OJOL';
+  String get userMapHeader =>
+      isEn ? 'USER DISTRIBUTION MAP' : 'PETA SEBARAN PENGGUNA';
+  String get regionsUnit => isEn ? 'Regions' : 'Wilayah';
+  String get usersUnit => isEn ? 'users' : 'user';
+  String get globalMaintenanceHeader =>
+      isEn ? 'GLOBAL MAINTENANCE MODE' : 'MODE MAINTENANCE GLOBAL';
+  String get globalMaintenanceSub => isEn
+      ? 'Temporarily lock access for non-admin users'
+      : 'Kunci sementara akses user non-admin';
+  String get announcementTitleLabel =>
+      isEn ? 'Announcement Title' : 'Judul Pengumuman';
+  String get announcementBodyLabel =>
+      isEn ? 'Banner Message' : 'Isi Pesan Banner';
+  String get applyBroadcastBtn =>
+      isEn ? 'Apply to All Users' : 'Terapkan ke Semua Pengguna';
+  String get clearBannerBtn =>
+      isEn ? 'Normalize Server & Clear Banner' : 'Normalisasi & Hapus Banner';
+  String get registeredUsersHeader =>
+      isEn ? 'REGISTERED USERS' : 'DAFTAR PENGGUNA';
+  String get ojolModeTag => isEn ? 'Ojol Mode' : 'Mode Ojol';
+  String get generalModeTag => isEn ? 'General' : 'Umum';
+  String get broadcastAppliedMsg => isEn
+      ? 'System status & banner updated live!'
+      : 'Status sistem & pengumuman berhasil diperbarui live!';
+  String get bannerClearedMsg => isEn
+      ? 'Maintenance turned off & banner cleared!'
+      : 'Maintenance dimatikan & seluruh banner dibersihkan!';
+
   String get planProActive =>
       isEn ? 'DompetGua PRO Active' : 'DompetGua PRO Aktif';
   String get planFreeActive => 'DompetGua Free Tier';
@@ -467,9 +530,8 @@ class AppStrings {
       isEn ? 'Monthly Extra Savings' : 'Kemampuan Sisih Dana / Bulan';
   String get debtFreeEstTitle =>
       isEn ? 'Estimated Debt-Free Time' : 'Estimasi Bebas Sisa Cicilan';
-  String get emergencyFundTitle => isEn
-      ? 'Ideal Emergency Fund (3x Expense)'
-      : 'Dana Darurat Ideal (3x Pengeluaran)';
+  String get emergencyFundTitle =>
+      isEn ? 'Ideal Emergency Fund (3x Expense)' : 'Dana Darurat Ideal (3x Pengeluaran)';
   String get monthsUnit => isEn ? 'Months' : 'Bulan';
   String get safeBadge => isEn ? 'SAFE' : 'AMAN';
 

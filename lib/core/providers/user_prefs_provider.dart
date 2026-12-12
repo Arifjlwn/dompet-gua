@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/device_session_service.dart';
+import '../services/offline_sync_service.dart';
 import '../utils/currency_formatter.dart';
 
 class UserPrefsState {
@@ -15,6 +17,7 @@ class UserPrefsState {
   final String currencyCode; // 'IDR' | 'USD' | 'SGD' | 'MYR'
   final String planTier; // 'free' | 'pro'
   final String themeMode; // 'dark' | 'light' | 'system'
+  final String? kickedByDeviceName;
 
   const UserPrefsState({
     this.loaded = false,
@@ -27,6 +30,7 @@ class UserPrefsState {
     this.currencyCode = 'IDR',
     this.planTier = 'pro',
     this.themeMode = 'dark',
+    this.kickedByDeviceName,
   });
 
   bool get isPro => planTier == 'pro' || isAdmin;
@@ -53,6 +57,8 @@ class UserPrefsState {
     String? currencyCode,
     String? planTier,
     String? themeMode,
+    String? kickedByDeviceName,
+    bool clearKicked = false,
   }) {
     return UserPrefsState(
       loaded: loaded ?? this.loaded,
@@ -65,6 +71,9 @@ class UserPrefsState {
       currencyCode: currencyCode ?? this.currencyCode,
       planTier: planTier ?? this.planTier,
       themeMode: themeMode ?? this.themeMode,
+      kickedByDeviceName: clearKicked
+          ? null
+          : (kickedByDeviceName ?? this.kickedByDeviceName),
     );
   }
 }
@@ -79,6 +88,8 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
   static const _kCurr = 'dg_pref_curr_v1';
   static const _kPlan = 'dg_pref_plan_v1';
   static const _kTheme = 'dg_pref_theme_v1';
+
+  bool _isEnforcingKick = false;
 
   UserPrefsNotifier() : super(const UserPrefsState()) {
     _load();
@@ -103,6 +114,12 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
     );
   }
 
+  void clearKickedNotice() {
+    if (mounted && state.kickedByDeviceName != null) {
+      state = state.copyWith(clearKicked: true);
+    }
+  }
+
   Future<void> setThemeMode(String mode) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kTheme, mode);
@@ -125,10 +142,13 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
   Future<void> enterGuestMode() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_kGuest, true);
-    if (mounted) state = state.copyWith(isGuestMode: true);
+    if (mounted) {
+      state = state.copyWith(isGuestMode: true, clearKicked: true);
+    }
   }
 
   Future<void> exitGuestForLogin() async {
+    await DeviceSessionService.markPendingDeviceClaim();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_kGuest);
     await prefs.remove(_kSetup);
@@ -142,6 +162,40 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
         currencyCode: state.currencyCode,
         themeMode: state.themeMode,
       );
+    }
+  }
+
+  Future<void> handleRemoteDeviceTakeover(
+    String remoteDeviceId,
+    String remoteDeviceName,
+  ) async {
+    if (_isEnforcingKick) return;
+    final myDeviceId = await DeviceSessionService.getOrCreateDeviceId();
+    if (remoteDeviceId.isEmpty || remoteDeviceId == myDeviceId) return;
+
+    _isEnforcingKick = true;
+    try {
+      await OfflineSyncService.clearAllUserCaches();
+      await Supabase.instance.client.auth.signOut();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_kGuest);
+      await prefs.remove(_kSetup);
+      await prefs.remove(_kName);
+      await prefs.remove(_kOjol);
+      await prefs.remove(_kAdmin);
+      if (mounted) {
+        state = UserPrefsState(
+          loaded: true,
+          languageCode: state.languageCode,
+          currencyCode: state.currencyCode,
+          themeMode: state.themeMode,
+          kickedByDeviceName: remoteDeviceName.isNotEmpty
+              ? remoteDeviceName
+              : 'Perangkat Lain',
+        );
+      }
+    } finally {
+      _isEnforcingKick = false;
     }
   }
 
@@ -174,9 +228,10 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
         languageCode: lang,
         currencyCode: curr,
         themeMode: theme,
+        clearKicked: true,
       );
     }
-    await syncCloudProfile(forceOverwriteRemote: true);
+    await syncCloudProfile(forceOverwriteRemote: true, claimDevice: true);
   }
 
   Future<void> updateProfile({
@@ -218,17 +273,38 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
     await syncCloudProfile(forceOverwriteRemote: true);
   }
 
-  Future<void> syncCloudProfile({bool forceOverwriteRemote = false}) async {
+  Future<void> syncCloudProfile({
+    bool forceOverwriteRemote = false,
+    bool claimDevice = false,
+  }) async {
     final client = Supabase.instance.client;
     final user = client.auth.currentUser;
     if (user == null) return;
 
     try {
+      final myDeviceId = await DeviceSessionService.getOrCreateDeviceId();
+      final myDeviceLabel = DeviceSessionService.getDeviceLabel();
+      final pendingClaim =
+          claimDevice || await DeviceSessionService.consumePendingDeviceClaim();
+
       final existing = await client
           .from('user_profiles')
           .select()
           .eq('user_id', user.id)
           .maybeSingle();
+
+      final remoteDeviceId =
+          (existing?['active_device_id'] as String?)?.trim() ?? '';
+      final remoteDeviceName =
+          (existing?['active_device_name'] as String?)?.trim() ?? '';
+
+      // Validasi 1 Akun = 1 Perangkat: jika bukan proses login baru dan device ID berbeda -> auto-logout!
+      if (!pendingClaim &&
+          remoteDeviceId.isNotEmpty &&
+          remoteDeviceId != myDeviceId) {
+        await handleRemoteDeviceTakeover(remoteDeviceId, remoteDeviceName);
+        return;
+      }
 
       final cloudName = (existing?['full_name'] as String?)?.trim() ?? '';
       final isAdmin = existing?['is_admin'] == true;
@@ -252,11 +328,21 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
         await prefs.setString(_kCurr, cloudCurr);
         await prefs.setString(_kPlan, cloudPlan);
 
-        await client.from('user_profiles').update({
+        final updateMap = <String, dynamic>{
           'email': user.email ?? '',
           'app_version': '1.0.0',
           'last_active_at': DateTime.now().toUtc().toIso8601String(),
-        }).eq('user_id', user.id);
+        };
+        if (pendingClaim || remoteDeviceId.isEmpty) {
+          updateMap['active_device_id'] = myDeviceId;
+          updateMap['active_device_name'] = myDeviceLabel;
+          updateMap['device_updated_at'] =
+              DateTime.now().toUtc().toIso8601String();
+        }
+        await client
+            .from('user_profiles')
+            .update(updateMap)
+            .eq('user_id', user.id);
 
         if (mounted) {
           state = state.copyWith(
@@ -268,6 +354,7 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
             languageCode: cloudLang,
             currencyCode: cloudCurr,
             planTier: cloudPlan,
+            clearKicked: true,
           );
         }
         return;
@@ -275,6 +362,16 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
 
       final hasCompletedOnboarding = state.isSetupDone || cloudName.isNotEmpty;
       if (!hasCompletedOnboarding) {
+        if (pendingClaim || remoteDeviceId.isEmpty) {
+          await client.from('user_profiles').upsert({
+            'user_id': user.id,
+            'email': user.email ?? '',
+            'active_device_id': myDeviceId,
+            'active_device_name': myDeviceLabel,
+            'device_updated_at': DateTime.now().toUtc().toIso8601String(),
+            'last_active_at': DateTime.now().toUtc().toIso8601String(),
+          });
+        }
         if (mounted) {
           state = state.copyWith(
             isGuestMode: false,
@@ -304,6 +401,9 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
         'country': existing?['country'] ?? 'Indonesia',
         'timezone': tzName,
         'app_version': '1.0.0',
+        'active_device_id': myDeviceId,
+        'active_device_name': myDeviceLabel,
+        'device_updated_at': DateTime.now().toUtc().toIso8601String(),
         'last_active_at': DateTime.now().toUtc().toIso8601String(),
       });
 
@@ -317,6 +417,7 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
           isAdmin: isAdmin,
           isSetupDone: true,
           fullName: resolvedName,
+          clearKicked: true,
         );
       }
     } catch (_) {}

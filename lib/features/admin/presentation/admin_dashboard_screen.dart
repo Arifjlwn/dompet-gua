@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../repositories/admin_repository.dart';
 import 'widgets/user_world_map_card.dart';
@@ -29,7 +30,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     super.dispose();
   }
 
-  Future<void> _saveBroadcast({bool clearAll = false}) async {
+  Future<void> _saveBroadcast(AppStrings tr, {bool clearAll = false}) async {
     setState(() {
       _savingStatus = true;
       _feedback = null;
@@ -49,16 +50,15 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       if (mounted) {
         setState(() {
           _savingStatus = false;
-          _feedback = clearAll
-              ? 'Maintenance dimatikan & seluruh banner pengumuman dibersihkan!'
-              : 'Status sistem & pengumuman berhasil diperbarui live!';
+          _feedback =
+              clearAll ? tr.bannerClearedMsg : tr.broadcastAppliedMsg;
         });
       }
     } catch (e) {
       if (mounted) {
         setState(() {
           _savingStatus = false;
-          _feedback = 'Gagal update status: $e';
+          _feedback = 'Error: $e';
         });
       }
     }
@@ -66,6 +66,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
     final usersAsync = ref.watch(adminUsersProvider);
     final sysStatus = ref.watch(systemStatusProvider).valueOrNull;
     final fmt = DateFormat('dd MMM, HH:mm');
@@ -80,15 +82,15 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     return Scaffold(
       appBar: AppBar(
         elevation: 0,
-        title: const Text('Admin Command Center',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+        title: Text(tr.adminCenterTitle,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
         actions: [
           IconButton(
             onPressed: () {
               ref.invalidate(adminUsersProvider);
               ref.invalidate(systemStatusProvider);
             },
-            icon: const Icon(Icons.refresh_rounded, color: AppColors.primary),
+            icon: Icon(Icons.refresh_rounded, color: pal.primary),
           ),
         ],
       ),
@@ -97,8 +99,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
           constraints: const BoxConstraints(maxWidth: 430),
           child: usersAsync.when(
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, _) =>
-                Center(child: Text('Gagal memuat data admin: $e')),
+            error: (e, _) => Center(child: Text('Error: $e')),
             data: (users) {
               final ojolUsers = users.where((u) => u.isOjol).length;
               return ListView(
@@ -106,10 +107,11 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 children: [
                   Row(
                     children: [
-                      _statBox('TOTAL PENGGUNA', '${users.length}',
-                          AppColors.primary),
+                      _statBox(
+                          pal, tr.totalUsersHeader, '${users.length}', pal.primary),
                       const SizedBox(width: 10),
-                      _statBox('MITRA OJOL', '$ojolUsers', AppColors.secondary),
+                      _statBox(pal, tr.ojolPartnersHeader, '$ojolUsers',
+                          pal.secondary),
                     ],
                   ),
                   const SizedBox(height: 14),
@@ -118,13 +120,12 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: AppColors.surface,
+                      color: pal.surface,
                       borderRadius: BorderRadius.circular(22),
                       border: Border.all(
-                        color: _isMaintenance
-                            ? AppColors.danger
-                            : AppColors.border,
+                        color: _isMaintenance ? pal.danger : pal.border,
                       ),
+                      boxShadow: pal.cardShadow,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -132,22 +133,22 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Expanded(
+                            Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'MODE MAINTENANCE GLOBAL',
+                                    tr.globalMaintenanceHeader,
                                     style: TextStyle(
-                                      color: AppColors.warning,
+                                      color: pal.warning,
                                       fontSize: 11,
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),
                                   Text(
-                                    'Kunci sementara akses user non-admin',
+                                    tr.globalMaintenanceSub,
                                     style: TextStyle(
-                                      color: AppColors.textSecondary,
+                                      color: pal.textSecondary,
                                       fontSize: 11,
                                     ),
                                   ),
@@ -155,7 +156,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                               ),
                             ),
                             Switch(
-                              activeThumbColor: AppColors.danger,
+                              activeThumbColor: pal.danger,
                               value: _isMaintenance,
                               onChanged: (v) =>
                                   setState(() => _isMaintenance = v),
@@ -165,13 +166,17 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                         const SizedBox(height: 12),
                         TextField(
                           controller: _titleCtrl,
-                          decoration: _dec('Judul Pengumuman'),
+                          style: TextStyle(color: pal.textPrimary),
+                          decoration:
+                              InputDecoration(labelText: tr.announcementTitleLabel),
                         ),
                         const SizedBox(height: 10),
                         TextField(
                           controller: _msgCtrl,
                           maxLines: 2,
-                          decoration: _dec('Isi Pesan Banner'),
+                          style: TextStyle(color: pal.textPrimary),
+                          decoration:
+                              InputDecoration(labelText: tr.announcementBodyLabel),
                         ),
                         const SizedBox(height: 12),
                         SizedBox(
@@ -179,17 +184,18 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                           height: 44,
                           child: ElevatedButton(
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.primary,
-                              foregroundColor: AppColors.background,
+                              backgroundColor: pal.primary,
+                              foregroundColor: const Color(0xFF090D16),
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12)),
                             ),
-                            onPressed:
-                                _savingStatus ? null : () => _saveBroadcast(),
+                            onPressed: _savingStatus
+                                ? null
+                                : () => _saveBroadcast(tr),
                             child: Text(
                               _savingStatus
-                                  ? 'Menerapkan...'
-                                  : 'Terapkan ke Semua Pengguna',
+                                  ? tr.savingText
+                                  : tr.applyBroadcastBtn,
                               style:
                                   const TextStyle(fontWeight: FontWeight.w800),
                             ),
@@ -201,17 +207,17 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                           height: 40,
                           child: OutlinedButton(
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.textSecondary,
-                              side: const BorderSide(color: AppColors.border),
+                              foregroundColor: pal.textSecondary,
+                              side: BorderSide(color: pal.border),
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12)),
                             ),
                             onPressed: _savingStatus
                                 ? null
-                                : () => _saveBroadcast(clearAll: true),
-                            child: const Text(
-                              'Normalisasi Server & Hapus Banner',
-                              style: TextStyle(
+                                : () => _saveBroadcast(tr, clearAll: true),
+                            child: Text(
+                              tr.clearBannerBtn,
+                              style: const TextStyle(
                                   fontSize: 12, fontWeight: FontWeight.w700),
                             ),
                           ),
@@ -220,8 +226,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                           const SizedBox(height: 8),
                           Text(
                             _feedback!,
-                            style: const TextStyle(
-                                color: AppColors.primary, fontSize: 11),
+                            style: TextStyle(color: pal.primary, fontSize: 11),
                           ),
                         ],
                       ],
@@ -229,9 +234,9 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'DAFTAR PENGGUNA (${users.length})',
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
+                    '${tr.registeredUsersHeader} (${users.length})',
+                    style: TextStyle(
+                      color: pal.textSecondary,
                       fontSize: 11,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 0.9,
@@ -242,22 +247,23 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                         margin: const EdgeInsets.only(bottom: 8),
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: AppColors.surface,
+                          color: pal.surface,
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: AppColors.border),
+                          border: Border.all(color: pal.border),
+                          boxShadow: pal.cardShadow,
                         ),
                         child: Row(
                           children: [
                             CircleAvatar(
                               radius: 18,
                               backgroundColor:
-                                  AppColors.primary.withValues(alpha: 0.18),
+                                  pal.primary.withValues(alpha: 0.16),
                               child: Text(
                                 u.fullName.isNotEmpty
                                     ? u.fullName[0].toUpperCase()
                                     : 'U',
-                                style: const TextStyle(
-                                  color: AppColors.primary,
+                                style: TextStyle(
+                                  color: pal.primary,
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
@@ -271,8 +277,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                                     '${u.fullName}${u.isAdmin ? ' (ADMIN)' : ''}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        color: Colors.white,
+                                    style: TextStyle(
+                                        color: pal.textPrimary,
                                         fontWeight: FontWeight.w800,
                                         fontSize: 13),
                                   ),
@@ -280,14 +286,14 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                                     '${u.email} • ${u.city}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        color: AppColors.textSecondary,
+                                    style: TextStyle(
+                                        color: pal.textSecondary,
                                         fontSize: 11),
                                   ),
                                   Text(
-                                    'Aktif: ${fmt.format(u.lastActiveAt.toLocal())} • ${u.isOjol ? 'Mode Ojol' : 'Umum'}',
-                                    style: const TextStyle(
-                                        color: AppColors.textSecondary,
+                                    '${fmt.format(u.lastActiveAt.toLocal())} • ${u.isOjol ? tr.ojolModeTag : tr.generalModeTag}',
+                                    style: TextStyle(
+                                        color: pal.textSecondary,
                                         fontSize: 10),
                                   ),
                                 ],
@@ -305,21 +311,22 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     );
   }
 
-  Widget _statBox(String label, String val, Color color) {
+  Widget _statBox(AppPalette pal, String label, String val, Color color) {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: pal.surface,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: pal.border),
+          boxShadow: pal.cardShadow,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(label,
-                style: const TextStyle(
-                    color: AppColors.textSecondary,
+                style: TextStyle(
+                    color: pal.textSecondary,
                     fontSize: 10,
                     fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
@@ -331,14 +338,4 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       ),
     );
   }
-
-  InputDecoration _dec(String label) => InputDecoration(
-        labelText: label,
-        filled: true,
-        fillColor: AppColors.surfaceLight,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.border),
-        ),
-      );
 }

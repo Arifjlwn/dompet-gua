@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/widgets/dompet_gua_logo.dart';
 import '../models/system_status_model.dart';
 import '../providers/auth_provider.dart';
@@ -17,15 +18,16 @@ class MaintenanceScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
     final title = status.bannerTitle.trim().isNotEmpty
         ? status.bannerTitle
-        : 'Pemeliharaan Sistem Sedang Berlangsung';
+        : tr.maintenanceDefaultTitle;
     final msg = status.bannerMessage.trim().isNotEmpty
         ? status.bannerMessage
-        : 'Kami sedang melakukan peningkatan layanan server & keamanan. Silakan coba beberapa saat lagi.';
+        : tr.maintenanceDefaultMsg;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -38,18 +40,18 @@ class MaintenanceScreen extends ConsumerWidget {
                 width: 72,
                 height: 72,
                 decoration: BoxDecoration(
-                  color: AppColors.warning.withValues(alpha: 0.16),
+                  color: pal.warning.withValues(alpha: 0.16),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.engineering_rounded,
-                    color: AppColors.warning, size: 36),
+                child: Icon(Icons.engineering_rounded,
+                    color: pal.warning, size: 36),
               ),
               const SizedBox(height: 20),
               Text(
                 title,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: pal.textPrimary,
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
                 ),
@@ -58,8 +60,8 @@ class MaintenanceScreen extends ConsumerWidget {
               Text(
                 msg,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
+                style: TextStyle(
+                  color: pal.textSecondary,
                   fontSize: 13,
                   height: 1.5,
                 ),
@@ -70,27 +72,27 @@ class MaintenanceScreen extends ConsumerWidget {
                 height: 48,
                 child: ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: AppColors.background,
+                    backgroundColor: pal.primary,
+                    foregroundColor: const Color(0xFF090D16),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14)),
                   ),
                   onPressed: () => ref.invalidate(systemStatusProvider),
                   icon: const Icon(Icons.refresh_rounded, size: 18),
-                  label: const Text('Cek Status Server Lagi',
-                      style: TextStyle(fontWeight: FontWeight.w800)),
+                  label: Text(tr.retryServerBtn,
+                      style: const TextStyle(fontWeight: FontWeight.w800)),
                 ),
               ),
               if (onAdminLoginTap != null) ...[
                 const SizedBox(height: 10),
                 TextButton.icon(
                   onPressed: onAdminLoginTap,
-                  icon: const Icon(Icons.admin_panel_settings_outlined,
-                      size: 16, color: AppColors.textSecondary),
-                  label: const Text(
-                    'Akses Login Admin',
+                  icon: Icon(Icons.admin_panel_settings_outlined,
+                      size: 16, color: pal.textSecondary),
+                  label: Text(
+                    tr.adminLoginBypassBtn,
                     style: TextStyle(
-                      color: AppColors.textSecondary,
+                      color: pal.textSecondary,
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                     ),

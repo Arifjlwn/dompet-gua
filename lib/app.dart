@@ -3,11 +3,13 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/constants/app_colors.dart';
 import 'core/constants/app_icons.dart';
 import 'core/localization/app_strings.dart';
 import 'core/providers/user_prefs_provider.dart';
 import 'core/services/app_update_service.dart';
+import 'core/services/device_session_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/utils/cycle_date_helper.dart';
 import 'core/widgets/app_svg_icon.dart';
@@ -81,6 +83,7 @@ class _RootNavigationGate extends ConsumerStatefulWidget {
 class _RootNavigationGateState extends ConsumerState<_RootNavigationGate>
     with WidgetsBindingObserver {
   String? _lastSyncedUserId;
+  RealtimeChannel? _deviceGuardChannel;
   DateTime? _pausedAt;
   bool _adminBypassToLogin = false;
 
@@ -92,8 +95,34 @@ class _RootNavigationGateState extends ConsumerState<_RootNavigationGate>
 
   @override
   void dispose() {
+    _detachDeviceWatcher();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _attachDeviceWatcher(String userId) {
+    _detachDeviceWatcher();
+    _deviceGuardChannel = DeviceSessionService.watchUserDevice(
+      userId: userId,
+      onRemoteDeviceChanged: (remoteId, remoteName) async {
+        await ref
+            .read(userPrefsProvider.notifier)
+            .handleRemoteDeviceTakeover(remoteId, remoteName);
+        if (mounted) {
+          ref.invalidate(walletsProvider);
+          ref.invalidate(transactionsProvider);
+          ref.invalidate(installmentsProvider);
+          ref.invalidate(settingsProvider);
+        }
+      },
+    );
+  }
+
+  void _detachDeviceWatcher() {
+    if (_deviceGuardChannel != null) {
+      Supabase.instance.client.removeChannel(_deviceGuardChannel!);
+      _deviceGuardChannel = null;
+    }
   }
 
   @override
@@ -102,6 +131,9 @@ class _RootNavigationGateState extends ConsumerState<_RootNavigationGate>
       _pausedAt = DateTime.now();
     } else if (state == AppLifecycleState.resumed) {
       ref.invalidate(systemStatusProvider);
+      if (Supabase.instance.client.auth.currentSession != null) {
+        ref.read(userPrefsProvider.notifier).syncCloudProfile();
+      }
       if (_pausedAt != null) {
         final elapsed = DateTime.now().difference(_pausedAt!);
         _pausedAt = null;
@@ -129,6 +161,7 @@ class _RootNavigationGateState extends ConsumerState<_RootNavigationGate>
     if (currentUserId != null && _lastSyncedUserId != currentUserId) {
       _lastSyncedUserId = currentUserId;
       _adminBypassToLogin = false;
+      _attachDeviceWatcher(currentUserId);
       Future.microtask(() async {
         await ref.read(userPrefsProvider.notifier).syncCloudProfile();
         ref.invalidate(walletsProvider);
@@ -137,8 +170,9 @@ class _RootNavigationGateState extends ConsumerState<_RootNavigationGate>
         ref.invalidate(settingsProvider);
         ref.invalidate(systemStatusProvider);
       });
-    } else if (currentUserId == null) {
+    } else if (currentUserId == null && _lastSyncedUserId != null) {
       _lastSyncedUserId = null;
+      _detachDeviceWatcher();
     }
 
     if (sysStatus != null && sysStatus.isMaintenance && !prefs.isAdmin) {

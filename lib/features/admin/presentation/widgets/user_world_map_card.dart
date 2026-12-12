@@ -1,29 +1,33 @@
 import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../models/admin_user_model.dart';
 
-class UserWorldMapCard extends StatefulWidget {
+class UserWorldMapCard extends ConsumerStatefulWidget {
   final List<AdminUserModel> users;
   const UserWorldMapCard({super.key, required this.users});
 
   @override
-  State<UserWorldMapCard> createState() => _UserWorldMapCardState();
+  ConsumerState<UserWorldMapCard> createState() => _UserWorldMapCardState();
 }
 
-class _UserWorldMapCardState extends State<UserWorldMapCard> {
+class _UserWorldMapCardState extends ConsumerState<UserWorldMapCard> {
   final MapController _mapCtrl = MapController();
 
   static const LatLng _indonesiaCenter = LatLng(-2.4, 117.5);
 
-  // Matrix dark-mode dingin untuk OpenStreetMap tanpa perlu API key
-  static const ColorFilter _darkMapFilter = ColorFilter.matrix(<double>[
-    -0.25, -0.50, -0.10, 0, 225,
-    -0.26, -0.52, -0.10, 0, 235,
-    -0.24, -0.48, -0.10, 0, 242,
-    0, 0, 0, 1, 0,
-  ]);
+  static const String _darkBaseTiles =
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+  static const String _darkLabelTiles =
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}';
+
+  static const String _lightBaseTiles =
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+  static const String _lightLabelTiles =
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}';
 
   LatLng _coordsForUser(AdminUserModel u, int index) {
     final city = u.city.toLowerCase();
@@ -57,8 +61,10 @@ class _UserWorldMapCardState extends State<UserWorldMapCard> {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
     final users = widget.users;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     final regionCounts = <String, int>{};
     for (final u in users) {
       final label = '${u.city}, ${u.country}';
@@ -67,12 +73,17 @@ class _UserWorldMapCardState extends State<UserWorldMapCard> {
     final sortedRegions = regionCounts.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
 
+    final tileProvider = NetworkTileProvider(
+      headers: const {'User-Agent': 'DompetGua/1.0 (id.dompetgua)'},
+    );
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: pal.surface,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: pal.border),
+        boxShadow: pal.cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -80,15 +91,14 @@ class _UserWorldMapCardState extends State<UserWorldMapCard> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Row(
+              Row(
                 children: [
-                  Icon(Icons.public_rounded,
-                      color: AppColors.primary, size: 16),
-                  SizedBox(width: 6),
+                  Icon(Icons.public_rounded, color: pal.primary, size: 16),
+                  const SizedBox(width: 6),
                   Text(
-                    'PETA SEBARAN PENGGUNA',
+                    tr.userMapHeader,
                     style: TextStyle(
-                      color: AppColors.textSecondary,
+                      color: pal.textSecondary,
                       fontSize: 10,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 0.9,
@@ -100,13 +110,13 @@ class _UserWorldMapCardState extends State<UserWorldMapCard> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.16),
+                  color: pal.primary.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  '${sortedRegions.length} Wilayah',
-                  style: const TextStyle(
-                    color: AppColors.primary,
+                  '${sortedRegions.length} ${tr.regionsUnit}',
+                  style: TextStyle(
+                    color: pal.primary,
                     fontSize: 10,
                     fontWeight: FontWeight.w800,
                   ),
@@ -133,14 +143,13 @@ class _UserWorldMapCardState extends State<UserWorldMapCard> {
                     children: [
                       TileLayer(
                         urlTemplate:
-                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                        userAgentPackageName: 'id.dompetgua',
-                        tileBuilder: isDark
-                            ? (context, tileWidget, tile) => ColorFiltered(
-                                  colorFilter: _darkMapFilter,
-                                  child: tileWidget,
-                                )
-                            : null,
+                            pal.isDark ? _darkBaseTiles : _lightBaseTiles,
+                        tileProvider: tileProvider,
+                      ),
+                      TileLayer(
+                        urlTemplate:
+                            pal.isDark ? _darkLabelTiles : _lightLabelTiles,
+                        tileProvider: tileProvider,
                       ),
                       MarkerLayer(
                         markers: List.generate(users.length, (i) {
@@ -153,11 +162,10 @@ class _UserWorldMapCardState extends State<UserWorldMapCard> {
                               message: '${u.fullName} (${u.city})',
                               child: Container(
                                 decoration: BoxDecoration(
-                                  color:
-                                      AppColors.primary.withValues(alpha: 0.28),
+                                  color: pal.primary.withValues(alpha: 0.28),
                                   shape: BoxShape.circle,
                                   border: Border.all(
-                                    color: AppColors.primary,
+                                    color: pal.primary,
                                     width: 1.8,
                                   ),
                                 ),
@@ -165,8 +173,8 @@ class _UserWorldMapCardState extends State<UserWorldMapCard> {
                                 child: Container(
                                   width: 10,
                                   height: 10,
-                                  decoration: const BoxDecoration(
-                                    color: Color(0xFF6EE7B7),
+                                  decoration: BoxDecoration(
+                                    color: pal.primary,
                                     shape: BoxShape.circle,
                                   ),
                                 ),
@@ -182,18 +190,18 @@ class _UserWorldMapCardState extends State<UserWorldMapCard> {
                     bottom: 8,
                     child: Column(
                       children: [
-                        _mapBtn(Icons.my_location_rounded, () {
+                        _mapBtn(pal, Icons.my_location_rounded, () {
                           _mapCtrl.move(_indonesiaCenter, 4.1);
                         }),
                         const SizedBox(height: 6),
-                        _mapBtn(Icons.add_rounded, () {
+                        _mapBtn(pal, Icons.add_rounded, () {
                           _mapCtrl.move(
                             _mapCtrl.camera.center,
                             (_mapCtrl.camera.zoom + 1.2).clamp(2.0, 16.0),
                           );
                         }),
                         const SizedBox(height: 6),
-                        _mapBtn(Icons.remove_rounded, () {
+                        _mapBtn(pal, Icons.remove_rounded, () {
                           _mapCtrl.move(
                             _mapCtrl.camera.center,
                             (_mapCtrl.camera.zoom - 1.2).clamp(2.0, 16.0),
@@ -222,15 +230,15 @@ class _UserWorldMapCardState extends State<UserWorldMapCard> {
                       children: [
                         Text(
                           e.key,
-                          style: const TextStyle(
-                              color: Colors.white,
+                          style: TextStyle(
+                              color: pal.textPrimary,
                               fontSize: 12,
                               fontWeight: FontWeight.w700),
                         ),
                         Text(
-                          '${e.value} user (${(ratio * 100).toStringAsFixed(0)}%)',
-                          style: const TextStyle(
-                              color: AppColors.primary,
+                          '${e.value} ${tr.usersUnit} (${(ratio * 100).toStringAsFixed(0)}%)',
+                          style: TextStyle(
+                              color: pal.primary,
                               fontSize: 11,
                               fontWeight: FontWeight.w800),
                         ),
@@ -242,9 +250,8 @@ class _UserWorldMapCardState extends State<UserWorldMapCard> {
                       child: LinearProgressIndicator(
                         value: ratio,
                         minHeight: 4,
-                        backgroundColor: AppColors.surfaceLight,
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                            AppColors.primary),
+                        backgroundColor: pal.surfaceLight,
+                        valueColor: AlwaysStoppedAnimation<Color>(pal.primary),
                       ),
                     ),
                   ],
@@ -257,7 +264,7 @@ class _UserWorldMapCardState extends State<UserWorldMapCard> {
     );
   }
 
-  Widget _mapBtn(IconData icon, VoidCallback onTap) {
+  Widget _mapBtn(AppPalette pal, IconData icon, VoidCallback onTap) {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
@@ -265,11 +272,11 @@ class _UserWorldMapCardState extends State<UserWorldMapCard> {
         width: 32,
         height: 32,
         decoration: BoxDecoration(
-          color: AppColors.surface.withValues(alpha: 0.92),
+          color: pal.surface.withValues(alpha: 0.92),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: pal.border),
         ),
-        child: Icon(icon, size: 16, color: Colors.white),
+        child: Icon(icon, size: 16, color: pal.textPrimary),
       ),
     );
   }

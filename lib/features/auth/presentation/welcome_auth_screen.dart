@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/user_prefs_provider.dart';
 import '../../../core/widgets/dompet_gua_logo.dart';
 import '../providers/auth_provider.dart';
@@ -30,7 +31,7 @@ class _WelcomeAuthScreenState extends ConsumerState<WelcomeAuthScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _errorMsg = 'Gagal membuka login Google: $e';
+        _errorMsg = 'Error: $e';
       });
     }
   }
@@ -41,15 +42,93 @@ class _WelcomeAuthScreenState extends ConsumerState<WelcomeAuthScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
+    final kickedDevice = ref.watch(
+      userPrefsProvider.select((s) => s.kickedByDeviceName),
+    );
+
     return Scaffold(
-      backgroundColor: AppColors.background,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(22, 16, 22, 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const DompetGuaLogo(),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const DompetGuaLogo(),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: pal.surfaceLight,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: pal.border),
+                    ),
+                    child: Text(
+                      tr.singleDeviceBadge,
+                      style: TextStyle(
+                        color: pal.textSecondary,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (kickedDevice != null) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: pal.danger.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: pal.danger),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.phonelink_erase_rounded,
+                          color: pal.danger, size: 20),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              tr.kickedDeviceTitle,
+                              style: TextStyle(
+                                color: pal.danger,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              tr.kickedDeviceBody(kickedDevice),
+                              style: TextStyle(
+                                color: pal.textPrimary,
+                                fontSize: 11,
+                                height: 1.35,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      InkWell(
+                        onTap: () => ref
+                            .read(userPrefsProvider.notifier)
+                            .clearKickedNotice(),
+                        child: Icon(Icons.close_rounded,
+                            size: 16, color: pal.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 10),
               const FintechHeroArt(),
               const SizedBox(height: 10),
@@ -57,15 +136,14 @@ class _WelcomeAuthScreenState extends ConsumerState<WelcomeAuthScreen> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.15),
+                  color: pal.primary.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                      color: AppColors.primary.withValues(alpha: 0.4)),
+                  border: Border.all(color: pal.primary.withValues(alpha: 0.4)),
                 ),
-                child: const Text(
-                  'SMART PERSONAL FINTECH',
+                child: Text(
+                  tr.smartFintechBadge,
                   style: TextStyle(
-                    color: AppColors.primary,
+                    color: pal.primary,
                     fontSize: 10,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.9,
@@ -73,20 +151,20 @@ class _WelcomeAuthScreenState extends ConsumerState<WelcomeAuthScreen> {
                 ),
               ),
               const SizedBox(height: 10),
-              const Text(
-                'Kendalikan Arus Kas, Cicilan & Target Harian.',
+              Text(
+                tr.welcomeHeadline,
                 style: TextStyle(
-                  color: Colors.white,
+                  color: pal.textPrimary,
                   fontSize: 23,
                   fontWeight: FontWeight.w900,
                   height: 1.22,
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Pantau saldo bank, e-wallet, limit PayLater, dan jadwal angsuran dalam satu layar—bisa dipakai dengan akun Google maupun tanpa login.',
+              Text(
+                tr.welcomeSubheadline,
                 style: TextStyle(
-                  color: AppColors.textSecondary,
+                  color: pal.textSecondary,
                   fontSize: 12,
                   height: 1.45,
                 ),
@@ -98,14 +176,13 @@ class _WelcomeAuthScreenState extends ConsumerState<WelcomeAuthScreen> {
                   margin: const EdgeInsets.only(bottom: 10),
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: AppColors.danger.withValues(alpha: 0.15),
+                    color: pal.danger.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.danger),
+                    border: Border.all(color: pal.danger),
                   ),
                   child: Text(
                     _errorMsg!,
-                    style:
-                        const TextStyle(color: AppColors.danger, fontSize: 11),
+                    style: TextStyle(color: pal.danger, fontSize: 11),
                   ),
                 ),
               ],
@@ -114,8 +191,8 @@ class _WelcomeAuthScreenState extends ConsumerState<WelcomeAuthScreen> {
                 height: 50,
                 child: ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: AppColors.background,
+                    backgroundColor: pal.primary,
+                    foregroundColor: const Color(0xFF090D16),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(15)),
                   ),
@@ -125,13 +202,11 @@ class _WelcomeAuthScreenState extends ConsumerState<WelcomeAuthScreen> {
                           width: 18,
                           height: 18,
                           child: CircularProgressIndicator(
-                              strokeWidth: 2.2, color: AppColors.background),
+                              strokeWidth: 2.2, color: Color(0xFF090D16)),
                         )
                       : const Icon(Icons.g_mobiledata_rounded, size: 28),
                   label: Text(
-                    _loading
-                        ? 'Menghubungkan...'
-                        : 'Masuk dengan Google (Cloud Sync)',
+                    _loading ? tr.savingText : tr.loginGoogleCloudBtn,
                     style: const TextStyle(
                         fontSize: 14, fontWeight: FontWeight.w800),
                   ),
@@ -143,17 +218,18 @@ class _WelcomeAuthScreenState extends ConsumerState<WelcomeAuthScreen> {
                 height: 46,
                 child: OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+                    foregroundColor: pal.textPrimary,
+                    side: BorderSide(color: pal.border),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(15)),
                   ),
                   onPressed: _loading ? null : _handleGuestMode,
-                  icon: const Icon(Icons.smartphone_rounded,
-                      size: 18, color: AppColors.textSecondary),
-                  label: const Text(
-                    'Lanjut Tanpa Login (Simpan di HP Saja)',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  icon: Icon(Icons.smartphone_rounded,
+                      size: 18, color: pal.textSecondary),
+                  label: Text(
+                    tr.continueLocalBtn,
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w700),
                   ),
                 ),
               ),
