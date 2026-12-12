@@ -45,7 +45,7 @@ class NfcCardReaderService {
         } catch (_) {
           await NfcManager.instance.stopSession();
           onError(
-            'Kartu bergeser saat dibaca. Tahan kartu 1-2 detik di belakang HP.',
+            'Kartu bergeser saat dibaca. Tahan kartu 2 detik di belakang HP.',
           );
         }
       },
@@ -60,9 +60,10 @@ class NfcCardReaderService {
   }
 
   Future<NfcCardInfo?> _parseTag(NfcTag tag) async {
+    final techs = tag.data.keys.join(',');
     final isoDep = IsoDep.from(tag);
     if (isoDep != null) {
-      final emoney = await _tryMandiriEmoney(isoDep);
+      final emoney = await _tryMandiriEmoney(isoDep, techs);
       if (emoney != null) return emoney;
 
       final flazz = await _tryBcaFlazz(isoDep);
@@ -85,7 +86,7 @@ class NfcCardReaderService {
   }
 
   // 1. MANDIRI E-MONEY
-  Future<NfcCardInfo?> _tryMandiriEmoney(IsoDep isoDep) async {
+  Future<NfcCardInfo?> _tryMandiriEmoney(IsoDep isoDep, String techs) async {
     final aid8 = [
       0x00, 0xA4, 0x04, 0x00, 0x08,
       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
@@ -95,10 +96,8 @@ class NfcCardReaderService {
       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
     ];
 
-    var activeAid = aid8;
     var sel = await _sendAuto(isoDep, aid8);
     if (!_isOk(sel)) {
-      activeAid = aid11;
       sel = await _sendAuto(isoDep, aid11);
       if (!_isOk(sel)) return null;
     }
@@ -115,7 +114,9 @@ class NfcCardReaderService {
     final logResult = await _discoverMandiriLogs(
       isoDep: isoDep,
       currentBalance: balance,
-      mainAid: activeAid,
+      techs: techs,
+      infoRes: infoRes,
+      balRes: balRes,
     );
 
     return NfcCardInfo(
@@ -131,122 +132,125 @@ class NfcCardReaderService {
   Future<({List<NfcTransactionItem> items, String debugLog})> _discoverMandiriLogs({
     required IsoDep isoDep,
     required int currentBalance,
-    required List<int> mainAid,
+    required String techs,
+    required Uint8List infoRes,
+    required Uint8List balRes,
   }) async {
     final diag = StringBuffer();
-    diag.writeln('BAL:$currentBalance');
+    diag.writeln('TECHS:$techs BAL:$currentBalance');
 
     final rawRecords = <Uint8List>[];
     String? matchedSource;
-    final notes = <String>[];
+    final infoHex = _hex(infoRes);
+    final balHex = _hex(balRes);
 
-    // 1. Probe SELECT FILE (00 A4 dengan P1=0x02, 0x00, 0x01) sebelum READ RECORD (00 B2)
-    final candidateFids = <List<int>>[
-      for (int i = 0; i <= 0x10; i++) [0x00, i],
-      [0x01, 0x00], [0x01, 0x01], [0x01, 0x02], [0x01, 0x03],
-      [0x10, 0x00], [0x10, 0x01], [0x10, 0x02], [0x10, 0x03],
-      [0xEF, 0x01], [0xEF, 0x02], [0xEF, 0x03], [0xEF, 0x04],
+    // 1. Cek apakah B3 / B5 / B8 berubah saat P1 atau P2 diganti
+    final b3p1 = await _sendAuto(isoDep, [0x00, 0xB3, 0x01, 0x00, 0x3F]);
+    final b3p2 = await _sendAuto(isoDep, [0x00, 0xB3, 0x00, 0x01, 0x3F]);
+    final b5p1 = await _sendAuto(isoDep, [0x00, 0xB5, 0x01, 0x00, 0x0A]);
+    final b8p0 = await _sendAuto(isoDep, [0x00, 0xB8, 0x00, 0x00, 0x3F]);
+    final b8p1 = await _sendAuto(isoDep, [0x00, 0xB8, 0x01, 0x00, 0x3F]);
+
+    diag.writeln(
+      'DIFF B3p1:${_hex(b3p1) != infoHex} B3p2:${_hex(b3p2) != infoHex} '
+      'B5p1:${_sw(b5p1)}(${_hex(b5p1) != balHex}) '
+      'B8p0:${_sw(b8p0)}(L=${b8p0.length}) B8p1:${_sw(b8p1)}(L=${b8p1.length})',
+    );
+    if (_hex(b3p1) != infoHex && _isOk(b3p1)) {
+      diag.writeln('B3P1_HEX:${_hex(b3p1)}');
+    }
+    if (_hex(b3p2) != infoHex && _isOk(b3p2)) {
+      diag.writeln('B3P2_HEX:${_hex(b3p2)}');
+    }
+    if (_isNonZeroOkData(b8p0, minPayload: 4)) {
+      diag.writeln('B8P0_HEX:${_hex(b8p0)}');
+    }
+    if (_isNonZeroOkData(b8p1, minPayload: 4)) {
+      diag.writeln('B8P1_HEX:${_hex(b8p1)}');
+    }
+
+    // 2. Uji variasi B2 (P1=00 dan Case 3/4 dengan Lc=01)
+    final b2Notes = <String>[];
+    const b2Probes = <List<int>>[
+      [0x00, 0xB2, 0x00, 0x00, 0x00],
+      [0x00, 0xB2, 0x00, 0x04, 0x00],
+      [0x00, 0xB2, 0x00, 0x00, 0x1D],
+      [0x00, 0xB2, 0x00, 0x00, 0x01, 0x00],
+      [0x00, 0xB2, 0x00, 0x00, 0x01, 0x01],
     ];
-
-    for (final p1Sel in [0x02, 0x00, 0x01]) {
-      for (final fid in candidateFids) {
-        final s = await _sendAuto(isoDep, [0x00, 0xA4, p1Sel, 0x00, 0x02, fid[0], fid[1]]);
-        final swSel = _sw(s);
-        if (_isOk(s)) {
-          final fidHex = '${_bHex(fid[0])}${_bHex(fid[1])}';
-          notes.add('SEL_${_bHex(p1Sel)}_$fidHex:OK');
-
-          // Coba baca record dari EF yang baru dipilih
-          for (final le in [0x00, 0x1D, 0x17, 0x10]) {
-            final r1 = await _sendAuto(isoDep, [0x00, 0xB2, 0x01, 0x04, le]);
-            if (_isNonZeroOkData(r1, minPayload: 10)) {
-              matchedSource = 'SEL($p1Sel,$fidHex) B2 Le=${_bHex(le)}';
-              rawRecords.add(r1.sublist(0, r1.length - 2));
-              for (int rec = 2; rec <= 20; rec++) {
-                final rn = await _sendAuto(isoDep, [0x00, 0xB2, rec, 0x04, le]);
-                if (!_isNonZeroOkData(rn, minPayload: 10)) break;
-                rawRecords.add(rn.sublist(0, rn.length - 2));
-              }
-              break;
-            }
-          }
-          if (rawRecords.isNotEmpty) break;
-
-          // Coba READ BINARY pada EF tersebut
-          final rb = await _sendAuto(isoDep, [0x00, 0xB0, 0x00, 0x00, 0x00]);
-          if (_isNonZeroOkData(rb, minPayload: 10)) {
-            matchedSource = 'SEL($p1Sel,$fidHex) B0';
-            rawRecords.add(rb.sublist(0, rb.length - 2));
-            break;
-          }
-        } else if (swSel != '6A82' && swSel != '6A86' && swSel != '6D00' && swSel != 'EMPTY') {
-          notes.add('SEL_${_bHex(p1Sel)}_${_bHex(fid[0])}${_bHex(fid[1])}:$swSel');
-        }
+    for (int i = 0; i < b2Probes.length; i++) {
+      final r = await _sendAuto(isoDep, b2Probes[i]);
+      b2Notes.add('v$i:${_sw(r)}(L=${r.length})');
+      if (_isNonZeroOkData(r, minPayload: 10)) {
+        matchedSource = 'B2_v$i';
+        rawRecords.add(r.sublist(0, r.length - 2));
+        break;
       }
-      if (rawRecords.isNotEmpty) break;
     }
+    diag.writeln('B2:${b2Notes.join(",")}');
 
-    // Kembalikan konteks ke AID utama
-    await _sendAuto(isoDep, mainAid);
-
-    // 2. Uji mode P2 berbeda pada 00 B2 (0x00..0x07)
+    // 3. Peta lengkap semua INS aman pada CLA=0x00 (1 APDU cepat per INS)
     if (rawRecords.isEmpty) {
-      for (int p2 = 0x00; p2 <= 0x07; p2++) {
-        final r = await _sendAuto(isoDep, [0x00, 0xB2, 0x01, p2, 0x00]);
-        final sw = _sw(r);
-        if (_isNonZeroOkData(r, minPayload: 10)) {
-          matchedSource = 'B2 01 ${_bHex(p2)}';
-          rawRecords.add(r.sublist(0, r.length - 2));
-          for (int rec = 2; rec <= 20; rec++) {
-            final rn = await _sendAuto(isoDep, [0x00, 0xB2, rec, p2, 0x00]);
+      const skipIns = {
+        0x04, 0x20, 0x24, 0x2C, 0x44,
+        0x82, 0x84, 0x88, 0xA4, 0xB3, 0xB5,
+        0xD0, 0xD2, 0xD6, 0xDA, 0xDB, 0xDC, 0xDE,
+        0xE4, 0xE6, 0xE8,
+      };
+      final hits = <String>[];
+      int scanned = 0;
+      int consecutiveEmpty = 0;
+
+      for (int ins = 0x00; ins <= 0xFF; ins++) {
+        if (skipIns.contains(ins)) continue;
+        final res = await _send(isoDep, [0x00, ins, 0x00, 0x00, 0x00]);
+        if (res.isEmpty) {
+          consecutiveEmpty++;
+          if (consecutiveEmpty >= 3) break;
+          continue;
+        }
+        consecutiveEmpty = 0;
+        scanned++;
+
+        final sw = _sw(res);
+        if (sw == '6D00' || sw == '6E00') continue;
+
+        hits.add('${_bHex(ins)}:$sw(L=${res.length})');
+
+        if (_isNonZeroOkData(res, minPayload: 10)) {
+          final firstBody = res.sublist(0, res.length - 2);
+          matchedSource = 'INS_${_bHex(ins)}';
+          rawRecords.add(firstBody);
+          for (int rec = 1; rec <= 20; rec++) {
+            final rn = await _sendAuto(isoDep, [0x00, ins, rec, 0x00, 0x00]);
             if (!_isNonZeroOkData(rn, minPayload: 10)) break;
-            rawRecords.add(rn.sublist(0, rn.length - 2));
+            final body = rn.sublist(0, rn.length - 2);
+            if (_hex(body) == _hex(firstBody)) break;
+            rawRecords.add(body);
           }
           break;
-        } else if (sw != '6985' && sw != 'EMPTY') {
-          notes.add('B2_01_${_bHex(p2)}:$sw');
         }
       }
+
+      diag.writeln('SCAN:$scanned HITS:${hits.isEmpty ? "NONE" : hits.join(",")}');
     }
 
-    // 3. Uji READ BINARY berbasis SFI (00 B0 81..9E)
+    // 4. Cek CLA 0x80 dan 0x90 cepat
     if (rawRecords.isEmpty) {
-      for (int sfi = 1; sfi <= 30; sfi++) {
-        final p1 = 0x80 | sfi;
-        final r = await _sendAuto(isoDep, [0x00, 0xB0, p1, 0x00, 0x00]);
-        final sw = _sw(r);
-        if (_isNonZeroOkData(r, minPayload: 10)) {
-          matchedSource = 'B0 SFI=$sfi';
-          rawRecords.add(r.sublist(0, r.length - 2));
-          break;
-        } else if (sw != '6985' && sw != '6A82' && sw != '6D00' && sw != 'EMPTY') {
-          notes.add('B0_${_bHex(p1)}:$sw');
+      final claHits = <String>[];
+      for (final cla in [0x80, 0x90, 0xA0, 0xB0]) {
+        for (final ins in [0xB2, 0xB3, 0xB5, 0xB6, 0xB8, 0xCA, 0xF0, 0xF2, 0x32, 0x5C]) {
+          final res = await _send(isoDep, [cla, ins, 0x00, 0x00, 0x00]);
+          if (res.isEmpty) break;
+          final sw = _sw(res);
+          if (sw != '6D00' && sw != '6E00') {
+            claHits.add('${_bHex(cla)}_${_bHex(ins)}:$sw');
+          }
         }
       }
-    }
-
-    // 4. Uji variasi P1/P2 pada B3 dan B8 (karena B3 & B8 terbukti aktif)
-    if (rawRecords.isEmpty) {
-      for (final p1 in [0x01, 0x02, 0x03]) {
-        final r3 = await _sendAuto(isoDep, [0x00, 0xB3, p1, 0x00, 0x00]);
-        if (_sw(r3) != '6A86' && _sw(r3) != 'EMPTY') {
-          notes.add('B3_${_bHex(p1)}00:${_sw(r3)}(L=${r3.length})');
-        }
+      if (claHits.isNotEmpty) {
+        diag.writeln('CLA_HITS:${claHits.join(",")}');
       }
-      for (final p2 in [0x03, 0x05, 0x08, 0x10]) {
-        final r8 = await _sendAuto(isoDep, [0x00, 0xB8, 0x00, p2, 0x00]);
-        if (_isNonZeroOkData(r8, minPayload: 10)) {
-          matchedSource = 'B8 00 ${_bHex(p2)}';
-          rawRecords.add(r8.sublist(0, r8.length - 2));
-          break;
-        } else if (_sw(r8) != '9000' && _sw(r8) != 'EMPTY') {
-          notes.add('B8_00_${_bHex(p2)}:${_sw(r8)}');
-        }
-      }
-    }
-
-    if (notes.isNotEmpty) {
-      diag.writeln('NOTES: ${notes.take(15).join(", ")}');
     }
 
     if (matchedSource != null) {
