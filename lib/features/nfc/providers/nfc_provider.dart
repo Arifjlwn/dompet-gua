@@ -136,7 +136,9 @@ class NfcNotifier extends StateNotifier<NfcState> {
           .eq('is_archived', false)
           .eq('wallet_type', 'nfc_card');
 
-      final nfcWallets = List>.from(res as List);
+      final nfcWallets = [
+        for (final e in res as List) Map<String, dynamic>.from(e as Map),
+      ];
       final digits = scanned.cardNumber.replaceAll(RegExp(r'[^0-9]'), '');
       final last4 = digits.length >= 4 ? digits.substring(digits.length - 4) : '';
       final providerLower = scanned.provider.displayName.toLowerCase();
@@ -199,7 +201,9 @@ class NfcNotifier extends StateNotifier<NfcState> {
           .order('created_at', ascending: false)
           .limit(30);
 
-      final existingTxs = List>.from(existingRows as List);
+      final existingTxs = [
+        for (final e in existingRows as List) Map<String, dynamic>.from(e as Map),
+      ];
       int syncedCount = 0;
 
       if (delta != 0 && chipTxs.isNotEmpty) {
