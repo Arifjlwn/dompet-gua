@@ -22,7 +22,9 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
 
   String _extractCategory(String note) {
     final match = RegExp(r'^\[([^\]]+)\]').firstMatch(note.trim());
-    if (match != null) return match.group(1)!;
+    if (match != null) {
+      return match.group(1)!.replaceAll(RegExp(r'\s*•\s*\d+x$'), '').trim();
+    }
     return 'Umum / Lainnya';
   }
 
@@ -47,7 +49,13 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final wallets = ref.watch(walletsProvider).valueOrNull ?? [];
     final installments = ref.watch(installmentsProvider).valueOrNull ?? [];
 
-    final totalWealth = wallets.fold<int>(0, (s, w) => s + w.balance);
+    // Hanya hitung aset tunai/bank/e-wallet/NFC (bukan limit kredit/paylater)
+    final totalWealth = wallets
+        .where((w) => !w.isCredit)
+        .fold<int>(0, (s, w) => s + w.balance);
+    final totalCreditLimitLeft = wallets
+        .where((w) => w.isCredit)
+        .fold<int>(0, (s, w) => s + w.balance);
     final totalDebt = installments
         .where((e) => e.status == 'unpaid')
         .fold<int>(0, (s, e) => s + e.amountDue);
@@ -69,7 +77,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
         int income = 0;
         int sideIncome = 0;
         int expense = 0;
-        final Map<String, int> categoryTotals = {};
+        final categoryTotals = <String, int>{};
 
         for (final t in txList) {
           if (t.type == 'income') income += t.amount;
@@ -113,7 +121,6 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
               ),
               const SizedBox(height: 14),
 
-              // 1. Kartu Arus Kas & Daily Burn Rate
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
@@ -226,7 +233,36 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
               ),
               const SizedBox(height: 16),
 
-              // 2. Rincian Pengeluaran per Kategori
+              // Ringkasan Aset vs Tanggungan Cicilan
+              Row(
+                children: [
+                  Expanded(
+                    child: _metricBox(
+                      label: 'ASET TUNAI',
+                      value: CurrencyFormatter.format(totalWealth),
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _metricBox(
+                      label: 'SISA CICILAN',
+                      value: CurrencyFormatter.format(totalDebt),
+                      color: AppColors.warning,
+                    ),
+                  ),
+                ],
+              ),
+              if (totalCreditLimitLeft > 0) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Sisa limit PayLater / Kredit tersedia: ${CurrencyFormatter.format(totalCreditLimitLeft)} (tidak dihitung sebagai aset tunai)',
+                  style: const TextStyle(
+                      color: AppColors.textSecondary, fontSize: 11),
+                ),
+              ],
+              const SizedBox(height: 16),
+
               Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
@@ -267,12 +303,17 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text(
-                                    entry.key,
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 13),
+                                  Expanded(
+                                    child: Text(
+                                      entry.key,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13),
+                                    ),
                                   ),
+                                  const SizedBox(width: 8),
                                   Text(
                                     '${CurrencyFormatter.format(entry.value)} (${(pct * 100).toStringAsFixed(0)}%)',
                                     style: const TextStyle(
@@ -304,7 +345,6 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
               ),
               const SizedBox(height: 16),
 
-              // 3. Simulasi Finansial (Modular Widget Terisolasi)
               FinancialSimulatorCard(
                 totalWealth: totalWealth,
                 totalDebt: totalDebt,
@@ -314,6 +354,48 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
           ),
         );
       },
+    );
+  }
+
+  Widget _metricBox({
+    required String label,
+    required String value,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.8,
+            ),
+          ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: TextStyle(
+                color: color,
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

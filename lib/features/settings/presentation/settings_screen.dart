@@ -117,20 +117,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       color: AppColors.primary, size: 22),
                   SizedBox(width: 8),
                   Text(
-                    'Google Sign-In & Multi-User',
+                    'Google Sign-In & Keamanan RLS',
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
                   ),
                 ],
               ),
               const SizedBox(height: 10),
               const Text(
-                'Arsitektur DompetGua sudah mendukung offline cache per perangkat. Saat siap rilis ke Google Play Store, modul ini akan mengaktifkan:',
+                'Persiapan rilis publik ke Google Play Store mencakup 3 lapisan keamanan utama:',
                 style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
               ),
               const SizedBox(height: 12),
-              _bulletItem('Login 1-ketuk menggunakan akun Google (OAuth 2.0)'),
-              _bulletItem('Isolasi data per pengguna (Row Level Security Supabase)'),
-              _bulletItem('Pemulihan otomatis seluruh dompet & cicilan saat ganti HP'),
+              _bulletItem('Login 1-ketuk via Google OAuth 2.0 (Supabase Auth)'),
+              _bulletItem(
+                  'Isolasi data per pengguna via Row Level Security (user_id)'),
+              _bulletItem('Kunci PIN 6-Digit / Sidik Jari sebelum membuka saldo'),
               const SizedBox(height: 18),
               SizedBox(
                 width: double.infinity,
@@ -312,16 +313,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final daysLeft = CycleDateHelper.daysLeft(payday: previewPayday);
     final dateFmt = DateFormat('dd MMM');
 
-    // Hitung total pemasukan utama ('income') pada siklus aktif untuk preview target Ojol
-    final cycleMainIncome = txs.where((t) {
-      if (t.type != 'income') return false;
-      final local = t.createdAt.toLocal();
-      return !local.isBefore(cycle.start) &&
-          local.isBefore(cycle.end.add(const Duration(days: 1)));
-    }).fold<int>(0, (sum, t) => sum + t.amount);
-
+    // Sesuai rumus di OjolScreen: target Ojol = persentase dari cicilan 30 hari ke depan
+    final limitDate = DateTime.now().add(const Duration(days: 30));
+    final monthlyInstallment = installments
+        .where((e) => e.status == 'unpaid' && e.dueDate.isBefore(limitDate))
+        .fold<int>(0, (sum, e) => sum + e.amountDue);
     final estimatedOjolTarget =
-        (cycleMainIncome * (previewPct / 100)).round();
+        ((monthlyInstallment * previewPct) / 100).round();
 
     final primaryEmail = s.reportEmails.isNotEmpty ? s.reportEmails.first : '';
 
@@ -339,7 +337,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 40),
             children: [
-              // 1. Kartu Profil, Google Account & Cloud Sync
               AccountSyncCard(
                 primaryEmail: primaryEmail,
                 pendingSyncCount: syncState.pendingCount,
@@ -355,7 +352,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               const SizedBox(height: 16),
 
-              // 2. Siklus Gajian & Jatah Mingguan
               SettingsSectionCard(
                 title: 'SIKLUS GAJIAN & ANGGARAN',
                 icon: Icons.calendar_month_rounded,
@@ -431,7 +427,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               const SizedBox(height: 16),
 
-              // 3. Target Ojol & Pengingat
               SettingsSectionCard(
                 title: 'TARGET OJOL & PENGINGAT',
                 icon: Icons.two_wheeler_rounded,
@@ -439,11 +434,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Rasio Target Ojol',
+                      const Text('Subsidi Cicilan dari Ojol',
                           style: TextStyle(
                               fontSize: 13, fontWeight: FontWeight.w700)),
                       Row(
-                        children: [25, 40, 60].map((p) {
+                        children: [25, 50, 100].map((p) {
                           return Padding(
                             padding: const EdgeInsets.only(left: 6),
                             child: _miniChip(
@@ -467,7 +462,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
                       LengthLimitingTextInputFormatter(5),
                     ],
-                    decoration: _dec('Persentase dari Pemasukan Utama (%)'),
+                    decoration: _dec('Persentase dari Cicilan 30 Hari (%)'),
                   ),
                   const SizedBox(height: 8),
                   Container(
@@ -479,9 +474,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       border: Border.all(color: AppColors.border),
                     ),
                     child: Text(
-                      cycleMainIncome > 0
-                          ? 'Pemasukan utama siklus ini: ${CurrencyFormatter.format(cycleMainIncome)} → Target Ojol: ${CurrencyFormatter.format(estimatedOjolTarget)}'
-                          : 'Dihitung otomatis dari total transaksi "Masuk" (Gaji) di periode aktif. Catat gaji untuk melihat target otomatis.',
+                      monthlyInstallment > 0
+                          ? 'Cicilan 30 hari: ${CurrencyFormatter.format(monthlyInstallment)} × ${previewPct.toStringAsFixed(0)}% = Target Ojol ${CurrencyFormatter.format(estimatedOjolTarget)}/bln'
+                          : 'Target otomatis dihitung dari persentase tagihan cicilan 30 hari ke depan.',
                       style: const TextStyle(
                         color: AppColors.textSecondary,
                         fontSize: 11,
@@ -576,7 +571,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
               const SizedBox(height: 16),
 
-              // 4. Data, Backup & Keamanan
               SettingsSectionCard(
                 title: 'DATA & BACKUP',
                 icon: Icons.storage_rounded,
@@ -601,7 +595,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               const SizedBox(height: 16),
 
-              // 5. Tentang Aplikasi & Kebijakan Privasi (Standar Google Play Store)
               SettingsSectionCard(
                 title: 'TENTANG & LEGAL',
                 icon: Icons.shield_outlined,

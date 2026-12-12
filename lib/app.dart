@@ -13,6 +13,7 @@ import 'features/analytics/presentation/analytics_screen.dart';
 import 'features/dashboard/presentation/dashboard_screen.dart';
 import 'features/installments/presentation/installments_screen.dart';
 import 'features/ojol/presentation/ojol_screen.dart';
+import 'features/settings/models/app_settings_model.dart';
 import 'features/settings/presentation/settings_screen.dart';
 import 'features/settings/providers/settings_provider.dart';
 import 'features/transactions/presentation/add_transaction_sheet.dart';
@@ -60,6 +61,54 @@ class MainShell extends ConsumerStatefulWidget {
 class _MainShellState extends ConsumerState<MainShell> {
   int _index = 0;
 
+  Widget _buildCycleHeader(AppSettingsModel s, DateFormat fmt, {bool isOfflineFallback = false}) {
+    final c = CycleDateHelper.getCycle(payday: s.paydayDate);
+    final left = CycleDateHelper.daysLeft(payday: s.paydayDate);
+
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const AppSvgIcon(AppIcons.calendar, size: 15, color: AppColors.primary),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              'Periode: ${fmt.format(c.start)} - ${fmt.format(c.end)}  •  $left hari gajian',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            ),
+          ),
+          if (isOfflineFallback) ...[
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: AppColors.warning.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: const Text(
+                'OFFLINE',
+                style: TextStyle(
+                  color: AppColors.warning,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final settingsAsync = ref.watch(settingsProvider);
@@ -95,41 +144,12 @@ class _MainShellState extends ConsumerState<MainShell> {
             const AppUpdateBanner(),
             settingsAsync.when(
               loading: () => const LinearProgressIndicator(minHeight: 2),
-              error: (e, _) => Padding(
-                padding: const EdgeInsets.all(12),
-                child: Text(
-                  'Koneksi Supabase error: $e',
-                  style: const TextStyle(color: AppColors.danger, fontSize: 12),
-                ),
+              error: (_, __) => _buildCycleHeader(
+                AppSettingsModel.fallback(),
+                fmt,
+                isOfflineFallback: true,
               ),
-              data: (s) {
-                final c = CycleDateHelper.getCycle(payday: s.paydayDate);
-                final left = CycleDateHelper.daysLeft(payday: s.paydayDate);
-                return Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const AppSvgIcon(AppIcons.calendar, size: 15, color: AppColors.primary),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          'Periode: ${fmt.format(c.start)} - ${fmt.format(c.end)}  •  $left hari gajian',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
+              data: (s) => _buildCycleHeader(s, fmt),
             ),
             Expanded(
               child: IndexedStack(

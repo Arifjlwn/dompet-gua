@@ -4,13 +4,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_icons.dart';
+import '../../../core/providers/custom_presets_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/cycle_date_helper.dart';
 import '../../../core/utils/thousands_formatter.dart';
 import '../../../core/widgets/app_svg_icon.dart';
-import '../../../core/providers/custom_presets_provider.dart';
 import '../../installments/providers/installment_provider.dart';
 import '../../settings/providers/settings_provider.dart';
+import '../../transactions/presentation/widgets/edit_transaction_sheet.dart';
 import '../../transactions/providers/transaction_provider.dart';
+import '../../wallets/providers/wallet_provider.dart';
 import '../models/ojol_shift_model.dart';
 import 'widgets/ojol_finish_shift_sheet.dart';
 import 'widgets/ojol_shift_dialogs.dart';
@@ -26,6 +29,7 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
   final _avgOrderCtrl = TextEditingController(text: '15.000');
 
   bool _isShiftActive = false;
+  bool _cycleHistoryOnly = true;
   DateTime? _shiftStart;
   int _modalAwal = 0;
   List<String> _activePlatforms = [];
@@ -38,22 +42,22 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
   }
 
   Future<void> _handleStartShift() async {
-  final presets = ref.read(customPresetsProvider);
-  final res = await showStartShiftDialog(
-    context,
-    customPlatforms: presets.ojolPlatforms,
-    onAddCustomPlatform: (name) =>
-        ref.read(customPresetsProvider.notifier).addOjolPlatform(name),
-  );
-  if (res == null) return;
-  setState(() {
-    _isShiftActive = true;
-    _shiftStart = res.startTime;
-    _modalAwal = res.modalAwal;
-    _activePlatforms = res.activePlatforms;
-    _shiftExpenses.clear();
-  });
-}
+    final presets = ref.read(customPresetsProvider);
+    final res = await showStartShiftDialog(
+      context,
+      customPlatforms: presets.ojolPlatforms,
+      onAddCustomPlatform: (name) =>
+          ref.read(customPresetsProvider.notifier).addOjolPlatform(name),
+    );
+    if (res == null) return;
+    setState(() {
+      _isShiftActive = true;
+      _shiftStart = res.startTime;
+      _modalAwal = res.modalAwal;
+      _activePlatforms = res.activePlatforms;
+      _shiftExpenses.clear();
+    });
+  }
 
   Future<void> _handleAddExpense(String category) async {
     final exp = await showAddExpenseDialog(context, category);
@@ -93,8 +97,11 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
     final txAsync = ref.watch(transactionsProvider);
     final settings = ref.watch(settingsProvider).valueOrNull;
     final installments = ref.watch(installmentsProvider).valueOrNull ?? [];
+    final wallets = ref.watch(walletsProvider).valueOrNull ?? [];
+    final walletMap = {for (final w in wallets) w.id: w};
     final dateFmt = DateFormat('dd MMM, HH:mm');
 
+    final cycle = CycleDateHelper.getCycle(payday: settings?.paydayDate ?? 28);
     final limitDate = DateTime.now().add(const Duration(days: 30));
     final monthlyInstallment = installments
         .where((e) => e.status == 'unpaid' && e.dueDate.isBefore(limitDate))
@@ -104,21 +111,33 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => Center(child: Text('Gagal memuat data ojol: $e')),
       data: (allTx) {
-        final ojolList = allTx.where((t) => t.type == 'side_income').toList();
-        final totalOjol = ojolList.fold<int>(0, (sum, t) => sum + t.amount);
+        final allOjolList =
+            allTx.where((t) => t.type == 'side_income').toList();
+        final cycleOjolList = allOjolList.where((t) {
+          final d = t.createdAt.toLocal();
+          return !d.isBefore(cycle.start) &&
+              d.isBefore(cycle.end.add(const Duration(days: 1)));
+        }).toList();
+
+        final displayedList =
+            _cycleHistoryOnly ? cycleOjolList : allOjolList;
+        final cycleTotalOjol =
+            cycleOjolList.fold<int>(0, (sum, t) => sum + t.amount);
+
         final divider = settings?.weeklyDivider ?? 4;
         final pct = settings?.sideIncomeTargetPct ?? 30;
 
         final monthlyTarget = ((monthlyInstallment * pct) / 100).round();
         final weeklyTarget =
             divider > 0 ? (monthlyTarget / divider).round() : monthlyTarget;
-        final remaining = (monthlyTarget - totalOjol).clamp(0, 999999999);
-        final progress =
-            monthlyTarget > 0 ? (totalOjol / monthlyTarget).clamp(0.0, 1.0) : 1.0;
+        final remaining = (monthlyTarget - cycleTotalOjol).clamp(0, 999999999);
+        final progress = monthlyTarget > 0
+            ? (cycleTotalOjol / monthlyTarget).clamp(0.0, 1.0)
+            : 1.0;
 
-        final avgPerOrder = ThousandsSeparatorFormatter.parseNumber(
-                _avgOrderCtrl.text)
-            .clamp(1000, 1000000);
+        final avgPerOrder =
+            ThousandsSeparatorFormatter.parseNumber(_avgOrderCtrl.text)
+                .clamp(1000, 1000000);
         final estOrdersNeeded = (remaining / avgPerOrder).ceil();
 
         return RefreshIndicator(
@@ -129,7 +148,7 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
             children: [
-              // 1. Hero Card Pendapatan Ojol
+              // 1. Hero Card Pendapatan Ojol Periode Aktif
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
@@ -153,7 +172,7 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                             AppSvgIcon(AppIcons.bike,
                                 size: 18, color: AppColors.primary),
                             SizedBox(width: 8),
-                            Text('PENDAPATAN OJOL',
+                            Text('OJOL PERIODE INI',
                                 style: TextStyle(
                                     color: AppColors.textSecondary,
                                     fontSize: 11,
@@ -183,7 +202,7 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        CurrencyFormatter.format(totalOjol),
+                        CurrencyFormatter.format(cycleTotalOjol),
                         style: const TextStyle(
                             fontSize: 30,
                             fontWeight: FontWeight.w800,
@@ -206,7 +225,7 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                       children: [
                         Expanded(
                           child: _miniStat(
-                              'Target Bulanan (${pct.toStringAsFixed(0)}%)',
+                              'Target (${pct.toStringAsFixed(0)}% Cicilan)',
                               CurrencyFormatter.format(monthlyTarget)),
                         ),
                         const SizedBox(width: 10),
@@ -468,7 +487,7 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                       ),
                       child: Text(
                         remaining == 0
-                            ? 'Target ojol bulan ini sudah tercapai 100%!'
+                            ? 'Target ojol periode ini sudah tercapai 100%!'
                             : 'Kurang ${CurrencyFormatter.format(remaining)} lagi -> butuh sekitar $estOrdersNeeded orderan lagi.',
                         style: TextStyle(
                           color: remaining == 0
@@ -485,14 +504,26 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
               const SizedBox(height: 18),
 
               // 4. Riwayat Tarikan / Shift
-              Text('RIWAYAT TARIKAN (${ojolList.length}x)',
-                  style: const TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.0)),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('RIWAYAT TARIKAN (${displayedList.length}x)',
+                      style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.0)),
+                  Row(
+                    children: [
+                      _historyScopeChip('Periode Ini', true),
+                      const SizedBox(width: 6),
+                      _historyScopeChip('Semua', false),
+                    ],
+                  ),
+                ],
+              ),
               const SizedBox(height: 10),
-              if (ojolList.isEmpty)
+              if (displayedList.isEmpty)
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
@@ -507,52 +538,91 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                   ),
                 )
               else
-                ...ojolList.map((t) => Container(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  t.note.isEmpty ? 'Tarikan Ojol' : t.note,
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 12),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  dateFmt.format(t.createdAt.toLocal()),
-                                  style: const TextStyle(
-                                      color: AppColors.textSecondary,
-                                      fontSize: 11),
-                                ),
-                              ],
+                ...displayedList.map((t) => InkWell(
+                      onTap: wallets.isEmpty
+                          ? null
+                          : () => EditTransactionSheet.show(
+                                context,
+                                transaction: t,
+                                wallets: wallets,
+                                walletMap: walletMap,
+                              ),
+                      borderRadius: BorderRadius.circular(16),
+                      child: Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    t.note.isEmpty ? 'Tarikan Ojol' : t.note,
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 12),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${walletMap[t.walletId]?.name ?? 'Dompet'} • ${dateFmt.format(t.createdAt.toLocal())}',
+                                    style: const TextStyle(
+                                        color: AppColors.textSecondary,
+                                        fontSize: 11),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 10),
-                          Text(
-                            '+ ${CurrencyFormatter.format(t.amount)}',
-                            style: const TextStyle(
-                              color: AppColors.primary,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 14,
+                            const SizedBox(width: 10),
+                            Text(
+                              '+ ${CurrencyFormatter.format(t.amount)}',
+                              style: const TextStyle(
+                                color: AppColors.primary,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     )),
             ],
           ),
         );
       },
+    );
+  }
+
+  Widget _historyScopeChip(String label, bool cycleOnly) {
+    final active = _cycleHistoryOnly == cycleOnly;
+    return InkWell(
+      onTap: () => setState(() => _cycleHistoryOnly = cycleOnly),
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: active
+              ? AppColors.primary.withValues(alpha: 0.2)
+              : AppColors.surface,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: active ? AppColors.primary : AppColors.border,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+            color: active ? AppColors.primary : AppColors.textSecondary,
+          ),
+        ),
+      ),
     );
   }
 

@@ -11,6 +11,7 @@ class OfflineSyncService {
   static const walletsCacheKey = 'dompetgua_cache_wallets_v1';
   static const transactionsCacheKey = 'dompetgua_cache_transactions_v1';
   static const installmentsCacheKey = 'dompetgua_cache_installments_v1';
+  static const settingsCacheKey = 'dompetgua_cache_settings_v1';
 
   static final _rng = Random.secure();
 
@@ -60,6 +61,25 @@ class OfflineSyncService {
     } catch (_) {}
   }
 
+  static Future<JsonMap?> readCacheMap(String key) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(key);
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw) as Map;
+      return JsonMap.from(decoded);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> writeCacheMap(String key, JsonMap data) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(key, jsonEncode(data));
+    } catch (_) {}
+  }
+
   static Future<JsonList> getQueue() async {
     return readCacheList(_queueKey);
   }
@@ -97,9 +117,8 @@ class OfflineSyncService {
         syncedCount++;
       } catch (e) {
         if (isNetworkError(e)) {
-          break; // Masih offline, hentikan sementara dan coba lagi nanti
+          break;
         }
-        // Jika konflik duplikat (sudah masuk server), buang dari antrean
         remaining.removeWhere((e) => e['id'] == item['id']);
       }
     }
@@ -199,6 +218,11 @@ class OfflineSyncService {
             .from('installment_contracts')
             .delete()
             .eq('id', p['contract_id']);
+        break;
+      case 'settings_update':
+        final id = p['id'] as String;
+        final updateData = JsonMap.from(p)..remove('id');
+        await client.from('app_settings').update(updateData).eq('id', id);
         break;
     }
   }

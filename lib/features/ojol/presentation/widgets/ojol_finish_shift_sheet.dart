@@ -115,7 +115,6 @@ class _OjolFinishShiftSheetState extends ConsumerState<OjolFinishShiftSheet> {
           picked.hour,
           picked.minute,
         );
-        // Auto lintas hari: jika tanggal sama dgn mulai tapi jam stop < jam mulai, otomatis maju +1 hari
         final sameDayAsStart = candidate.year == widget.shiftStart.year &&
             candidate.month == widget.shiftStart.month &&
             candidate.day == widget.shiftStart.day;
@@ -129,9 +128,10 @@ class _OjolFinishShiftSheetState extends ConsumerState<OjolFinishShiftSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final wallets = ref.watch(walletsProvider).valueOrNull ?? [];
-    final activeWalletId =
-        _selectedWalletId ?? (wallets.isNotEmpty ? wallets.first.id : null);
+    final allWallets = ref.watch(walletsProvider).valueOrNull ?? [];
+    final cashWallets = allWallets.where((w) => !w.isCredit).toList();
+    final activeWalletId = _selectedWalletId ??
+        (cashWallets.isNotEmpty ? cashWallets.first.id : null);
 
     final dtFmt = DateFormat('dd MMM, HH:mm');
     final isInvalidRange = _endDateTime.isBefore(widget.shiftStart);
@@ -268,8 +268,8 @@ class _OjolFinishShiftSheetState extends ConsumerState<OjolFinishShiftSheet> {
                     ),
                   ),
                 )),
-            if (wallets.isEmpty)
-              const Text('Buat minimal 1 dompet dulu di Beranda.',
+            if (cashWallets.isEmpty)
+              const Text('Buat minimal 1 rekening / e-wallet / tunai di Beranda.',
                   style: TextStyle(color: AppColors.danger, fontSize: 12))
             else
               DropdownButtonFormField<String>(
@@ -285,7 +285,7 @@ class _OjolFinishShiftSheetState extends ConsumerState<OjolFinishShiftSheet> {
                     borderSide: const BorderSide(color: AppColors.border),
                   ),
                 ),
-                items: wallets
+                items: cashWallets
                     .map((w) => DropdownMenuItem(
                           value: w.id,
                           child: Text(
@@ -367,7 +367,7 @@ class _OjolFinishShiftSheetState extends ConsumerState<OjolFinishShiftSheet> {
                 ),
                 onPressed: (_saving ||
                         isInvalidRange ||
-                        wallets.isEmpty ||
+                        cashWallets.isEmpty ||
                         activeWalletId == null ||
                         netProfit <= 0)
                     ? null
@@ -377,7 +377,7 @@ class _OjolFinishShiftSheetState extends ConsumerState<OjolFinishShiftSheet> {
                           _errorMsg = null;
                         });
                         try {
-                          final wallet = wallets
+                          final wallet = cashWallets
                               .firstWhere((w) => w.id == activeWalletId);
                           final timeRange =
                               '${dtFmt.format(widget.shiftStart)} – ${dtFmt.format(_endDateTime)}';
@@ -399,6 +399,7 @@ class _OjolFinishShiftSheetState extends ConsumerState<OjolFinishShiftSheet> {
                                 type: 'side_income',
                                 amount: netProfit,
                                 note: note,
+                                createdAt: _endDateTime,
                               );
                           widget.onSaved();
                           if (context.mounted) Navigator.pop(context);
