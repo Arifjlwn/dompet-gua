@@ -18,12 +18,13 @@ dependencies:
   flutter_svg: ^2.0.10+1
   nfc_manager: ^3.5.1
   shared_preferences: ^2.5.6
+  material_ui: ^0.0.1
 
 flutter:
   uses-material-design: true
   assets:
-    - .env
-    - assets/icon/
+        - .env
+        - assets/icon/
     
 dev_dependencies:
   flutter_launcher_icons: ^0.9.3
