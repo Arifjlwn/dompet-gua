@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -216,6 +217,72 @@ class MainShell extends ConsumerStatefulWidget {
 class _MainShellState extends ConsumerState<MainShell> {
   int _index = 0;
   DateTime? _lastBackTap;
+  OverlayEntry? _exitToastEntry;
+  Timer? _exitToastTimer;
+
+  @override
+  void dispose() {
+    _removeExitToast();
+    super.dispose();
+  }
+
+  void _removeExitToast() {
+    _exitToastTimer?.cancel();
+    _exitToastTimer = null;
+    _exitToastEntry?.remove();
+    _exitToastEntry = null;
+  }
+
+  void _showExitToast(String message) {
+    _removeExitToast();
+    final overlay = Overlay.maybeOf(context);
+    if (overlay == null) return;
+
+    _exitToastEntry = OverlayEntry(
+      builder: (ctx) => Positioned(
+        bottom: 112,
+        left: 24,
+        right: 24,
+        child: IgnorePointer(
+          child: Center(
+            child: Material(
+              color: Colors.transparent,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0F172A).withValues(alpha: 0.94),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.4),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.25),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    overlay.insert(_exitToastEntry!);
+    _exitToastTimer = Timer(const Duration(seconds: 2), _removeExitToast);
+  }
 
   Widget _buildCycleHeader(AppSettingsModel s, DateFormat fmt, AppStrings tr,
       {bool isOfflineFallback = false}) {
@@ -299,14 +366,15 @@ class _MainShellState extends ConsumerState<MainShell> {
         if (_lastBackTap == null ||
             now.difference(_lastBackTap!) > const Duration(seconds: 2)) {
           _lastBackTap = now;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(tr.pressBackAgain),
-              duration: const Duration(seconds: 2),
-            ),
-          );
+          _showExitToast(tr.pressBackAgain);
           return;
         }
+        _removeExitToast();
+        _lastBackTap = null;
+        if (_index != 0) {
+          setState(() => _index = 0);
+        }
+        ref.read(pinLockProvider.notifier).lockNow();
         SystemNavigator.pop();
       },
       child: Scaffold(
