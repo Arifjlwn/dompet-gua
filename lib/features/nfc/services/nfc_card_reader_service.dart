@@ -140,130 +140,90 @@ class NfcCardReaderService {
     diag.writeln('TECHS:$techs BAL:$currentBalance');
 
     final rawRecords = <Uint8List>[];
-    String? matchedSource;
     final infoHex = _hex(infoRes);
     final balHex = _hex(balRes);
 
-    // 1. Cek apakah B3 / B5 / B8 berubah saat P1 atau P2 diganti
+    // Byte saldo (LE & BE) untuk menandai jika ada respons yang memuat saldo akhir
+    final balLe3 = _hex(Uint8List.fromList([
+      currentBalance & 0xFF,
+      (currentBalance >> 8) & 0xFF,
+      (currentBalance >> 16) & 0xFF,
+    ]));
+    final balBe3 = _hex(Uint8List.fromList([
+      (currentBalance >> 16) & 0xFF,
+      (currentBalance >> 8) & 0xFF,
+      currentBalance & 0xFF,
+    ]));
+
+    // 1. Cek perubahan data pada B3 / B5 / B8
     final b3p1 = await _sendAuto(isoDep, [0x00, 0xB3, 0x01, 0x00, 0x3F]);
     final b3p2 = await _sendAuto(isoDep, [0x00, 0xB3, 0x00, 0x01, 0x3F]);
     final b5p1 = await _sendAuto(isoDep, [0x00, 0xB5, 0x01, 0x00, 0x0A]);
-    final b8p0 = await _sendAuto(isoDep, [0x00, 0xB8, 0x00, 0x00, 0x3F]);
     final b8p1 = await _sendAuto(isoDep, [0x00, 0xB8, 0x01, 0x00, 0x3F]);
-
     diag.writeln(
       'DIFF B3p1:${_hex(b3p1) != infoHex} B3p2:${_hex(b3p2) != infoHex} '
-      'B5p1:${_sw(b5p1)}(${_hex(b5p1) != balHex}) '
-      'B8p0:${_sw(b8p0)}(L=${b8p0.length}) B8p1:${_sw(b8p1)}(L=${b8p1.length})',
+      'B5p1:${_sw(b5p1)}(${_hex(b5p1) != balHex}) B8p1:${_sw(b8p1)}(L=${b8p1.length})',
     );
-    if (_hex(b3p1) != infoHex && _isOk(b3p1)) {
-      diag.writeln('B3P1_HEX:${_hex(b3p1)}');
-    }
-    if (_hex(b3p2) != infoHex && _isOk(b3p2)) {
-      diag.writeln('B3P2_HEX:${_hex(b3p2)}');
-    }
-    if (_isNonZeroOkData(b8p0, minPayload: 4)) {
-      diag.writeln('B8P0_HEX:${_hex(b8p0)}');
-    }
-    if (_isNonZeroOkData(b8p1, minPayload: 4)) {
-      diag.writeln('B8P1_HEX:${_hex(b8p1)}');
-    }
 
-    // 2. Uji variasi B2 (P1=00 dan Case 3/4 dengan Lc=01)
-    final b2Notes = <String>[];
-    const b2Probes = <List<int>>[
-      [0x00, 0xB2, 0x00, 0x00, 0x00],
-      [0x00, 0xB2, 0x00, 0x04, 0x00],
-      [0x00, 0xB2, 0x00, 0x00, 0x1D],
-      [0x00, 0xB2, 0x00, 0x00, 0x01, 0x00],
-      [0x00, 0xB2, 0x00, 0x00, 0x01, 0x01],
-    ];
-    for (int i = 0; i < b2Probes.length; i++) {
-      final r = await _sendAuto(isoDep, b2Probes[i]);
-      b2Notes.add('v$i:${_sw(r)}(L=${r.length})');
-      if (_isNonZeroOkData(r, minPayload: 10)) {
-        matchedSource = 'B2_v$i';
-        rawRecords.add(r.sublist(0, r.length - 2));
-        break;
+    // 2. Sweep PENUH semua INS aman (0x00..0xFF) TANPA break dini
+    const skipIns = {
+      0x04, 0x20, 0x24, 0x2C, 0x44,
+      0x82, 0x84, 0x88, 0xA4, 0xB3, 0xB5,
+      0xD0, 0xD2, 0xD6, 0xDA, 0xDB, 0xDC, 0xDE,
+      0xE4, 0xE6, 0xE8,
+    };
+    final hits = <String>[];
+    final dumps = <String>[];
+    int scanned = 0;
+    int consecutiveEmpty = 0;
+
+    for (int ins = 0x00; ins <= 0xFF; ins++) {
+      if (skipIns.contains(ins)) continue;
+      final res = await _sendAuto(isoDep, [0x00, ins, 0x00, 0x00, 0x00]);
+      if (res.isEmpty) {
+        consecutiveEmpty++;
+        if (consecutiveEmpty >= 3) break;
+        continue;
       }
-    }
-    diag.writeln('B2:${b2Notes.join(",")}');
+      consecutiveEmpty = 0;
+      scanned++;
 
-    // 3. Peta lengkap semua INS aman pada CLA=0x00 (1 APDU cepat per INS)
-    if (rawRecords.isEmpty) {
-      const skipIns = {
-        0x04, 0x20, 0x24, 0x2C, 0x44,
-        0x82, 0x84, 0x88, 0xA4, 0xB3, 0xB5,
-        0xD0, 0xD2, 0xD6, 0xDA, 0xDB, 0xDC, 0xDE,
-        0xE4, 0xE6, 0xE8,
-      };
-      final hits = <String>[];
-      int scanned = 0;
-      int consecutiveEmpty = 0;
+      final sw = _sw(res);
+      if (sw == '6D00' || sw == '6E00') continue;
 
-      for (int ins = 0x00; ins <= 0xFF; ins++) {
-        if (skipIns.contains(ins)) continue;
-        final res = await _send(isoDep, [0x00, ins, 0x00, 0x00, 0x00]);
-        if (res.isEmpty) {
-          consecutiveEmpty++;
-          if (consecutiveEmpty >= 3) break;
-          continue;
-        }
-        consecutiveEmpty = 0;
-        scanned++;
+      hits.add('${_bHex(ins)}:$sw(L=${res.length})');
 
-        final sw = _sw(res);
-        if (sw == '6D00' || sw == '6E00') continue;
+      if (_isNonZeroOkData(res, minPayload: 4)) {
+        final body = res.sublist(0, res.length - 2);
+        final hexBody = _hex(body);
+        final hasBal = hexBody.contains(balLe3) || hexBody.contains(balBe3);
+        final preview = hexBody.length > 140 ? '${hexBody.substring(0, 140)}...' : hexBody;
+        dumps.add('INS_${_bHex(ins)}(${body.length}${hasBal ? ",BAL!" : ""}): $preview');
 
-        hits.add('${_bHex(ins)}:$sw(L=${res.length})');
-
-        if (_isNonZeroOkData(res, minPayload: 10)) {
-          final firstBody = res.sublist(0, res.length - 2);
-          matchedSource = 'INS_${_bHex(ins)}';
-          rawRecords.add(firstBody);
-          for (int rec = 1; rec <= 20; rec++) {
-            final rn = await _sendAuto(isoDep, [0x00, ins, rec, 0x00, 0x00]);
-            if (!_isNonZeroOkData(rn, minPayload: 10)) break;
-            final body = rn.sublist(0, rn.length - 2);
-            if (_hex(body) == _hex(firstBody)) break;
-            rawRecords.add(body);
-          }
-          break;
-        }
-      }
-
-      diag.writeln('SCAN:$scanned HITS:${hits.isEmpty ? "NONE" : hits.join(",")}');
-    }
-
-    // 4. Cek CLA 0x80 dan 0x90 cepat
-    if (rawRecords.isEmpty) {
-      final claHits = <String>[];
-      for (final cla in [0x80, 0x90, 0xA0, 0xB0]) {
-        for (final ins in [0xB2, 0xB3, 0xB5, 0xB6, 0xB8, 0xCA, 0xF0, 0xF2, 0x32, 0x5C]) {
-          final res = await _send(isoDep, [cla, ins, 0x00, 0x00, 0x00]);
-          if (res.isEmpty) break;
-          final sw = _sw(res);
-          if (sw != '6D00' && sw != '6E00') {
-            claHits.add('${_bHex(cla)}_${_bHex(ins)}:$sw');
+        // Cek juga apakah P1=01 mengembalikan record berbeda
+        final resP1 = await _sendAuto(isoDep, [0x00, ins, 0x01, 0x00, 0x00]);
+        if (_isNonZeroOkData(resP1, minPayload: 4)) {
+          final body1 = resP1.sublist(0, resP1.length - 2);
+          final hex1 = _hex(body1);
+          if (hex1 != hexBody) {
+            final p1Preview = hex1.length > 140 ? '${hex1.substring(0, 140)}...' : hex1;
+            dumps.add('INS_${_bHex(ins)}_P1=01(${body1.length}): $p1Preview');
           }
         }
-      }
-      if (claHits.isNotEmpty) {
-        diag.writeln('CLA_HITS:${claHits.join(",")}');
+
+        if (rawRecords.isEmpty && hasBal) {
+          rawRecords.add(body);
+        }
       }
     }
 
-    if (matchedSource != null) {
-      diag.writeln('MATCH: $matchedSource (${rawRecords.length} recs)');
-      for (int i = 0; i < rawRecords.length && i < 3; i++) {
-        diag.writeln('R${i + 1}(${rawRecords[i].length}): ${_hex(rawRecords[i])}');
-      }
-    } else {
-      diag.writeln('MATCH: NONE');
+    diag.writeln('SCAN:$scanned HITS:${hits.isEmpty ? "NONE" : hits.join(",")}');
+    for (final d in dumps.take(8)) {
+      diag.writeln(d);
     }
 
     final decodedItems = _decodeAllRecords(rawRecords, currentBalance);
-    diag.writeln('DECODED: ${decodedItems.length}');
+    diag.writeln('DECODED:${decodedItems.length}');
 
     return (items: decodedItems, debugLog: diag.toString().trim());
   }
@@ -323,7 +283,7 @@ class NfcCardReaderService {
       );
       if (decoded != null) {
         items.add(decoded);
-        runningBalance = (decoded.balanceAfter - decoded.amount).clamp(0, 100000000);
+        runningBalance = (decoded.balanceAfter - decoded.amount).clamp(0, 2000000);
       }
     }
 
@@ -338,11 +298,12 @@ class NfcCardReaderService {
   }) {
     if (data.length < 10) return null;
 
+    // Batas maksimal saldo uang elektronik BI = Rp 2.000.000
     final type1 = data[0];
     final amt1 = _leInt(data, 1);
     final bal1 = data.length >= 9 ? _leInt(data, 5) : 0;
 
-    if (amt1 >= 100 && amt1 <= 20000000 && bal1 <= 20000000) {
+    if (amt1 >= 100 && amt1 <= 2000000 && bal1 >= 0 && bal1 <= 2000000) {
       final isTopUp = type1 == 0x01 || type1 == 0x04;
       final signed = isTopUp ? amt1 : -amt1;
       final parsedTime = _tryParseTimestamp(data, 9) ?? fallbackTime;
@@ -365,7 +326,7 @@ class NfcCardReaderService {
       final amt2 = _leInt(data, 5);
       final bal2 = _leInt(data, 9);
 
-      if (amt2 >= 100 && amt2 <= 20000000 && bal2 <= 20000000) {
+      if (amt2 >= 100 && amt2 <= 2000000 && bal2 >= 0 && bal2 <= 2000000) {
         final isTopUp = type2 == 0x01 || type2 == 0x04;
         final signed = isTopUp ? amt2 : -amt2;
         final parsedTime = _tryParseTimestamp(data, 0) ?? fallbackTime;
@@ -421,11 +382,11 @@ class NfcCardReaderService {
 
     if (offset + 4 <= data.length) {
       final leSec = _leInt(data, offset);
-      if (leSec >= 1420070400 && leSec <= 2051222400) {
+      if (leSec >= 1577836800 && leSec <= 2051222400) {
         return DateTime.fromMillisecondsSinceEpoch(leSec * 1000);
       }
       final beSec = _beInt(data, offset);
-      if (beSec >= 1420070400 && beSec <= 2051222400) {
+      if (beSec >= 1577836800 && beSec <= 2051222400) {
         return DateTime.fromMillisecondsSinceEpoch(beSec * 1000);
       }
     }
@@ -434,7 +395,7 @@ class NfcCardReaderService {
   }
 
   bool _validDate(int year, int month, int day, int hour, int min, int sec) {
-    return year >= 2015 &&
+    return year >= 2020 &&
         year <= 2040 &&
         month >= 1 &&
         month <= 12 &&
@@ -452,11 +413,6 @@ class NfcCardReaderService {
     if (startOffset >= data.length) return null;
     final tail = data.sublist(startOffset);
     if (tail.every((b) => b == 0x00 || b == 0xFF)) return null;
-
-    final ascii = String.fromCharCodes(
-      tail.where((b) => b >= 0x20 && b <= 0x7E),
-    ).trim();
-    if (ascii.length >= 4) return ascii;
 
     final samHex = tail
         .take(8)
@@ -596,7 +552,7 @@ class NfcCardReaderService {
           balanceAfter: 12500,
           timestamp: now.subtract(const Duration(days: 4, hours: 2)),
           fromChip: true,
-          location: 'Gerbang Tol Dalam Kota',
+          location: 'Sumarecon Kelapa Gading',
           terminalId: 'SAM-7812A09B',
         ),
         NfcTransactionItem(

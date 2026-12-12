@@ -137,6 +137,20 @@ class _NfcScannerScreenState extends ConsumerState<NfcScannerScreen> {
           style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
         ),
         actions: [
+          if (activeCard?.debugLog != null)
+            IconButton(
+              tooltip: 'Salin Diagnostik Chip',
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: activeCard!.debugLog!));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Diagnostik chip disalin ke clipboard!'),
+                    duration: Duration(seconds: 2),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.bug_report_outlined, color: AppColors.primary),
+            ),
           PopupMenuButton<EWalletCardProvider>(
             tooltip: 'Simulasi Tap Kartu',
             icon: const Icon(Icons.add_card_rounded, color: AppColors.textSecondary),
