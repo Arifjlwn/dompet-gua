@@ -254,12 +254,14 @@ jobs:
               )
           EOF
 
-      - name: Build Release APK
+      - name: Build Release APK & Play Store AAB
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: flutter build apk --release
+        run: |
+          flutter build apk --release --build-number=${{ github.run_number }}
+          flutter build appbundle --release --build-number=${{ github.run_number }}
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v5
@@ -267,19 +269,27 @@ jobs:
           name: DompetGua-Android-APK
           path: build/app/outputs/flutter-apk/app-release.apk
 
+      - name: Upload Play Store AAB Artifact
+        uses: actions/upload-artifact@v5
+        with:
+          name: DompetGua-PlayStore-AAB
+          path: build/app/outputs/bundle/release/app-release.aab
+
       - name: Prepare Release Files
         run: |
           cp build/app/outputs/flutter-apk/app-release.apk DompetGua-latest.apk
-          printf '{"build":%s,"apk_url":"https://github.com/%s/releases/download/latest/DompetGua-latest.apk"}\n' \
-            "${{ github.run_number }}" "${{ github.repository }}" > version.json
+          cp build/app/outputs/bundle/release/app-release.aab DompetGua-latest.aab
+          printf '{"build":%s,"apk_url":"https://github.com/%s/releases/download/latest/DompetGua-latest.apk","aab_url":"https://github.com/%s/releases/download/latest/DompetGua-latest.aab"}\n' \
+            "${{ github.run_number }}" "${{ github.repository }}" "${{ github.repository }}" > version.json
 
-      - name: Publish Direct OTA APK to GitHub Release
+      - name: Publish Direct OTA APK & AAB to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           name: DompetGua Latest Build
-          body: Auto-build dari branch main (Build #${{ github.run_number }})
+          body: Auto-build dari branch main (Build #${{ github.run_number }}) - APK OTA & Play Store AAB
           token: ${{ github.token }}
           files: |
             DompetGua-latest.apk
+            DompetGua-latest.aab
             version.json

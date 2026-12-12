@@ -11,6 +11,8 @@ import '../../../core/utils/cycle_date_helper.dart';
 import '../../admin/presentation/admin_dashboard_screen.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../installments/providers/installment_provider.dart';
+import '../../security/presentation/pin_setup_sheet.dart';
+import '../../security/providers/pin_lock_provider.dart';
 import '../../transactions/providers/transaction_provider.dart';
 import '../../wallets/providers/wallet_provider.dart';
 import '../models/app_settings_model.dart';
@@ -311,6 +313,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final installments = ref.watch(installmentsProvider).valueOrNull ?? [];
     final syncState = ref.watch(offlineSyncProvider);
     final prefs = ref.watch(userPrefsProvider);
+    final pinState = ref.watch(pinLockProvider);
 
     final s = asyncSettings.valueOrNull ?? AppSettingsModel.fallback();
 
@@ -403,6 +406,83 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ],
 
+              const SizedBox(height: 16),
+
+              // Keamanan & Kunci Aplikasi (App Lock PIN 6-Digit)
+              SettingsSectionCard(
+                title: 'KEAMANAN & KUNCI LAYAR',
+                icon: Icons.lock_outline_rounded,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Kunci PIN 6-Digit',
+                                style: TextStyle(
+                                    fontSize: 13, fontWeight: FontWeight.w700)),
+                            Text(
+                                'Wajib masukkan PIN saat membuka DompetGua',
+                                style: TextStyle(
+                                    color: AppColors.textSecondary,
+                                    fontSize: 11)),
+                          ],
+                        ),
+                      ),
+                      Switch(
+                        activeThumbColor: AppColors.primary,
+                        value: pinState.isPinEnabled,
+                        onChanged: (enable) async {
+                          final ok = await PinSetupSheet.show(
+                            context,
+                            disableMode: !enable,
+                          );
+                          if (ok == true && mounted) {
+                            setState(() {
+                              _isError = false;
+                              _statusMsg = enable
+                                  ? 'Kunci PIN 6-Digit berhasil diaktifkan!'
+                                  : 'Kunci PIN 6-Digit dinonaktifkan.';
+                            });
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                  if (pinState.isPinEnabled) ...[
+                    const Divider(color: AppColors.border, height: 18),
+                    SettingsActionTile(
+                      icon: Icons.password_rounded,
+                      accentColor: AppColors.primary,
+                      title: 'Ubah PIN 6-Digit',
+                      subtitle: 'Ganti kombinasi PIN keamanan perangkat',
+                      onTap: () async {
+                        final ok = await PinSetupSheet.show(context);
+                        if (ok == true && mounted) {
+                          setState(() {
+                            _isError = false;
+                            _statusMsg = 'PIN keamanan berhasil diperbarui!';
+                          });
+                        }
+                      },
+                    ),
+                    const Divider(color: AppColors.border, height: 14),
+                    SettingsActionTile(
+                      icon: Icons.phonelink_lock_rounded,
+                      accentColor: AppColors.warning,
+                      title: 'Kunci Aplikasi Sekarang',
+                      subtitle: 'Tutup layar saldo dan minta PIN segera',
+                      onTap: () {
+                        ref.read(pinLockProvider.notifier).lockNow();
+                        Navigator.of(context)
+                            .popUntil((route) => route.isFirst);
+                      },
+                    ),
+                  ],
+                ],
+              ),
               const SizedBox(height: 16),
 
               // Profil & Mode Tampilan Ojol

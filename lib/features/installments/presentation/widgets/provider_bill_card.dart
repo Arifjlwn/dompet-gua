@@ -30,6 +30,7 @@ class ProviderBillCard extends StatelessWidget {
     final paidCount = schedules.length - unpaidList.length;
     final providerRemaining =
         unpaidList.fold<int>(0, (s, e) => s + e.amountDue);
+    final isLoan = schedules.any((s) => s.isLoan);
 
     final batches =
         MonthlyBillBatch.groupUnpaidByMonth(providerName, unpaidList);
@@ -77,20 +78,44 @@ class ProviderBillCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceLight,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  '${contractsMap.length} kontrak',
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
+              Row(
+                children: [
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: (isLoan ? AppColors.secondary : AppColors.primary)
+                          .withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    child: Text(
+                      isLoan ? 'PINJAMAN' : 'PAYLATER',
+                      style: TextStyle(
+                        color:
+                            isLoan ? AppColors.secondary : AppColors.primary,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 6),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceLight,
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    child: Text(
+                      '${contractsMap.length} kontrak',
+                      style: const TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -99,7 +124,7 @@ class ProviderBillCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Sisa Pokok + Bunga: ${CurrencyFormatter.format(providerRemaining)}',
+                'Sisa Tagihan: ${CurrencyFormatter.format(providerRemaining)}',
                 style: const TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 12,
@@ -282,7 +307,7 @@ class ProviderBillCard extends StatelessWidget {
               const SizedBox(height: 8),
             ],
             const Text(
-              'RINCIAN PINJAMAN / KONTRAK BERJALAN',
+              'RINCIAN KONTRAK BERJALAN',
               style: TextStyle(
                 color: AppColors.textSecondary,
                 fontSize: 10,
@@ -317,7 +342,7 @@ class ProviderBillCard extends StatelessWidget {
                                 fontSize: 12, fontWeight: FontWeight.w700),
                           ),
                           Text(
-                            '${CurrencyFormatter.format(first.amountDue)}/bln • Lunas $cPaid/${first.totalTenor}x',
+                            '${CurrencyFormatter.format(first.amountDue)}/bln • Sisa ${cList.length - cPaid}x (Tenor ${first.totalTenor} bln)',
                             style: const TextStyle(
                                 color: AppColors.textSecondary, fontSize: 10),
                           ),

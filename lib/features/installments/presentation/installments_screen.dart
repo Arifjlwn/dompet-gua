@@ -18,6 +18,7 @@ class InstallmentsScreen extends ConsumerStatefulWidget {
 
 class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
   String _filter = 'grouped'; // grouped | upcoming | paid
+  String _kindFilter = 'all'; // all | paylater | loan
   final Set<String> _expandedProviders = {};
 
   void _openAdd() {
@@ -127,7 +128,13 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
       body: asyncList.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Error memuat cicilan: $e')),
-        data: (items) {
+        data: (rawItems) {
+          final items = rawItems.where((e) {
+            if (_kindFilter == 'loan') return e.isLoan;
+            if (_kindFilter == 'paylater') return !e.isLoan;
+            return true;
+          }).toList();
+
           final unpaid = items.where((e) => e.status != 'paid').toList();
           final paid = items.where((e) => e.status == 'paid').toList();
 
@@ -160,6 +167,19 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
             children: [
+              // Pemisah Kategori: Semua | PayLater | Pinjaman
+              Row(
+                children: [
+                  _kindPill('all', 'Semua Jenis'),
+                  const SizedBox(width: 8),
+                  _kindPill('paylater', 'Cicilan / PayLater'),
+                  const SizedBox(width: 8),
+                  _kindPill('loan', 'Pinjaman'),
+                ],
+              ),
+              const SizedBox(height: 12),
+
+              // Hero Summary Card
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
@@ -175,9 +195,13 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'TOTAL SISA TANGGUNGAN AKTIF',
-                      style: TextStyle(
+                    Text(
+                      _kindFilter == 'loan'
+                          ? 'SISA TANGGUNGAN PINJAMAN'
+                          : (_kindFilter == 'paylater'
+                              ? 'SISA TAGIHAN PAYLATER'
+                              : 'TOTAL SISA TANGGUNGAN AKTIF'),
+                      style: const TextStyle(
                         color: AppColors.textSecondary,
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
@@ -227,7 +251,8 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
+
               Row(
                 children: [
                   _tabBtn('grouped', 'Per Akun (${byProviderKey.length})'),
@@ -239,6 +264,7 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                 ],
               ),
               const SizedBox(height: 14),
+
               if (items.isEmpty)
                 Container(
                   padding: const EdgeInsets.all(24),
@@ -248,7 +274,7 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                     border: Border.all(color: AppColors.border),
                   ),
                   child: const Text(
-                    'Belum ada cicilan atau pinjaman. Ketuk tombol + Tambah di kanan atas untuk membuat jadwal tagihan.',
+                    'Belum ada data pada kategori ini. Ketuk tombol + Tambah di kanan atas untuk membuat jadwal tagihan.',
                     style:
                         TextStyle(color: AppColors.textSecondary, fontSize: 13),
                   ),
@@ -406,6 +432,39 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
             ],
           );
         },
+      ),
+    );
+  }
+
+  Widget _kindPill(String key, String label) {
+    final active = _kindFilter == key;
+    return Expanded(
+      child: InkWell(
+        onTap: () => setState(() => _kindFilter = key),
+        borderRadius: BorderRadius.circular(11),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+          decoration: BoxDecoration(
+            color: active
+                ? AppColors.secondary.withValues(alpha: 0.2)
+                : AppColors.surface,
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(
+              color: active ? AppColors.secondary : AppColors.border,
+            ),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: active ? AppColors.secondary : AppColors.textSecondary,
+            ),
+          ),
+        ),
       ),
     );
   }

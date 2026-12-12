@@ -8,6 +8,8 @@ import '../../../core/utils/thousands_formatter.dart';
 import '../../wallets/models/wallet_model.dart';
 import '../../wallets/providers/wallet_provider.dart';
 import '../providers/installment_provider.dart';
+import 'widgets/loan_disbursement_fields.dart';
+import 'widgets/ongoing_installment_fields.dart';
 import 'widgets/variable_installment_fields.dart';
 
 class AddInstallmentSheet extends ConsumerStatefulWidget {
@@ -24,19 +26,24 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
   final _disbursedCtrl = TextEditingController();
   final _tenorCtrl = TextEditingController(text: '3');
   final _dueDayCtrl = TextEditingController(text: '29');
+  final _startNoCtrl = TextEditingController(text: '2');
+  final _contractTotalTenorCtrl = TextEditingController(text: '6');
 
   String _entryMode = 'installment'; // installment | loan
+  bool _isOngoing = false;
   bool _variableMonthly = false;
   bool _startNextMonth = false;
   int _variableMonths = 3;
   final List<TextEditingController> _monthCtrls = [];
 
   String? _targetWalletId;
-  bool _deductCreditLimit = false;
+  bool _deductCreditLimit = true;
   String? _creditWalletId;
 
   bool _saving = false;
   String? _errorMsg;
+
+  bool get _isNewDisbursement => _entryMode == 'loan' && !_isOngoing;
 
   @override
   void initState() {
@@ -45,6 +52,8 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
     _disbursedCtrl.addListener(_onInputChanged);
     _tenorCtrl.addListener(_onInputChanged);
     _dueDayCtrl.addListener(_onInputChanged);
+    _startNoCtrl.addListener(_onOngoingChanged);
+    _contractTotalTenorCtrl.addListener(_onOngoingChanged);
     _syncMonthControllers(3);
   }
 
@@ -65,18 +74,32 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
     if (mounted) setState(() {});
   }
 
+  void _onOngoingChanged() {
+    if (!mounted) return;
+    if (_isOngoing && _variableMonthly) {
+      final rem = _ongoingRemainingCount;
+      _variableMonths = rem.clamp(1, 12);
+      _syncMonthControllers(_variableMonths);
+    }
+    setState(() {});
+  }
+
   @override
   void dispose() {
     _amountCtrl.removeListener(_onInputChanged);
     _disbursedCtrl.removeListener(_onInputChanged);
     _tenorCtrl.removeListener(_onInputChanged);
     _dueDayCtrl.removeListener(_onInputChanged);
+    _startNoCtrl.removeListener(_onOngoingChanged);
+    _contractTotalTenorCtrl.removeListener(_onOngoingChanged);
     _titleCtrl.dispose();
     _subNoteCtrl.dispose();
     _amountCtrl.dispose();
     _disbursedCtrl.dispose();
     _tenorCtrl.dispose();
     _dueDayCtrl.dispose();
+    _startNoCtrl.dispose();
+    _contractTotalTenorCtrl.dispose();
     for (final c in _monthCtrls) {
       c.removeListener(_onInputChanged);
       c.dispose();
@@ -84,12 +107,30 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
     super.dispose();
   }
 
+  bool _isLoanProviderName(String name) {
+    final lower = name.toLowerCase();
+    return lower.contains('pinjam') ||
+        lower.contains('loan') ||
+        lower.contains('kta') ||
+        lower.contains('tunai');
+  }
+
+  int get _ongoingRemainingCount {
+    final startNo = (int.tryParse(_startNoCtrl.text.trim()) ?? 1).clamp(1, 240);
+    final total =
+        (int.tryParse(_contractTotalTenorCtrl.text.trim()) ?? startNo)
+            .clamp(startNo, 240);
+    return (total - startNo + 1).clamp(1, 240);
+  }
+
   void _selectCreditProvider(WalletModel w) {
     setState(() {
       _titleCtrl.text = w.name;
       _dueDayCtrl.text = '${w.dueDay}';
       _creditWalletId = w.id;
-      if (_entryMode == 'loan') _deductCreditLimit = true;
+      if (_isNewDisbursement) {
+        _deductCreditLimit = true;
+      }
     });
   }
 
@@ -100,20 +141,27 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
           .toList();
     }
     final monthly = ThousandsSeparatorFormatter.parseNumber(_amountCtrl.text);
-    final tenor = (int.tryParse(_tenorCtrl.text.trim()) ?? 0).clamp(1, 240);
-    return List<int>.filled(tenor, monthly);
+    final count = _isOngoing
+        ? _ongoingRemainingCount
+        : (int.tryParse(_tenorCtrl.text.trim()) ?? 0).clamp(1, 240);
+    return List<int>.filled(count, monthly);
   }
 
   Future<void> _submit() async {
     final providerTitle = _titleCtrl.text.trim();
     final subNote = _subNoteCtrl.text.trim();
+    final needsLoanTag =
+        _entryMode == 'loan' && !_isLoanProviderName(providerTitle);
+    final taggedProvider =
+        needsLoanTag ? '[Pinjaman] $providerTitle' : providerTitle;
     final fullTitle =
-        subNote.isEmpty ? providerTitle : '$providerTitle - $subNote';
+        subNote.isEmpty ? taggedProvider : '$taggedProvider - $subNote';
+
     final dueDay = (int.tryParse(_dueDayCtrl.text.trim()) ?? 0).clamp(1, 31);
     final amounts = _resolveMonthlyAmounts();
 
     if (providerTitle.isEmpty) {
-      setState(() => _errorMsg = 'Nama penyedia / tagihan wajib diisi.');
+      setState(() => _errorMsg = 'Nama penyedia / akun wajib diisi.');
       return;
     }
     if (amounts.isEmpty || amounts.any((a) => a <= 0)) {
@@ -129,7 +177,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
 
     final disbursed =
         ThousandsSeparatorFormatter.parseNumber(_disbursedCtrl.text);
-    if (_entryMode == 'loan') {
+    if (_isNewDisbursement) {
       if (cashWallets.isEmpty) {
         setState(() => _errorMsg =
             'Buat minimal 1 rekening bank / e-wallet penerima dana.');
@@ -142,13 +190,21 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
       }
     }
 
+    final startNo = _isOngoing
+        ? (int.tryParse(_startNoCtrl.text.trim()) ?? 1).clamp(1, 240)
+        : 1;
+    final totalOverride = _isOngoing
+        ? (int.tryParse(_contractTotalTenorCtrl.text.trim()) ?? startNo)
+            .clamp(startNo, 240)
+        : null;
+
     setState(() {
       _saving = true;
       _errorMsg = null;
     });
 
     try {
-      if (_entryMode == 'loan') {
+      if (_isNewDisbursement) {
         final targetId = _targetWalletId ?? cashWallets.first.id;
         final targetWallet = cashWallets.firstWhere((w) => w.id == targetId);
         final creditWallet = (_deductCreditLimit && creditWallets.isNotEmpty)
@@ -173,6 +229,8 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
               monthlyAmounts: amounts,
               dueDay: dueDay,
               startNextMonth: _startNextMonth,
+              startInstallmentNo: startNo,
+              totalTenorOverride: totalOverride,
             );
       }
       if (mounted) Navigator.pop(context);
@@ -191,10 +249,19 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
     final cashWallets = allWallets.where((w) => !w.isCredit).toList();
     final creditWallets = allWallets.where((w) => w.isCredit).toList();
 
+    final filteredProviders = creditWallets.where((w) {
+      final isLoanWallet = _isLoanProviderName(w.name);
+      return _entryMode == 'loan' ? isLoanWallet : !isLoanWallet;
+    }).toList();
+    final providerChips =
+        filteredProviders.isNotEmpty ? filteredProviders : creditWallets;
+
     final activeTargetId = _targetWalletId ??
         (cashWallets.isNotEmpty ? cashWallets.first.id : null);
     final activeCreditId = _creditWalletId ??
-        (creditWallets.isNotEmpty ? creditWallets.first.id : null);
+        (providerChips.isNotEmpty
+            ? providerChips.first.id
+            : (creditWallets.isNotEmpty ? creditWallets.first.id : null));
 
     final amounts = _resolveMonthlyAmounts();
     final totalCommitment = amounts.fold<int>(0, (s, a) => s + a);
@@ -220,8 +287,12 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Tambah Cicilan / Pinjaman',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            Text(
+              _entryMode == 'loan'
+                  ? 'Catat Tagihan Pinjaman'
+                  : 'Catat Cicilan / PayLater',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
             const SizedBox(height: 12),
             Row(
               children: [
@@ -235,20 +306,50 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                 ),
                 const SizedBox(width: 8),
                 _modePill(
-                  label: 'Pinjaman Cair',
+                  label: 'Pinjaman',
                   active: _entryMode == 'loan',
                   onTap: () => setState(() {
                     _entryMode = 'loan';
-                    _startNextMonth = true;
+                    _startNextMonth = !_isOngoing;
                   }),
                 ),
               ],
             ),
-            if (creditWallets.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                _modePill(
+                  label: _entryMode == 'loan'
+                      ? 'Pinjaman Baru (Cair)'
+                      : 'Cicilan Baru',
+                  active: !_isOngoing,
+                  onTap: () => setState(() {
+                    _isOngoing = false;
+                    if (_entryMode == 'loan') _startNextMonth = true;
+                  }),
+                ),
+                const SizedBox(width: 8),
+                _modePill(
+                  label: 'Sudah Berjalan',
+                  active: _isOngoing,
+                  onTap: () => setState(() {
+                    _isOngoing = true;
+                    _startNextMonth = false;
+                    if (_variableMonthly) {
+                      _variableMonths = _ongoingRemainingCount.clamp(1, 12);
+                      _syncMonthControllers(_variableMonths);
+                    }
+                  }),
+                ),
+              ],
+            ),
+            if (providerChips.isNotEmpty) ...[
               const SizedBox(height: 12),
-              const Text(
-                'PILIH PENYEDIA (OTOMATIS GABUNG TAGIHAN BULANAN)',
-                style: TextStyle(
+              Text(
+                _entryMode == 'loan'
+                    ? 'PILIH AKUN PINJAMAN (OTOMATIS GABUNG TAGIHAN)'
+                    : 'PILIH AKUN PAYLATER / KREDIT',
+                style: const TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
@@ -259,7 +360,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
-                children: creditWallets.map((w) {
+                children: providerChips.map((w) {
                   final active = _titleCtrl.text.trim().toLowerCase() ==
                       w.name.trim().toLowerCase();
                   return InkWell(
@@ -295,96 +396,41 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
               controller: _titleCtrl,
               onChanged: (_) => setState(() {}),
               textCapitalization: TextCapitalization.words,
-              decoration: _dec(
-                  'Nama Penyedia / Akun (contoh: SeaBank Pinjam, Spaylater)'),
+              decoration: _dec(_entryMode == 'loan'
+                  ? 'Nama Penyedia Pinjaman (contoh: SeaBank Pinjam)'
+                  : 'Nama Penyedia PayLater (contoh: Spaylater, Kredivo)'),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: _subNoteCtrl,
               textCapitalization: TextCapitalization.words,
-              decoration: _dec(
-                  'Keterangan Sub-Kontrak (opsional, contoh: Cair 08 Des)'),
+              decoration: _dec(_isOngoing
+                  ? 'Keterangan Kontrak Lama (opsional, contoh: Kontrak Okt)'
+                  : 'Keterangan Sub-Kontrak (opsional, contoh: Cair 08 Des)'),
             ),
-            if (_entryMode == 'loan') ...[
+            if (_isOngoing) ...[
               const SizedBox(height: 12),
-              TextField(
-                controller: _disbursedCtrl,
-                keyboardType: TextInputType.number,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  ThousandsSeparatorFormatter(),
-                ],
-                style:
-                    const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                decoration:
-                    _dec('Dana Cair Bersih Masuk Rekening (Rp)').copyWith(
-                  prefixText: 'Rp ',
-                  prefixStyle: const TextStyle(
-                    color: AppColors.secondary,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 17,
-                  ),
-                ),
+              OngoingInstallmentFields(
+                startNoController: _startNoCtrl,
+                totalTenorController: _contractTotalTenorCtrl,
+                remainingMonths: _ongoingRemainingCount,
               ),
+            ] else if (_entryMode == 'loan') ...[
               const SizedBox(height: 12),
-              if (cashWallets.isEmpty)
-                const Text('Buat rekening bank / e-wallet dulu di Beranda.',
-                    style: TextStyle(color: AppColors.danger, fontSize: 12))
-              else
-                DropdownButtonFormField<String>(
-                  initialValue: activeTargetId,
-                  isExpanded: true,
-                  dropdownColor: AppColors.surface,
-                  decoration: _dec('Masuk ke Rekening / E-Wallet'),
-                  items: cashWallets
-                      .map((w) => DropdownMenuItem(
-                            value: w.id,
-                            child: Text(
-                              '${w.name} (${CurrencyFormatter.format(w.balance)})',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ))
-                      .toList(),
-                  onChanged: (v) => setState(() => _targetWalletId = v),
-                ),
-              if (creditWallets.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Potong Limit Kartu Pinjaman',
-                        style: TextStyle(
-                            fontSize: 12, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    Switch(
-                      activeThumbColor: AppColors.primary,
-                      value: _deductCreditLimit,
-                      onChanged: (v) =>
-                          setState(() => _deductCreditLimit = v),
-                    ),
-                  ],
-                ),
-                if (_deductCreditLimit)
-                  DropdownButtonFormField<String>(
-                    initialValue: activeCreditId,
-                    isExpanded: true,
-                    dropdownColor: AppColors.surface,
-                    decoration: _dec('Akun Limit Pinjaman'),
-                    items: creditWallets
-                        .map((w) => DropdownMenuItem(
-                              value: w.id,
-                              child: Text(
-                                '${w.name} (Sisa: ${CurrencyFormatter.format(w.balance)})',
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ))
-                        .toList(),
-                    onChanged: (v) => setState(() => _creditWalletId = v),
-                  ),
-              ],
+              LoanDisbursementFields(
+                disbursedController: _disbursedCtrl,
+                cashWallets: cashWallets,
+                creditWallets: creditWallets,
+                selectedTargetWalletId: activeTargetId,
+                onTargetWalletChanged: (v) =>
+                    setState(() => _targetWalletId = v),
+                deductCreditLimit: _deductCreditLimit,
+                onDeductCreditChanged: (v) =>
+                    setState(() => _deductCreditLimit = v),
+                selectedCreditWalletId: activeCreditId,
+                onCreditWalletChanged: (v) =>
+                    setState(() => _creditWalletId = v),
+              ),
             ],
             const SizedBox(height: 14),
             Row(
@@ -410,7 +456,14 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                     _miniToggle(
                       label: 'Beda per Bulan',
                       active: _variableMonthly,
-                      onTap: () => setState(() => _variableMonthly = true),
+                      onTap: () => setState(() {
+                        _variableMonthly = true;
+                        if (_isOngoing) {
+                          _variableMonths =
+                              _ongoingRemainingCount.clamp(1, 12);
+                          _syncMonthControllers(_variableMonths);
+                        }
+                      }),
                     ),
                   ],
                 ),
@@ -437,74 +490,87 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                 ),
               ),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _tenorCtrl,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(3),
-                      ],
-                      decoration: _dec('Tenor (Bulan)'),
+              if (_isOngoing)
+                TextField(
+                  controller: _dueDayCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(2),
+                  ],
+                  decoration: _dec('Tanggal Jatuh Tempo Bulanan (1 - 31)'),
+                )
+              else ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _tenorCtrl,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(3),
+                        ],
+                        decoration: _dec('Tenor (Bulan)'),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextField(
-                      controller: _dueDayCtrl,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(2),
-                      ],
-                      decoration: _dec('Tgl Jatuh Tempo (1-31)'),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: _dueDayCtrl,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(2),
+                        ],
+                        decoration: _dec('Tgl Jatuh Tempo (1-31)'),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [1, 3, 6, 12].map((t) {
-                  final currentTenor =
-                      int.tryParse(_tenorCtrl.text.trim()) ?? 0;
-                  final active = currentTenor == t;
-                  return Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.only(right: t == 12 ? 0 : 8),
-                      child: InkWell(
-                        onTap: () => setState(() => _tenorCtrl.text = '$t'),
-                        borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 7),
-                          decoration: BoxDecoration(
-                            color: active
-                                ? AppColors.primary.withValues(alpha: 0.2)
-                                : AppColors.surfaceLight,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color:
-                                  active ? AppColors.primary : AppColors.border,
-                            ),
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            '${t}x Bln',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [1, 3, 6, 12].map((t) {
+                    final currentTenor =
+                        int.tryParse(_tenorCtrl.text.trim()) ?? 0;
+                    final active = currentTenor == t;
+                    return Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(right: t == 12 ? 0 : 8),
+                        child: InkWell(
+                          onTap: () => setState(() => _tenorCtrl.text = '$t'),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 7),
+                            decoration: BoxDecoration(
                               color: active
-                                  ? AppColors.primary
-                                  : AppColors.textSecondary,
+                                  ? AppColors.primary.withValues(alpha: 0.2)
+                                  : AppColors.surfaceLight,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: active
+                                    ? AppColors.primary
+                                    : AppColors.border,
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              '${t}x Bln',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: active
+                                    ? AppColors.primary
+                                    : AppColors.textSecondary,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  );
-                }).toList(),
-              ),
+                    );
+                  }).toList(),
+                ),
+              ],
             ] else
               VariableInstallmentFields(
                 monthCount: _variableMonths,
@@ -525,7 +591,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Text(
-                  'MULAI TAGIHAN PERTAMA',
+                  'TAGIHAN BERIKUTNYA MULAI',
                   style: TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 10,
@@ -565,7 +631,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('TOTAL KEWAJIBAN BAYAR',
+                      const Text('TOTAL SISA KEWAJIBAN',
                           style: TextStyle(
                               color: AppColors.textSecondary,
                               fontSize: 10,
@@ -585,7 +651,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      const Text('JATUH TEMPO KE-1',
+                      const Text('JATUH TEMPO TERDEKAT',
                           style: TextStyle(
                               color: AppColors.textSecondary,
                               fontSize: 10,
@@ -636,9 +702,11 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                 child: Text(
                   _saving
                       ? 'Menyimpan...'
-                      : (_entryMode == 'loan'
+                      : (_isNewDisbursement
                           ? 'Cairkan ke Saldo & Buat Jadwal'
-                          : 'Buat Jadwal Cicilan'),
+                          : (_isOngoing
+                              ? 'Simpan Sisa Angsuran Berjalan'
+                              : 'Buat Jadwal Cicilan')),
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),

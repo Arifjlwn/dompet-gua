@@ -22,10 +22,19 @@ class InstallmentScheduleModel {
     required this.status,
   });
 
-  String get contractTitle => title;
+  String get contractTitle => title.replaceAll('[Pinjaman]', '').trim();
+
+  bool get isLoan {
+    final lower = title.toLowerCase();
+    return lower.contains('pinjam') ||
+        lower.contains('loan') ||
+        lower.contains('kta') ||
+        lower.contains('tunai') ||
+        lower.contains('[pinjaman]');
+  }
 
   String get providerName {
-    final cleaned = title.trim();
+    final cleaned = contractTitle;
     final idxDash = cleaned.indexOf(' - ');
     if (idxDash > 0) return cleaned.substring(0, idxDash).trim();
     final idxParen = cleaned.indexOf(' (');
@@ -34,7 +43,7 @@ class InstallmentScheduleModel {
   }
 
   String? get subLabel {
-    final cleaned = title.trim();
+    final cleaned = contractTitle;
     final idxDash = cleaned.indexOf(' - ');
     if (idxDash > 0) return cleaned.substring(idxDash + 3).trim();
     final idxParen = cleaned.indexOf(' (');

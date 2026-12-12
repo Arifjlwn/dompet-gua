@@ -43,6 +43,8 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
     required int tenor,
     required int dueDay,
     bool startNextMonth = false,
+    int startInstallmentNo = 1,
+    int? totalTenorOverride,
   }) async {
     final repo = ref.read(installmentRepositoryProvider);
     await repo.createContractWithSchedules(
@@ -51,6 +53,8 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
       tenor: tenor,
       dueDay: dueDay,
       startNextMonth: startNextMonth,
+      startInstallmentNo: startInstallmentNo,
+      totalTenorOverride: totalTenorOverride,
     );
     state = AsyncData(await repo.readCachedSchedules());
     ref.read(offlineSyncProvider.notifier).refreshCount();
@@ -61,6 +65,8 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
     required List<int> monthlyAmounts,
     required int dueDay,
     bool startNextMonth = false,
+    int startInstallmentNo = 1,
+    int? totalTenorOverride,
   }) async {
     final repo = ref.read(installmentRepositoryProvider);
     await repo.createCustomSchedulesContract(
@@ -68,6 +74,8 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
       monthlyAmounts: monthlyAmounts,
       dueDay: dueDay,
       startNextMonth: startNextMonth,
+      startInstallmentNo: startInstallmentNo,
+      totalTenorOverride: totalTenorOverride,
     );
     state = AsyncData(await repo.readCachedSchedules());
     ref.read(offlineSyncProvider.notifier).refreshCount();
@@ -88,7 +96,7 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
           currentWalletBalance: targetWallet.balance,
           type: 'income',
           amount: disbursedAmount,
-          note: '[Pinjaman Cair] $title',
+          note: '[Pinjaman Cair] ${title.replaceAll('[Pinjaman]', '').trim()}',
         );
 
     if (creditLimitWallet != null && (limitUsedAmount ?? disbursedAmount) > 0) {
@@ -106,54 +114,6 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
       dueDay: dueDay,
       startNextMonth: startNextMonth,
     );
-    state = AsyncData(await repo.readCachedSchedules());
-    ref.read(offlineSyncProvider.notifier).refreshCount();
-  }
-
-  Future<void> markPaid(
-    String scheduleId, {
-    WalletModel? restoreCreditWallet,
-    int? restoreAmount,
-  }) async {
-    final repo = ref.read(installmentRepositoryProvider);
-    await repo.markAsPaid(scheduleId);
-    if (restoreCreditWallet != null && restoreAmount != null) {
-      final maxLim = restoreCreditWallet.effectiveMaxLimit;
-      final nextLimit = maxLim > 0
-          ? (restoreCreditWallet.balance + restoreAmount).clamp(0, maxLim)
-          : (restoreCreditWallet.balance + restoreAmount);
-      await ref
-          .read(walletsProvider.notifier)
-          .adjustBalance(restoreCreditWallet.id, nextLimit);
-    }
-    state = AsyncData(await repo.readCachedSchedules());
-    ref.read(offlineSyncProvider.notifier).refreshCount();
-  }
-
-  Future<void> payWithWallet({
-    required InstallmentScheduleModel schedule,
-    required WalletModel wallet,
-    WalletModel? restoreCreditWallet,
-  }) async {
-    final repo = ref.read(installmentRepositoryProvider);
-    await repo.markAsPaid(schedule.id);
-    await ref.read(transactionsProvider.notifier).addTransaction(
-          walletId: wallet.id,
-          currentWalletBalance: wallet.balance,
-          type: 'expense',
-          amount: schedule.amountDue,
-          note:
-              'Cicilan ${schedule.contractTitle} (${schedule.installmentNo}/${schedule.totalTenor})',
-        );
-    if (restoreCreditWallet != null) {
-      final maxLim = restoreCreditWallet.effectiveMaxLimit;
-      final nextLimit = maxLim > 0
-          ? (restoreCreditWallet.balance + schedule.amountDue).clamp(0, maxLim)
-          : (restoreCreditWallet.balance + schedule.amountDue);
-      await ref
-          .read(walletsProvider.notifier)
-          .adjustBalance(restoreCreditWallet.id, nextLimit);
-    }
     state = AsyncData(await repo.readCachedSchedules());
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }

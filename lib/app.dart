@@ -21,6 +21,8 @@ import 'features/installments/presentation/installments_screen.dart';
 import 'features/installments/providers/installment_provider.dart';
 import 'features/nfc/presentation/nfc_scanner_screen.dart';
 import 'features/ojol/presentation/ojol_screen.dart';
+import 'features/security/presentation/pin_lock_screen.dart';
+import 'features/security/providers/pin_lock_provider.dart';
 import 'features/settings/models/app_settings_model.dart';
 import 'features/settings/presentation/settings_screen.dart';
 import 'features/settings/providers/settings_provider.dart';
@@ -68,15 +70,43 @@ class _RootNavigationGate extends ConsumerStatefulWidget {
       _RootNavigationGateState();
 }
 
-class _RootNavigationGateState extends ConsumerState<_RootNavigationGate> {
+class _RootNavigationGateState extends ConsumerState<_RootNavigationGate>
+    with WidgetsBindingObserver {
   String? _lastSyncedUserId;
+  DateTime? _pausedAt;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      _pausedAt = DateTime.now();
+    } else if (state == AppLifecycleState.resumed && _pausedAt != null) {
+      final elapsed = DateTime.now().difference(_pausedAt!);
+      _pausedAt = null;
+      if (elapsed.inSeconds >= 30) {
+        ref.read(pinLockProvider.notifier).lockNow();
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final prefs = ref.watch(userPrefsProvider);
+    final pinState = ref.watch(pinLockProvider);
     final sysStatus = ref.watch(systemStatusProvider).valueOrNull;
 
-    if (!prefs.loaded) {
+    if (!prefs.loaded || !pinState.loaded) {
       return const Scaffold(
         backgroundColor: AppColors.background,
         body: Center(child: CircularProgressIndicator()),
@@ -117,6 +147,10 @@ class _RootNavigationGateState extends ConsumerState<_RootNavigationGate> {
 
     if (!prefs.isSetupDone) {
       return const OnboardingSetupScreen();
+    }
+
+    if (pinState.isPinEnabled && !pinState.isUnlocked) {
+      return const PinLockScreen();
     }
 
     return const MainShell();

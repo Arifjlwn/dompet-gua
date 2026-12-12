@@ -51,12 +51,16 @@ class InstallmentRepository {
     required int tenor,
     required int dueDay,
     bool startNextMonth = false,
+    int startInstallmentNo = 1,
+    int? totalTenorOverride,
   }) {
     return createCustomSchedulesContract(
       title: title,
       monthlyAmounts: List<int>.filled(tenor, monthlyAmount),
       dueDay: dueDay,
       startNextMonth: startNextMonth,
+      startInstallmentNo: startInstallmentNo,
+      totalTenorOverride: totalTenorOverride,
     );
   }
 
@@ -65,12 +69,16 @@ class InstallmentRepository {
     required List<int> monthlyAmounts,
     required int dueDay,
     bool startNextMonth = false,
+    int startInstallmentNo = 1,
+    int? totalTenorOverride,
   }) async {
     if (monthlyAmounts.isEmpty) return;
 
     final contractId = OfflineSyncService.generateUuid();
     final now = DateTime.now();
     final monthOffset = startNextMonth ? 1 : 0;
+    final resolvedTotalTenor = totalTenorOverride ??
+        (startInstallmentNo - 1 + monthlyAmounts.length);
 
     final remoteSchedules = <JsonMap>[];
     final cacheSchedules = <JsonMap>[];
@@ -82,11 +90,12 @@ class InstallmentRepository {
       final dueDate = DateTime(targetMonth.year, targetMonth.month, clampedDay);
       final dueIso = dueDate.toIso8601String().split('T').first;
       final schedId = OfflineSyncService.generateUuid();
+      final currentNo = startInstallmentNo + i;
 
       remoteSchedules.add({
         'id': schedId,
         'contract_id': contractId,
-        'installment_no': i + 1,
+        'installment_no': currentNo,
         'amount_due': monthlyAmounts[i],
         'due_date': dueIso,
         'status': 'unpaid',
@@ -95,13 +104,13 @@ class InstallmentRepository {
       cacheSchedules.add({
         'id': schedId,
         'contract_id': contractId,
-        'installment_no': i + 1,
+        'installment_no': currentNo,
         'amount_due': monthlyAmounts[i],
         'due_date': dueIso,
         'status': 'unpaid',
         'installment_contracts': {
           'title': title,
-          'total_tenor': monthlyAmounts.length,
+          'total_tenor': resolvedTotalTenor,
         },
       });
     }
@@ -112,7 +121,7 @@ class InstallmentRepository {
           'id': contractId,
           'title': title,
           'monthly_amount': monthlyAmounts.first,
-          'total_tenor': monthlyAmounts.length,
+          'total_tenor': resolvedTotalTenor,
           'due_day': dueDay,
         }).timeout(OfflineSyncService.netTimeout);
         await _client
@@ -125,7 +134,7 @@ class InstallmentRepository {
           'contract_id': contractId,
           'title': title,
           'monthly_amount': monthlyAmounts.first,
-          'total_tenor': monthlyAmounts.length,
+          'total_tenor': resolvedTotalTenor,
           'due_day': dueDay,
           'schedules': remoteSchedules,
         });
