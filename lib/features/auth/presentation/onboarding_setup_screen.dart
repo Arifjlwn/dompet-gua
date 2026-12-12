@@ -16,6 +16,8 @@ class OnboardingSetupScreen extends ConsumerStatefulWidget {
 class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
   final _nameCtrl = TextEditingController();
   bool _isOjol = true;
+  String _lang = 'id';
+  String _curr = 'IDR';
   bool _saving = false;
 
   @override
@@ -43,6 +45,8 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
     await ref.read(userPrefsProvider.notifier).completeSetup(
           fullName: name,
           isOjol: _isOjol,
+          languageCode: _lang,
+          currencyCode: _curr,
         );
   }
 
@@ -81,7 +85,7 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 22),
               const Text(
                 'Siapkan Profilmu',
                 style: TextStyle(
@@ -92,17 +96,17 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
               ),
               const SizedBox(height: 6),
               const Text(
-                'Sesuaikan tampilan menu DompetGua agar pas dengan aktivitas harianmu.',
+                'Atur nama, bahasa, mata uang, dan tampilan menu harianmu.',
                 style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
               TextField(
                 controller: _nameCtrl,
                 textCapitalization: TextCapitalization.words,
                 style:
                     const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                 decoration: InputDecoration(
-                  labelText: 'Nama Lengkap / Panggilan',
+                  labelText: 'Nama Lengkap',
                   hintText: 'Contoh: Arif Juliawan',
                   prefixIcon: const Icon(Icons.person_outline_rounded,
                       color: AppColors.primary),
@@ -114,9 +118,49 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _lang,
+                      isExpanded: true,
+                      dropdownColor: AppColors.surface,
+                      decoration: _dec('Bahasa'),
+                      items: const [
+                        DropdownMenuItem(
+                            value: 'id', child: Text('Indonesia (ID)')),
+                        DropdownMenuItem(
+                            value: 'en', child: Text('English (EN)')),
+                      ],
+                      onChanged: (v) => setState(() => _lang = v ?? 'id'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _curr,
+                      isExpanded: true,
+                      dropdownColor: AppColors.surface,
+                      decoration: _dec('Mata Uang'),
+                      items: const [
+                        DropdownMenuItem(
+                            value: 'IDR', child: Text('IDR (Rp)')),
+                        DropdownMenuItem(
+                            value: 'USD', child: Text('USD (\$)')),
+                        DropdownMenuItem(
+                            value: 'SGD', child: Text('SGD (S\$)')),
+                        DropdownMenuItem(
+                            value: 'MYR', child: Text('MYR (RM)')),
+                      ],
+                      onChanged: (v) => setState(() => _curr = v ?? 'IDR'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
               const Text(
-                'APAKAH KAMU DRIVER OJOL / MITRA KURIR?',
+                'PILIH PROFIL PENGGUNA',
                 style: TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 10,
@@ -128,46 +172,19 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
               _roleOptionCard(
                 selected: _isOjol,
                 icon: Icons.two_wheeler_rounded,
-                title: 'Ya, Aktifkan Menu Ojol & Shift Narik',
+                title: 'Driver Ojol / Mitra Kurir',
                 subtitle:
-                    'Tampilkan tab Ojol, kalkulator kejar setoran, dan rekap bensin/tol/rembes.',
+                    'Aktifkan tab Ojol, kalkulator target setoran & rekap shift.',
                 onTap: () => setState(() => _isOjol = true),
               ),
               const SizedBox(height: 10),
               _roleOptionCard(
                 selected: !_isOjol,
                 icon: Icons.account_balance_wallet_rounded,
-                title: 'Bukan Ojol (Keuangan Umum)',
+                title: 'Pengguna Umum (Non-Ojol)',
                 subtitle:
-                    'Sembunyikan menu Ojol agar navigasi fokus ke Dompet, Cicilan & Analisa.',
+                    'Tampilan bersih fokus ke Dompet, Cicilan & Dashboard Analisa.',
                 onTap: () => setState(() => _isOjol = false),
-              ),
-              const SizedBox(height: 18),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: const Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.verified_user_outlined,
-                        color: AppColors.primary, size: 18),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Privasi Terjaga: DompetGua tidak meminta akses GPS presisi maupun membaca SMS/PIN bank. Izin NFC hanya dipakai saat kamu menempelkan kartu e-Money.',
-                        style: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 11,
-                          height: 1.4,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
               ),
               const SizedBox(height: 22),
               SizedBox(
@@ -194,6 +211,16 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
       ),
     );
   }
+
+  InputDecoration _dec(String label) => InputDecoration(
+        labelText: label,
+        filled: true,
+        fillColor: AppColors.surfaceLight,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: AppColors.border),
+        ),
+      );
 
   Widget _roleOptionCard({
     required bool selected,

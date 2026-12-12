@@ -41,22 +41,24 @@ class PinDotsIndicator extends StatelessWidget {
 class PinKeypadWidget extends StatelessWidget {
   final ValueChanged<String> onDigitTap;
   final VoidCallback onBackspaceTap;
+  final VoidCallback? onBiometricTap;
   final bool disabled;
 
   const PinKeypadWidget({
     super.key,
     required this.onDigitTap,
     required this.onBackspaceTap,
+    this.onBiometricTap,
     this.disabled = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    const rows = [
+    final rows = [
       ['1', '2', '3'],
       ['4', '5', '6'],
       ['7', '8', '9'],
-      ['', '0', 'del'],
+      [onBiometricTap != null ? 'bio' : '', '0', 'del'],
     ];
 
     return Column(
@@ -68,7 +70,32 @@ class PinKeypadWidget extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: row.map((key) {
               if (key.isEmpty) {
-                return const SizedBox(width: 76, height: 58);
+                return const SizedBox(width: 96, height: 58);
+              }
+              if (key == 'bio') {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: InkWell(
+                    onTap: disabled ? null : onBiometricTap,
+                    borderRadius: BorderRadius.circular(30),
+                    child: Container(
+                      width: 76,
+                      height: 58,
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(29),
+                        border: Border.all(
+                            color: AppColors.primary.withValues(alpha: 0.45)),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        Icons.fingerprint_rounded,
+                        color: AppColors.primary,
+                        size: 28,
+                      ),
+                    ),
+                  ),
+                );
               }
               if (key == 'del') {
                 return Padding(

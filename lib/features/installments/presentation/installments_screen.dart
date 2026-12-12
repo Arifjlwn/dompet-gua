@@ -25,6 +25,7 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: AppColors.surface,
       constraints: const BoxConstraints(maxWidth: 430),
       shape: const RoundedRectangleBorder(

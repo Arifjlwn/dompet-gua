@@ -4,6 +4,8 @@ import '../services/pin_lock_service.dart';
 class PinLockState {
   final bool loaded;
   final bool isPinEnabled;
+  final bool isBiometricEnabled;
+  final bool isBiometricSupported;
   final bool isUnlocked;
   final int failedAttempts;
   final DateTime? lockoutUntil;
@@ -11,6 +13,8 @@ class PinLockState {
   const PinLockState({
     this.loaded = false,
     this.isPinEnabled = false,
+    this.isBiometricEnabled = false,
+    this.isBiometricSupported = false,
     this.isUnlocked = true,
     this.failedAttempts = 0,
     this.lockoutUntil,
@@ -27,6 +31,8 @@ class PinLockState {
   PinLockState copyWith({
     bool? loaded,
     bool? isPinEnabled,
+    bool? isBiometricEnabled,
+    bool? isBiometricSupported,
     bool? isUnlocked,
     int? failedAttempts,
     DateTime? lockoutUntil,
@@ -35,6 +41,8 @@ class PinLockState {
     return PinLockState(
       loaded: loaded ?? this.loaded,
       isPinEnabled: isPinEnabled ?? this.isPinEnabled,
+      isBiometricEnabled: isBiometricEnabled ?? this.isBiometricEnabled,
+      isBiometricSupported: isBiometricSupported ?? this.isBiometricSupported,
       isUnlocked: isUnlocked ?? this.isUnlocked,
       failedAttempts: failedAttempts ?? this.failedAttempts,
       lockoutUntil:
@@ -50,12 +58,42 @@ class PinLockNotifier extends StateNotifier<PinLockState> {
 
   Future<void> _init() async {
     final enabled = await PinLockService.isPinEnabled();
+    final bioSupported = await PinLockService.isBiometricAvailable();
+    final bioEnabled =
+        bioSupported ? await PinLockService.isBiometricEnabled() : false;
     if (!mounted) return;
     state = PinLockState(
       loaded: true,
       isPinEnabled: enabled,
+      isBiometricEnabled: bioEnabled,
+      isBiometricSupported: bioSupported,
       isUnlocked: !enabled,
     );
+  }
+
+  Future<bool> unlockWithBiometric() async {
+    if (!state.isBiometricEnabled) return false;
+    final ok = await PinLockService.authenticateBiometric();
+    if (ok && mounted) {
+      state = state.copyWith(
+        isUnlocked: true,
+        failedAttempts: 0,
+        clearLockout: true,
+      );
+    }
+    return ok;
+  }
+
+  Future<bool> toggleBiometric(bool enable) async {
+    if (enable) {
+      final ok = await PinLockService.authenticateBiometric();
+      if (!ok) return false;
+    }
+    await PinLockService.setBiometricEnabled(enable);
+    if (mounted) {
+      state = state.copyWith(isBiometricEnabled: enable);
+    }
+    return true;
   }
 
   Future<bool> verifyAndUnlock(String pin) async {
@@ -98,9 +136,11 @@ class PinLockNotifier extends StateNotifier<PinLockState> {
   Future<void> disablePin() async {
     await PinLockService.clearPin();
     if (!mounted) return;
-    state = const PinLockState(
+    state = PinLockState(
       loaded: true,
       isPinEnabled: false,
+      isBiometricEnabled: false,
+      isBiometricSupported: state.isBiometricSupported,
       isUnlocked: true,
     );
   }

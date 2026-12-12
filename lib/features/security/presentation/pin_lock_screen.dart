@@ -33,6 +33,11 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
         setState(() {});
       }
     });
+    Future.microtask(() {
+      if (ref.read(pinLockProvider).isBiometricEnabled) {
+        ref.read(pinLockProvider.notifier).unlockWithBiometric();
+      }
+    });
   }
 
   @override
@@ -83,7 +88,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
         title: const Text('Lupa PIN Keamanan?',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
         content: const Text(
-          'Untuk melindungi saldo kamu, reset PIN akan mengeluarkan sesi dari perangkat ini. Data di akun Google tetap aman dan bisa dipulihkan saat login ulang.',
+          'Reset PIN akan mengeluarkan sesi dari perangkat ini. Data di akun Google tetap aman dan bisa dipulihkan saat login ulang.',
           style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
         ),
         actions: [
@@ -149,9 +154,12 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                 ),
               ),
               const SizedBox(height: 4),
-              const Text(
-                'Masukkan 6 digit PIN untuk membuka DompetGua',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+              Text(
+                lockState.isBiometricEnabled
+                    ? 'Gunakan sidik jari atau masukkan 6 digit PIN'
+                    : 'Masukkan 6 digit PIN untuk membuka DompetGua',
+                style: const TextStyle(
+                    color: AppColors.textSecondary, fontSize: 12),
               ),
               const SizedBox(height: 24),
               PinDotsIndicator(
@@ -177,6 +185,11 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                 disabled: lockedOut,
                 onDigitTap: _onDigit,
                 onBackspaceTap: _onBackspace,
+                onBiometricTap: lockState.isBiometricEnabled
+                    ? () => ref
+                        .read(pinLockProvider.notifier)
+                        .unlockWithBiometric()
+                    : null,
               ),
               TextButton(
                 onPressed: _confirmForgotPin,

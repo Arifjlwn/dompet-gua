@@ -122,6 +122,7 @@ jobs:
               for perm in [
                   '<uses-permission android:name="android.permission.INTERNET"/>',
                   '<uses-permission android:name="android.permission.NFC"/>',
+                  '<uses-permission android:name="android.permission.USE_BIOMETRIC"/>',
               ]:
                   if perm not in s:
                       s = s.replace("<application", f"{perm}\n    <application", 1)
@@ -137,6 +138,18 @@ jobs:
               if 'android:scheme="id.dompetgua"' not in s:
                   s = s.replace("        </activity>", deeplink, 1)
               open(manifest, "w").write(s)
+
+          for root_dir, _, files in os.walk("android/app/src/main/kotlin"):
+              for fn in files:
+                  if fn == "MainActivity.kt":
+                      kt_path = os.path.join(root_dir, fn)
+                      kt = open(kt_path).read()
+                      if "FlutterFragmentActivity" not in kt:
+                          kt = kt.replace(
+                              "import io.flutter.embedding.android.FlutterActivity",
+                              "import io.flutter.embedding.android.FlutterFragmentActivity",
+                          ).replace("FlutterActivity()", "FlutterFragmentActivity()")
+                          open(kt_path, "w").write(kt)
 
           settings_kts = "android/settings.gradle.kts"
           if os.path.exists(settings_kts):

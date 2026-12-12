@@ -1,3 +1,4 @@
+import 'package:dompet_gua/core/widgets/smooth_motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -287,6 +288,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const SheetDragHandle(),
             Text(
               _entryMode == 'loan'
                   ? 'Catat Tagihan Pinjaman'
@@ -396,17 +398,27 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
               controller: _titleCtrl,
               onChanged: (_) => setState(() {}),
               textCapitalization: TextCapitalization.words,
-              decoration: _dec(_entryMode == 'loan'
-                  ? 'Nama Penyedia Pinjaman (contoh: SeaBank Pinjam)'
-                  : 'Nama Penyedia PayLater (contoh: Spaylater, Kredivo)'),
+              decoration: _dec(
+                _entryMode == 'loan'
+                    ? 'Nama Penyedia Pinjaman'
+                    : 'Nama Penyedia PayLater',
+                hint: _entryMode == 'loan'
+                    ? 'Contoh: SeaBank Pinjam, SPinjam'
+                    : 'Contoh: SPayLater, Kredivo',
+              ),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: _subNoteCtrl,
               textCapitalization: TextCapitalization.words,
-              decoration: _dec(_isOngoing
-                  ? 'Keterangan Kontrak Lama (opsional, contoh: Kontrak Okt)'
-                  : 'Keterangan Sub-Kontrak (opsional, contoh: Cair 08 Des)'),
+              decoration: _dec(
+                _isOngoing
+                    ? 'Keterangan Kontrak (Opsional)'
+                    : 'Keterangan Sub-Kontrak (Opsional)',
+                hint: _isOngoing
+                    ? 'Contoh: Kontrak Okt'
+                    : 'Contoh: Cair 08 Des',
+              ),
             ),
             if (_isOngoing) ...[
               const SizedBox(height: 12),
@@ -784,8 +796,9 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
     );
   }
 
-  InputDecoration _dec(String label) => InputDecoration(
+  InputDecoration _dec(String label, {String? hint}) => InputDecoration(
         labelText: label,
+        hintText: hint,
         filled: true,
         fillColor: AppColors.surfaceLight,
         border: OutlineInputBorder(

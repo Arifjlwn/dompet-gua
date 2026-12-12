@@ -11,6 +11,7 @@ import '../../../core/utils/cycle_date_helper.dart';
 import '../../admin/presentation/admin_dashboard_screen.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../installments/providers/installment_provider.dart';
+import '../../monetization/presentation/pro_plan_sheet.dart';
 import '../../security/presentation/pin_setup_sheet.dart';
 import '../../security/providers/pin_lock_provider.dart';
 import '../../transactions/providers/transaction_provider.dart';
@@ -36,6 +37,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   int _divider = 4;
   bool _isOjolMode = true;
+  String _lang = 'id';
+  String _curr = 'IDR';
   bool _initialized = false;
   bool _saving = false;
   String? _statusMsg;
@@ -79,6 +82,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ? 'Pengguna DompetGua'
                 : _nameCtrl.text.trim(),
             isOjol: _isOjolMode,
+            languageCode: _lang,
+            currencyCode: _curr,
           );
 
       final updated = AppSettingsModel(
@@ -320,6 +325,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (!_initialized) {
       _nameCtrl.text = prefs.fullName;
       _isOjolMode = prefs.isOjolEnabled;
+      _lang = prefs.languageCode;
+      _curr = prefs.currencyCode;
       _paydayCtrl.text = '${s.paydayDate}';
       _ojolPctCtrl.text = s.sideIncomeTargetPct.toStringAsFixed(0);
       _reminderCtrl.text = '${s.reminderDaysBefore}';
@@ -408,10 +415,30 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
               const SizedBox(height: 16),
 
-              // Keamanan & Kunci Aplikasi (App Lock PIN 6-Digit)
+              // Paket Keanggotaan Free vs Pro (Siap Midtrans)
               SettingsSectionCard(
-                title: 'KEAMANAN & KUNCI LAYAR',
-                icon: Icons.lock_outline_rounded,
+                title: 'PAKET KEANGGOTAAN',
+                icon: Icons.workspace_premium_rounded,
+                children: [
+                  SettingsActionTile(
+                    icon: Icons.stars_rounded,
+                    accentColor:
+                        prefs.isPro ? AppColors.primary : AppColors.warning,
+                    title: prefs.isPro
+                        ? 'DompetGua PRO Aktif'
+                        : 'DompetGua Free Tier',
+                    subtitle: 'Lihat perbandingan fitur Free vs Pro & Midtrans',
+                    onTap: () => ProPlanSheet.show(context),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 16),
+
+              // Keamanan PIN 6-Digit & Biometrik
+              SettingsSectionCard(
+                title: 'KEAMANAN & BIOMETRIK',
+                icon: Icons.fingerprint_rounded,
                 children: [
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -424,7 +451,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 style: TextStyle(
                                     fontSize: 13, fontWeight: FontWeight.w700)),
                             Text(
-                                'Wajib masukkan PIN saat membuka DompetGua',
+                                'Wajib verifikasi saat membuka DompetGua',
                                 style: TextStyle(
                                     color: AppColors.textSecondary,
                                     fontSize: 11)),
@@ -452,6 +479,45 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ],
                   ),
                   if (pinState.isPinEnabled) ...[
+                    if (pinState.isBiometricSupported) ...[
+                      const Divider(color: AppColors.border, height: 18),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Sidik Jari / Pengenalan Wajah',
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700)),
+                                Text('Buka kunci cepat menggunakan biometrik HP',
+                                    style: TextStyle(
+                                        color: AppColors.textSecondary,
+                                        fontSize: 11)),
+                              ],
+                            ),
+                          ),
+                          Switch(
+                            activeThumbColor: AppColors.primary,
+                            value: pinState.isBiometricEnabled,
+                            onChanged: (v) async {
+                              final ok = await ref
+                                  .read(pinLockProvider.notifier)
+                                  .toggleBiometric(v);
+                              if (!ok && mounted) {
+                                setState(() {
+                                  _isError = true;
+                                  _statusMsg =
+                                      'Verifikasi biometrik gagal atau dibatalkan.';
+                                });
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    ],
                     const Divider(color: AppColors.border, height: 18),
                     SettingsActionTile(
                       icon: Icons.password_rounded,
@@ -473,7 +539,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       icon: Icons.phonelink_lock_rounded,
                       accentColor: AppColors.warning,
                       title: 'Kunci Aplikasi Sekarang',
-                      subtitle: 'Tutup layar saldo dan minta PIN segera',
+                      subtitle: 'Tutup layar saldo dan minta PIN / Biometrik',
                       onTap: () {
                         ref.read(pinLockProvider.notifier).lockNow();
                         Navigator.of(context)
@@ -485,15 +551,55 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               const SizedBox(height: 16),
 
-              // Profil & Mode Tampilan Ojol
+              // Profil, Bahasa, Mata Uang & Mode Ojol
               SettingsSectionCard(
-                title: 'PROFIL & PREFERENSI MENU',
+                title: 'PROFIL, BAHASA & MATA UANG',
                 icon: Icons.person_outline_rounded,
                 children: [
                   TextField(
                     controller: _nameCtrl,
                     textCapitalization: TextCapitalization.words,
-                    decoration: _dec('Nama Lengkap / Panggilan'),
+                    decoration: _dec('Nama Lengkap'),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: _lang,
+                          isExpanded: true,
+                          dropdownColor: AppColors.surface,
+                          decoration: _dec('Bahasa'),
+                          items: const [
+                            DropdownMenuItem(
+                                value: 'id', child: Text('Indonesia (ID)')),
+                            DropdownMenuItem(
+                                value: 'en', child: Text('English (EN)')),
+                          ],
+                          onChanged: (v) => setState(() => _lang = v ?? 'id'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: _curr,
+                          isExpanded: true,
+                          dropdownColor: AppColors.surface,
+                          decoration: _dec('Mata Uang'),
+                          items: const [
+                            DropdownMenuItem(
+                                value: 'IDR', child: Text('IDR (Rp)')),
+                            DropdownMenuItem(
+                                value: 'USD', child: Text('USD (\$)')),
+                            DropdownMenuItem(
+                                value: 'SGD', child: Text('SGD (S\$)')),
+                            DropdownMenuItem(
+                                value: 'MYR', child: Text('MYR (RM)')),
+                          ],
+                          onChanged: (v) => setState(() => _curr = v ?? 'IDR'),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -636,7 +742,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
                         LengthLimitingTextInputFormatter(5),
                       ],
-                      decoration: _dec('Persentase dari Cicilan 30 Hari (%)'),
+                      decoration: _dec('Target Subsidi Cicilan (%)'),
                     ),
                     const SizedBox(height: 8),
                     Container(
@@ -690,14 +796,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       FilteringTextInputFormatter.digitsOnly,
                       LengthLimitingTextInputFormatter(2),
                     ],
-                    decoration: _dec('Ingatkan H- berapa hari sebelum tempo'),
+                    decoration: _dec('Pengingat Sebelum Tempo (Hari)'),
                   ),
                   const SizedBox(height: 14),
                   TextField(
                     controller: _emailsCtrl,
                     keyboardType: TextInputType.emailAddress,
-                    decoration:
-                        _dec('Email Laporan Bulanan (pisahkan dengan koma)'),
+                    decoration: _dec(
+                      'Email Laporan Bulanan',
+                      hint: 'Pisahkan dengan koma jika > 1',
+                    ),
                   ),
                   const SizedBox(height: 16),
                   SizedBox(
@@ -874,8 +982,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  InputDecoration _dec(String label) => InputDecoration(
+  InputDecoration _dec(String label, {String? hint}) => InputDecoration(
         labelText: label,
+        hintText: hint,
         filled: true,
         fillColor: AppColors.surfaceLight,
         border: OutlineInputBorder(

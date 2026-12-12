@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../utils/currency_formatter.dart';
 
 class UserPrefsState {
   final bool loaded;
@@ -9,6 +10,9 @@ class UserPrefsState {
   final String fullName;
   final bool isOjolEnabled;
   final bool isAdmin;
+  final String languageCode; // 'id' | 'en'
+  final String currencyCode; // 'IDR' | 'USD' | 'SGD' | 'MYR'
+  final String planTier; // 'free' | 'pro'
 
   const UserPrefsState({
     this.loaded = false,
@@ -17,7 +21,12 @@ class UserPrefsState {
     this.fullName = '',
     this.isOjolEnabled = true,
     this.isAdmin = false,
+    this.languageCode = 'id',
+    this.currencyCode = 'IDR',
+    this.planTier = 'pro',
   });
+
+  bool get isPro => planTier == 'pro' || isAdmin;
 
   UserPrefsState copyWith({
     bool? loaded,
@@ -26,6 +35,9 @@ class UserPrefsState {
     String? fullName,
     bool? isOjolEnabled,
     bool? isAdmin,
+    String? languageCode,
+    String? currencyCode,
+    String? planTier,
   }) {
     return UserPrefsState(
       loaded: loaded ?? this.loaded,
@@ -34,6 +46,9 @@ class UserPrefsState {
       fullName: fullName ?? this.fullName,
       isOjolEnabled: isOjolEnabled ?? this.isOjolEnabled,
       isAdmin: isAdmin ?? this.isAdmin,
+      languageCode: languageCode ?? this.languageCode,
+      currencyCode: currencyCode ?? this.currencyCode,
+      planTier: planTier ?? this.planTier,
     );
   }
 }
@@ -44,6 +59,9 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
   static const _kName = 'dg_pref_name_v1';
   static const _kOjol = 'dg_pref_ojol_v1';
   static const _kAdmin = 'dg_pref_admin_v1';
+  static const _kLang = 'dg_pref_lang_v1';
+  static const _kCurr = 'dg_pref_curr_v1';
+  static const _kPlan = 'dg_pref_plan_v1';
 
   UserPrefsNotifier() : super(const UserPrefsState()) {
     _load();
@@ -51,6 +69,8 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
 
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
+    final curr = prefs.getString(_kCurr) ?? 'IDR';
+    CurrencyFormatter.currencyCode = curr;
     if (!mounted) return;
     state = UserPrefsState(
       loaded: true,
@@ -59,15 +79,16 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
       fullName: prefs.getString(_kName) ?? '',
       isOjolEnabled: prefs.getBool(_kOjol) ?? true,
       isAdmin: prefs.getBool(_kAdmin) ?? false,
+      languageCode: prefs.getString(_kLang) ?? 'id',
+      currencyCode: curr,
+      planTier: prefs.getString(_kPlan) ?? 'pro',
     );
   }
 
   Future<void> enterGuestMode() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_kGuest, true);
-    if (mounted) {
-      state = state.copyWith(isGuestMode: true);
-    }
+    if (mounted) state = state.copyWith(isGuestMode: true);
   }
 
   Future<void> exitGuestForLogin() async {
@@ -78,24 +99,39 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
     await prefs.remove(_kOjol);
     await prefs.remove(_kAdmin);
     if (mounted) {
-      state = const UserPrefsState(loaded: true);
+      state = UserPrefsState(
+        loaded: true,
+        languageCode: state.languageCode,
+        currencyCode: state.currencyCode,
+      );
     }
   }
 
   Future<void> completeSetup({
     required String fullName,
     required bool isOjol,
+    String? languageCode,
+    String? currencyCode,
   }) async {
     final cleanName = fullName.trim();
+    final lang = languageCode ?? state.languageCode;
+    final curr = currencyCode ?? state.currencyCode;
+    CurrencyFormatter.currencyCode = curr;
+
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_kSetup, true);
     await prefs.setString(_kName, cleanName);
     await prefs.setBool(_kOjol, isOjol);
+    await prefs.setString(_kLang, lang);
+    await prefs.setString(_kCurr, curr);
+
     if (mounted) {
       state = state.copyWith(
         isSetupDone: true,
         fullName: cleanName,
         isOjolEnabled: isOjol,
+        languageCode: lang,
+        currencyCode: curr,
       );
     }
     await syncCloudProfile(forceOverwriteRemote: true);
@@ -104,17 +140,35 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
   Future<void> updateProfile({
     required String fullName,
     required bool isOjol,
+    String? languageCode,
+    String? currencyCode,
   }) async {
     final cleanName = fullName.trim();
+    final lang = languageCode ?? state.languageCode;
+    final curr = currencyCode ?? state.currencyCode;
+    CurrencyFormatter.currencyCode = curr;
+
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kName, cleanName);
     await prefs.setBool(_kOjol, isOjol);
+    await prefs.setString(_kLang, lang);
+    await prefs.setString(_kCurr, curr);
+
     if (mounted) {
       state = state.copyWith(
         fullName: cleanName,
         isOjolEnabled: isOjol,
+        languageCode: lang,
+        currencyCode: curr,
       );
     }
+    await syncCloudProfile(forceOverwriteRemote: true);
+  }
+
+  Future<void> setPlanTier(String tier) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kPlan, tier);
+    if (mounted) state = state.copyWith(planTier: tier);
     await syncCloudProfile(forceOverwriteRemote: true);
   }
 
@@ -136,13 +190,19 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
       await prefs.setBool(_kGuest, false);
       await prefs.setBool(_kAdmin, isAdmin);
 
-      // Jika di cloud sudah ada profil dan bukan penyimpanan manual dari Pengaturan,
-      // selalu gunakan nama & preferensi asli dari Cloud agar tidak tertimpa sisa akun testing
       if (!forceOverwriteRemote && cloudName.isNotEmpty) {
         final cloudOjol = existing?['is_ojol'] as bool? ?? true;
+        final cloudLang = (existing?['language'] as String?) ?? state.languageCode;
+        final cloudCurr = (existing?['currency'] as String?) ?? state.currencyCode;
+        final cloudPlan = (existing?['plan_tier'] as String?) ?? 'pro';
+        CurrencyFormatter.currencyCode = cloudCurr;
+
         await prefs.setBool(_kSetup, true);
         await prefs.setString(_kName, cloudName);
         await prefs.setBool(_kOjol, cloudOjol);
+        await prefs.setString(_kLang, cloudLang);
+        await prefs.setString(_kCurr, cloudCurr);
+        await prefs.setString(_kPlan, cloudPlan);
 
         await client.from('user_profiles').update({
           'email': user.email ?? '',
@@ -157,6 +217,9 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
             isSetupDone: true,
             fullName: cloudName,
             isOjolEnabled: cloudOjol,
+            languageCode: cloudLang,
+            currencyCode: cloudCurr,
+            planTier: cloudPlan,
           );
         }
         return;
@@ -176,7 +239,6 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
 
       final resolvedName =
           state.fullName.isNotEmpty ? state.fullName : cloudName;
-      final resolvedOjol = state.isOjolEnabled;
       final tzName = DateTime.now().timeZoneName;
       final cityGuess = tzName.contains('WITA')
           ? 'Makassar / Bali'
@@ -186,7 +248,10 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
         'user_id': user.id,
         'email': user.email ?? '',
         'full_name': resolvedName,
-        'is_ojol': resolvedOjol,
+        'is_ojol': state.isOjolEnabled,
+        'language': state.languageCode,
+        'currency': state.currencyCode,
+        'plan_tier': state.planTier,
         'city': existing?['city'] ?? cityGuess,
         'country': existing?['country'] ?? 'Indonesia',
         'timezone': tzName,
@@ -196,7 +261,7 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
 
       await prefs.setBool(_kSetup, true);
       await prefs.setString(_kName, resolvedName);
-      await prefs.setBool(_kOjol, resolvedOjol);
+      await prefs.setBool(_kOjol, state.isOjolEnabled);
 
       if (mounted) {
         state = state.copyWith(
@@ -204,7 +269,6 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
           isAdmin: isAdmin,
           isSetupDone: true,
           fullName: resolvedName,
-          isOjolEnabled: resolvedOjol,
         );
       }
     } catch (_) {}
@@ -218,7 +282,11 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
     await prefs.remove(_kOjol);
     await prefs.remove(_kAdmin);
     if (mounted) {
-      state = const UserPrefsState(loaded: true);
+      state = UserPrefsState(
+        loaded: true,
+        languageCode: state.languageCode,
+        currencyCode: state.currencyCode,
+      );
     }
   }
 }

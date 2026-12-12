@@ -26,62 +26,108 @@ class UserWorldMapCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Icon(Icons.public_rounded, color: AppColors.primary, size: 16),
-              SizedBox(width: 6),
-              Text(
-                'PETA SEBARAN PENGGUNA AKTIF',
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.0,
+              const Row(
+                children: [
+                  Icon(Icons.public_rounded,
+                      color: AppColors.primary, size: 16),
+                  SizedBox(width: 6),
+                  Text(
+                    'SEBARAN PENGGUNA GLOBAL & NUSANTARA',
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.9,
+                    ),
+                  ),
+                ],
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '${sortedRegions.length} Wilayah',
+                  style: const TextStyle(
+                    color: AppColors.primary,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 12),
           Container(
-            height: 145,
+            height: 170,
             width: double.infinity,
             decoration: BoxDecoration(
-              color: AppColors.background,
+              gradient: const LinearGradient(
+                colors: [Color(0xFF07131D), Color(0xFF0A0F1C)],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+              ),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: AppColors.border),
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(15),
               child: CustomPaint(
-                painter: _WorldRadarPainter(users: users),
+                painter: _WorldGeoMapPainter(users: users),
               ),
             ),
           ),
           if (sortedRegions.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: sortedRegions.take(6).map((e) {
-                return Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceLight,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Text(
-                    '${e.key} (${e.value})',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
+            ...sortedRegions.take(5).map((e) {
+              final ratio = users.isNotEmpty
+                  ? (e.value / users.length).clamp(0.0, 1.0)
+                  : 0.0;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          e.key,
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700),
+                        ),
+                        Text(
+                          '${e.value} user (${(ratio * 100).toStringAsFixed(0)}%)',
+                          style: const TextStyle(
+                              color: AppColors.primary,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800),
+                        ),
+                      ],
                     ),
-                  ),
-                );
-              }).toList(),
-            ),
+                    const SizedBox(height: 4),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: ratio,
+                        minHeight: 4,
+                        backgroundColor: AppColors.surfaceLight,
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                            AppColors.primary),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
           ],
         ],
       ),
@@ -89,77 +135,147 @@ class UserWorldMapCard extends StatelessWidget {
   }
 }
 
-class _WorldRadarPainter extends CustomPainter {
+class _WorldGeoMapPainter extends CustomPainter {
   final List<AdminUserModel> users;
-  _WorldRadarPainter({required this.users});
+  _WorldGeoMapPainter({required this.users});
 
-  Offset _pinForTimezone(Size size, String tz, int index) {
-    // Koordinat relatif peta dunia dengan fokus Nusantara (Indonesia)
-    double rx = 0.76;
-    double ry = 0.64;
-    if (tz.contains('WITA')) {
-      rx = 0.80;
-      ry = 0.65;
-    } else if (tz.contains('WIT')) {
-      rx = 0.85;
-      ry = 0.66;
+  Path _poly(Size s, List<List<double>> pts) {
+    final p = Path();
+    if (pts.isEmpty) return p;
+    p.moveTo(pts.first[0] * s.width, pts.first[1] * s.height);
+    for (int i = 1; i < pts.length; i++) {
+      p.lineTo(pts[i][0] * s.width, pts[i][1] * s.height);
+    }
+    p.close();
+    return p;
+  }
+
+  Offset _pinForUser(Size size, AdminUserModel u, int index) {
+    final tz = u.timezone.toUpperCase();
+    final city = u.city.toLowerCase();
+    double rx = 0.755; // Jawa / Jakarta
+    double ry = 0.655;
+    if (tz.contains('WITA') || city.contains('makassar') || city.contains('bali')) {
+      rx = 0.795;
+      ry = 0.645;
+    } else if (tz.contains('WIT') || city.contains('papua') || city.contains('jayapura')) {
+      rx = 0.848;
+      ry = 0.645;
+    } else if (city.contains('sumatra') || city.contains('medan')) {
+      rx = 0.725;
+      ry = 0.615;
     } else if (tz.contains('UTC') || tz.contains('GMT')) {
       rx = 0.48;
-      ry = 0.36;
+      ry = 0.34;
     }
-    final jitterX = ((index % 5) - 2) * 0.014;
-    final jitterY = ((index % 3) - 1) * 0.018;
+    final jx = ((index % 5) - 2) * 0.008;
+    final jy = ((index % 3) - 1) * 0.008;
     return Offset(
-      (rx + jitterX).clamp(0.08, 0.92) * size.width,
-      (ry + jitterY).clamp(0.15, 0.88) * size.height,
+      (rx + jx).clamp(0.06, 0.94) * size.width,
+      (ry + jy).clamp(0.12, 0.90) * size.height,
     );
   }
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Graticule garis lintang & bujur halus
     final gridPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.06)
-      ..strokeWidth = 1;
-
+      ..color = const Color(0xFF38BDF8).withValues(alpha: 0.07)
+      ..strokeWidth = 0.8;
     for (int i = 1; i < 6; i++) {
       final y = size.height * (i / 6);
       canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
     }
-    for (int i = 1; i < 10; i++) {
-      final x = size.width * (i / 10);
+    for (int i = 1; i < 12; i++) {
+      final x = size.width * (i / 12);
       canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
     }
 
-    // Siluet benua bergaya dot-matrix minimalis
-    final landPaint = Paint()..color = AppColors.primary.withValues(alpha: 0.16);
-    final continents = <Rect>[
-      Rect.fromLTWH(size.width * 0.14, size.height * 0.22, size.width * 0.18, size.height * 0.26), // Amerika Utara
-      Rect.fromLTWH(size.width * 0.25, size.height * 0.54, size.width * 0.11, size.height * 0.28), // Amerika Selatan
-      Rect.fromLTWH(size.width * 0.45, size.height * 0.20, size.width * 0.16, size.height * 0.22), // Eropa
-      Rect.fromLTWH(size.width * 0.47, size.height * 0.44, size.width * 0.13, size.height * 0.30), // Afrika
-      Rect.fromLTWH(size.width * 0.62, size.height * 0.22, size.width * 0.24, size.height * 0.30), // Asia
-      Rect.fromLTWH(size.width * 0.72, size.height * 0.60, size.width * 0.16, size.height * 0.08), // Nusantara
-      Rect.fromLTWH(size.width * 0.79, size.height * 0.73, size.width * 0.11, size.height * 0.14), // Australia
+    // Garis khatulistiwa
+    final eqPaint = Paint()
+      ..color = AppColors.primary.withValues(alpha: 0.16)
+      ..strokeWidth = 1.0;
+    canvas.drawLine(
+      Offset(0, size.height * 0.60),
+      Offset(size.width, size.height * 0.60),
+      eqPaint,
+    );
+
+    final landFill = Paint()..color = const Color(0xFF133A3E);
+    final landStroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0
+      ..color = AppColors.primary.withValues(alpha: 0.38);
+
+    final landmasses = <Path>[
+      // Amerika Utara
+      _poly(size, [
+        [0.08, 0.18], [0.22, 0.14], [0.30, 0.24], [0.24, 0.42], [0.18, 0.46], [0.12, 0.34]
+      ]),
+      // Amerika Selatan
+      _poly(size, [
+        [0.24, 0.50], [0.32, 0.54], [0.34, 0.68], [0.28, 0.86], [0.24, 0.72]
+      ]),
+      // Eropa
+      _poly(size, [
+        [0.44, 0.18], [0.56, 0.16], [0.58, 0.30], [0.46, 0.34], [0.43, 0.26]
+      ]),
+      // Afrika
+      _poly(size, [
+        [0.44, 0.38], [0.56, 0.38], [0.60, 0.56], [0.53, 0.78], [0.47, 0.62], [0.43, 0.48]
+      ]),
+      // Asia Daratan
+      _poly(size, [
+        [0.58, 0.16], [0.84, 0.18], [0.86, 0.38], [0.76, 0.52], [0.66, 0.48], [0.60, 0.34]
+      ]),
+      // Sumatra
+      _poly(size, [
+        [0.70, 0.57], [0.72, 0.57], [0.745, 0.63], [0.725, 0.64]
+      ]),
+      // Jawa
+      _poly(size, [
+        [0.74, 0.65], [0.785, 0.655], [0.785, 0.67], [0.74, 0.665]
+      ]),
+      // Kalimantan
+      _poly(size, [
+        [0.755, 0.56], [0.79, 0.56], [0.795, 0.61], [0.76, 0.615]
+      ]),
+      // Sulawesi
+      _poly(size, [
+        [0.80, 0.57], [0.82, 0.575], [0.815, 0.625], [0.798, 0.62]
+      ]),
+      // Papua
+      _poly(size, [
+        [0.835, 0.61], [0.875, 0.62], [0.875, 0.66], [0.84, 0.65]
+      ]),
+      // Australia
+      _poly(size, [
+        [0.78, 0.72], [0.88, 0.72], [0.89, 0.84], [0.80, 0.85], [0.77, 0.78]
+      ]),
     ];
-    for (final rect in continents) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, const Radius.circular(10)),
-        landPaint,
-      );
+
+    for (final path in landmasses) {
+      canvas.drawPath(path, landFill);
+      canvas.drawPath(path, landStroke);
     }
 
-    final pulsePaint = Paint()
-      ..color = AppColors.primary.withValues(alpha: 0.32);
-    final dotPaint = Paint()..color = AppColors.primary;
+    // Radar beacon untuk tiap pengguna
+    final outerGlow = Paint()..color = AppColors.primary.withValues(alpha: 0.25);
+    final midRing = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..color = AppColors.primary.withValues(alpha: 0.7);
+    final coreDot = Paint()..color = const Color(0xFF6EE7B7);
 
     for (int i = 0; i < users.length; i++) {
-      final pos = _pinForTimezone(size, users[i].timezone, i);
-      canvas.drawCircle(pos, 9, pulsePaint);
-      canvas.drawCircle(pos, 3.8, dotPaint);
+      final pos = _pinForUser(size, users[i], i);
+      canvas.drawCircle(pos, 13, outerGlow);
+      canvas.drawCircle(pos, 7, midRing);
+      canvas.drawCircle(pos, 3.2, coreDot);
     }
   }
 
   @override
-  bool shouldRepaint(covariant _WorldRadarPainter oldDelegate) =>
+  bool shouldRepaint(covariant _WorldGeoMapPainter oldDelegate) =>
       oldDelegate.users.length != users.length;
 }
