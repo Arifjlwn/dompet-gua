@@ -1,0 +1,117 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/providers/offline_sync_provider.dart';
+import '../../../core/providers/user_prefs_provider.dart';
+import '../../auth/providers/auth_provider.dart';
+import '../../installments/providers/installment_provider.dart';
+import '../../transactions/providers/transaction_provider.dart';
+import '../../wallets/providers/wallet_provider.dart';
+import '../models/app_settings_model.dart';
+import '../providers/settings_provider.dart';
+
+class SettingsController {
+  final WidgetRef ref;
+  const SettingsController(this.ref);
+
+  Future<String> saveAll({
+    required AppSettingsModel current,
+    required String fullName,
+    required bool isOjol,
+    required String paydayRaw,
+    required String ojolPctRaw,
+    required String reminderRaw,
+    required String emailsRaw,
+    required int weeklyDivider,
+  }) async {
+    final prefs = ref.read(userPrefsProvider);
+    final payday =
+        (int.tryParse(paydayRaw.trim()) ?? current.paydayDate).clamp(1, 31);
+    final pct = (double.tryParse(ojolPctRaw.trim().replaceAll(',', '.')) ??
+            current.sideIncomeTargetPct)
+        .clamp(0.0, 500.0);
+    final reminder =
+        (int.tryParse(reminderRaw.trim()) ?? current.reminderDaysBefore)
+            .clamp(1, 30);
+    final emails = emailsRaw
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+
+    await ref.read(userPrefsProvider.notifier).updateProfile(
+          fullName: fullName.trim().isEmpty
+              ? 'Pengguna DompetGua'
+              : fullName.trim(),
+          isOjol: isOjol,
+          languageCode: prefs.languageCode,
+          currencyCode: prefs.currencyCode,
+          themeMode: prefs.themeMode,
+        );
+
+    final updated = AppSettingsModel(
+      id: current.id,
+      paydayDate: payday,
+      sideIncomeTargetPct: pct,
+      weeklyDivider: weeklyDivider,
+      reminderDaysBefore: reminder,
+      reportEmails: emails,
+    );
+
+    await ref.read(settingsProvider.notifier).save(updated);
+
+    final isGuest = ref.read(userPrefsProvider).isGuestMode;
+    final pending = ref.read(offlineSyncProvider).pendingCount;
+    if (isGuest) return 'Pengaturan tersimpan di memori HP!';
+    if (pending > 0) {
+      return 'Tersimpan offline! Akan otomatis disinkronkan saat internet aktif.';
+    }
+    return 'Semua pengaturan berhasil disimpan ke Cloud!';
+  }
+
+  Future<void> connectGoogleFromGuest() async {
+    await ref.read(userPrefsProvider.notifier).exitGuestForLogin();
+    await ref.read(authRepositoryProvider).signInWithGoogle();
+  }
+
+  Future<void> signOutAndClear() async {
+    await ref.read(authRepositoryProvider).signOut();
+    await ref.read(userPrefsProvider.notifier).resetOnSignOut();
+    ref.invalidate(walletsProvider);
+    ref.invalidate(transactionsProvider);
+    ref.invalidate(installmentsProvider);
+    ref.invalidate(settingsProvider);
+  }
+
+  Future<String?> exportCsvToClipboard() async {
+    final txs = ref.read(transactionsProvider).valueOrNull ?? [];
+    if (txs.isEmpty) return null;
+
+    final wallets = ref.read(walletsProvider).valueOrNull ?? [];
+    final walletMap = {for (final w in wallets) w.id: w.name};
+    final fmt = DateFormat('yyyy-MM-dd HH:mm');
+
+    final buffer = StringBuffer();
+    buffer.writeln('Tanggal,Dompet,Tipe,Nominal,Catatan');
+    for (final t in txs) {
+      final wName = (walletMap[t.walletId] ?? 'Dompet').replaceAll(',', ' ');
+      final note = t.note.replaceAll(',', ' ').replaceAll('\n', ' ');
+      buffer.writeln(
+          '${fmt.format(t.createdAt.toLocal())},$wName,${t.type},${t.amount},$note');
+    }
+
+    await Clipboard.setData(ClipboardData(text: buffer.toString()));
+    return '\${txs.length} transaksi disalin ke clipboard (format CSV)!';
+  }
+
+  Future<void> resetTransactions() async {
+    if (!ref.read(userPrefsProvider).isGuestMode) {
+      await Supabase.instance.client
+          .from('transactions')
+          .delete()
+          .neq('id', '00000000-0000-0000-0000-000000000000');
+    }
+    ref.invalidate(transactionsProvider);
+  }
+}
