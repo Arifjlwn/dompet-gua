@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../wallets/models/wallet_model.dart';
 import '../../wallets/providers/wallet_provider.dart';
 import '../models/installment_model.dart';
 import '../providers/installment_provider.dart';
@@ -16,7 +17,7 @@ class InstallmentsScreen extends ConsumerStatefulWidget {
 }
 
 class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
-  String _filter = 'grouped'; // grouped | upcoming | paid
+  String _filter = 'grouped';
 
   void _openAdd() {
     showModalBottomSheet(
@@ -32,12 +33,29 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
   }
 
   Future<void> _showPayDialog(InstallmentScheduleModel item) async {
-    final wallets = ref.read(walletsProvider).valueOrNull ?? [];
-    final enoughWallet = wallets.where((w) => w.balance >= item.amountDue);
+    final allWallets = ref.read(walletsProvider).valueOrNull ?? [];
+    final cashWallets = allWallets.where((w) => !w.isCredit).toList();
+    final creditWallets = allWallets.where((w) => w.isCredit).toList();
+
+    final enoughWallet = cashWallets.where((w) => w.balance >= item.amountDue);
     String? selectedWalletId = enoughWallet.isNotEmpty
         ? enoughWallet.first.id
-        : (wallets.isNotEmpty ? wallets.first.id : null);
-    bool deductWallet = wallets.isNotEmpty;
+        : (cashWallets.isNotEmpty ? cashWallets.first.id : null);
+    bool deductWallet = cashWallets.isNotEmpty;
+
+    final titleLower = item.contractTitle.toLowerCase();
+    WalletModel? matchedCredit;
+    for (final c in creditWallets) {
+      if (titleLower.contains(c.name.toLowerCase()) ||
+          c.name.toLowerCase().contains(titleLower.split(' ').first)) {
+        matchedCredit = c;
+        break;
+      }
+    }
+    String? selectedCreditId =
+        matchedCredit?.id ?? (creditWallets.isNotEmpty ? creditWallets.first.id : null);
+    bool restoreLimit = matchedCredit != null;
+
     bool processing = false;
     String? dialogError;
 
@@ -46,7 +64,10 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) {
           final selectedWallet = (deductWallet && selectedWalletId != null)
-              ? wallets.firstWhere((w) => w.id == selectedWalletId)
+              ? cashWallets.firstWhere((w) => w.id == selectedWalletId)
+              : null;
+          final targetCredit = (restoreLimit && selectedCreditId != null)
+              ? creditWallets.firstWhere((w) => w.id == selectedCreditId)
               : null;
           final isInsufficient = selectedWallet != null &&
               selectedWallet.balance < item.amountDue;
@@ -62,137 +83,176 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
               'Bayar ${item.contractTitle} (${item.installmentNo}/${item.totalTenor})',
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
             ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppColors.background,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Nominal Tagihan',
-                          style: TextStyle(
-                              color: AppColors.textSecondary, fontSize: 11)),
-                      const SizedBox(height: 2),
-                      Text(
-                        CurrencyFormatter.format(item.amountDue),
-                        style: const TextStyle(
-                          color: AppColors.primary,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                if (wallets.isNotEmpty) ...[
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Potong Saldo Dompet Otomatis',
-                          style: TextStyle(
-                              fontSize: 13, fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      Switch(
-                        activeThumbColor: AppColors.primary,
-                        value: deductWallet,
-                        onChanged: (v) => setDlgState(() => deductWallet = v),
-                      ),
-                    ],
-                  ),
-                  if (deductWallet) ...[
-                    const SizedBox(height: 8),
-                    DropdownButtonFormField<String>(
-                      initialValue: selectedWalletId,
-                      isExpanded: true,
-                      dropdownColor: AppColors.surfaceLight,
-                      decoration: InputDecoration(
-                        labelText: 'Sumber Dana Dompet',
-                        filled: true,
-                        fillColor: AppColors.surfaceLight,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: AppColors.border),
-                        ),
-                      ),
-                      items: wallets
-                          .map((w) => DropdownMenuItem(
-                                value: w.id,
-                                child: Text(
-                                  '${w.name} (${CurrencyFormatter.format(w.balance)})',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ))
-                          .toList(),
-                      onChanged: (v) =>
-                          setDlgState(() => selectedWalletId = v),
-                    ),
-                    const SizedBox(height: 10),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: (isInsufficient
-                                ? AppColors.danger
-                                : AppColors.secondary)
-                            .withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: isInsufficient
-                              ? AppColors.danger
-                              : AppColors.secondary.withValues(alpha: 0.5),
-                        ),
-                      ),
-                      child: Text(
-                        isInsufficient
-                            ? 'Saldo ${selectedWallet.name} kurang (${CurrencyFormatter.format(selectedWallet.balance)}). Pilih dompet lain atau matikan potong saldo.'
-                            : 'Sisa saldo ${selectedWallet!.name} setelah bayar: ${CurrencyFormatter.format(remainingAfterPay)}',
-                        style: TextStyle(
-                          color: isInsufficient
-                              ? AppColors.danger
-                              : AppColors.textSecondary,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ] else
-                  const Text(
-                    'Belum ada dompet. Tagihan hanya akan ditandai Lunas tanpa memotong saldo.',
-                    style:
-                        TextStyle(color: AppColors.textSecondary, fontSize: 12),
-                  ),
-                if (dialogError != null) ...[
-                  const SizedBox(height: 12),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Container(
                     width: double.infinity,
-                    padding: const EdgeInsets.all(10),
+                    padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppColors.danger.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppColors.danger),
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.border),
                     ),
-                    child: Text(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Nominal Tagihan',
+                            style: TextStyle(
+                                color: AppColors.textSecondary, fontSize: 11)),
+                        const SizedBox(height: 2),
+                        Text(
+                          CurrencyFormatter.format(item.amountDue),
+                          style: const TextStyle(
+                            color: AppColors.primary,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  if (cashWallets.isNotEmpty) ...[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Potong Saldo Rekening / E-Wallet',
+                            style: TextStyle(
+                                fontSize: 13, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        Switch(
+                          activeThumbColor: AppColors.primary,
+                          value: deductWallet,
+                          onChanged: (v) => setDlgState(() => deductWallet = v),
+                        ),
+                      ],
+                    ),
+                    if (deductWallet) ...[
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<String>(
+                        initialValue: selectedWalletId,
+                        isExpanded: true,
+                        dropdownColor: AppColors.surfaceLight,
+                        decoration: InputDecoration(
+                          labelText: 'Sumber Dana',
+                          filled: true,
+                          fillColor: AppColors.surfaceLight,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide:
+                                const BorderSide(color: AppColors.border),
+                          ),
+                        ),
+                        items: cashWallets
+                            .map((w) => DropdownMenuItem(
+                                  value: w.id,
+                                  child: Text(
+                                    '${w.name} (${CurrencyFormatter.format(w.balance)})',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ))
+                            .toList(),
+                        onChanged: (v) =>
+                            setDlgState(() => selectedWalletId = v),
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: (isInsufficient
+                                  ? AppColors.danger
+                                  : AppColors.secondary)
+                              .withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: isInsufficient
+                                ? AppColors.danger
+                                : AppColors.secondary.withValues(alpha: 0.5),
+                          ),
+                        ),
+                        child: Text(
+                          isInsufficient
+                              ? 'Saldo ${selectedWallet.name} kurang (${CurrencyFormatter.format(selectedWallet.balance)}).'
+                              : 'Sisa saldo ${selectedWallet!.name} setelah bayar: ${CurrencyFormatter.format(remainingAfterPay)}',
+                          style: TextStyle(
+                            color: isInsufficient
+                                ? AppColors.danger
+                                : AppColors.textSecondary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                  if (creditWallets.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Pulihkan Limit Kredit / PayLater',
+                            style: TextStyle(
+                                fontSize: 13, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        Switch(
+                          activeThumbColor: AppColors.primary,
+                          value: restoreLimit,
+                          onChanged: (v) => setDlgState(() => restoreLimit = v),
+                        ),
+                      ],
+                    ),
+                    if (restoreLimit) ...[
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<String>(
+                        initialValue: selectedCreditId,
+                        isExpanded: true,
+                        dropdownColor: AppColors.surfaceLight,
+                        decoration: InputDecoration(
+                          labelText: 'Kartu Kredit / PayLater',
+                          filled: true,
+                          fillColor: AppColors.surfaceLight,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide:
+                                const BorderSide(color: AppColors.border),
+                          ),
+                        ),
+                        items: creditWallets
+                            .map((w) => DropdownMenuItem(
+                                  value: w.id,
+                                  child: Text(
+                                    '${w.name} (Sisa: ${CurrencyFormatter.format(w.balance)})',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ))
+                            .toList(),
+                        onChanged: (v) =>
+                            setDlgState(() => selectedCreditId = v),
+                      ),
+                    ],
+                  ],
+                  if (dialogError != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
                       dialogError!,
                       style:
                           const TextStyle(color: AppColors.danger, fontSize: 11),
                     ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
             actions: [
               TextButton(
@@ -218,11 +278,18 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                             await ref
                                 .read(installmentsProvider.notifier)
                                 .payWithWallet(
-                                    schedule: item, wallet: selectedWallet);
+                                  schedule: item,
+                                  wallet: selectedWallet,
+                                  restoreCreditWallet: targetCredit,
+                                );
                           } else {
                             await ref
                                 .read(installmentsProvider.notifier)
-                                .markPaid(item.id);
+                                .markPaid(
+                                  item.id,
+                                  restoreCreditWallet: targetCredit,
+                                  restoreAmount: item.amountDue,
+                                );
                           }
                           if (ctx.mounted) Navigator.pop(ctx);
                         } catch (e) {
@@ -350,7 +417,6 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
           final progress =
               items.isEmpty ? 0.0 : (paid.length / items.length).clamp(0.0, 1.0);
 
-          // Group by contractId
           final Map<String, List<InstallmentScheduleModel>> byContract = {};
           for (final item in items) {
             byContract.putIfAbsent(item.contractId, () => []).add(item);
@@ -359,7 +425,6 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
             children: [
-              // Hero Summary Card
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
@@ -428,8 +493,6 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-
-              // Filter Tabs
               Row(
                 children: [
                   _tabBtn('grouped', 'Per Kontrak (${byContract.length})'),
@@ -440,7 +503,6 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                 ],
               ),
               const SizedBox(height: 14),
-
               if (items.isEmpty)
                 Container(
                   padding: const EdgeInsets.all(24),
@@ -461,9 +523,8 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                   final first = schedules.first;
                   final paidCount =
                       schedules.where((s) => s.status == 'paid').length;
-                  final nextUnpaid = schedules
-                      .where((s) => s.status != 'paid')
-                      .toList();
+                  final nextUnpaid =
+                      schedules.where((s) => s.status != 'paid').toList();
                   final contractProgress =
                       (paidCount / schedules.length).clamp(0.0, 1.0);
 

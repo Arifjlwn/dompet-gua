@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../transactions/providers/transaction_provider.dart';
 import '../../wallets/models/wallet_model.dart';
+import '../../wallets/providers/wallet_provider.dart';
 import '../models/installment_model.dart';
 import '../repositories/installment_repository.dart';
 
@@ -23,24 +24,37 @@ class InstallmentsNotifier
     required int monthlyAmount,
     required int tenor,
     required int dueDay,
+    bool startNextMonth = false,
   }) async {
     await ref.read(installmentRepositoryProvider).createContractWithSchedules(
           title: title,
           monthlyAmount: monthlyAmount,
           tenor: tenor,
           dueDay: dueDay,
+          startNextMonth: startNextMonth,
         );
     ref.invalidateSelf();
   }
 
-  Future<void> markPaid(String scheduleId) async {
+  Future<void> markPaid(
+    String scheduleId, {
+    WalletModel? restoreCreditWallet,
+    int? restoreAmount,
+  }) async {
     await ref.read(installmentRepositoryProvider).markAsPaid(scheduleId);
+    if (restoreCreditWallet != null && restoreAmount != null) {
+      await ref.read(walletsProvider.notifier).adjustBalance(
+            restoreCreditWallet.id,
+            restoreCreditWallet.balance + restoreAmount,
+          );
+    }
     ref.invalidateSelf();
   }
 
   Future<void> payWithWallet({
     required InstallmentScheduleModel schedule,
     required WalletModel wallet,
+    WalletModel? restoreCreditWallet,
   }) async {
     await ref.read(installmentRepositoryProvider).markAsPaid(schedule.id);
     await ref.read(transactionsProvider.notifier).addTransaction(
@@ -51,6 +65,12 @@ class InstallmentsNotifier
           note:
               'Cicilan ${schedule.contractTitle} (${schedule.installmentNo}/${schedule.totalTenor})',
         );
+    if (restoreCreditWallet != null) {
+      await ref.read(walletsProvider.notifier).adjustBalance(
+            restoreCreditWallet.id,
+            restoreCreditWallet.balance + schedule.amountDue,
+          );
+    }
     ref.invalidateSelf();
   }
 

@@ -15,17 +15,18 @@ class WalletsNotifier extends AsyncNotifier<List<WalletModel>> {
     return ref.read(walletRepositoryProvider).fetchWallets();
   }
 
-  Future<void> addWallet({
+  Future<String> addWallet({
     required String name,
     required String type,
     required int balance,
   }) async {
-    await ref.read(walletRepositoryProvider).createWallet(
+    final id = await ref.read(walletRepositoryProvider).createWallet(
           name: name,
           walletType: type,
           balance: balance,
         );
     ref.invalidateSelf();
+    return id;
   }
 
   Future<void> adjustBalance(String id, int newBalance) async {

@@ -1,21 +1,27 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/providers/credit_limit_provider.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../wallets/models/wallet_model.dart';
 import '../../../wallets/presentation/add_wallet_sheet.dart';
 import '../../../wallets/providers/wallet_provider.dart';
+import 'wallet_card_item.dart';
 
 class WalletCarousel extends ConsumerStatefulWidget {
   final List<WalletModel> wallets;
   final String? selectedCategory;
   final ValueChanged<String>? onCategoryChanged;
+  final String? selectedWalletId;
+  final ValueChanged<String?>? onWalletSelected;
 
   const WalletCarousel({
     super.key,
     required this.wallets,
     this.selectedCategory,
     this.onCategoryChanged,
+    this.selectedWalletId,
+    this.onWalletSelected,
   });
 
   @override
@@ -23,7 +29,7 @@ class WalletCarousel extends ConsumerStatefulWidget {
 }
 
 class _WalletCarouselState extends ConsumerState<WalletCarousel> {
-  String _localTab = 'all'; // all | bank_cash | ewallet | nfc_card
+  String _localTab = 'all';
 
   String get _selectedTab => widget.selectedCategory ?? _localTab;
 
@@ -35,75 +41,12 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
         return 2;
       case 'nfc_card':
         return 3;
-      case 'cash':
+      case 'credit':
         return 4;
-      default:
+      case 'cash':
         return 5;
-    }
-  }
-
-  String _typeLabel(String type) {
-    switch (type) {
-      case 'bank':
-        return 'REKENING BANK';
-      case 'ewallet':
-        return 'E-WALLET';
-      case 'nfc_card':
-        return 'KARTU NFC';
-      case 'cash':
-        return 'UANG TUNAI';
       default:
-        return type.toUpperCase();
-    }
-  }
-
-  IconData _typeIcon(String type) {
-    switch (type) {
-      case 'bank':
-        return Icons.account_balance_rounded;
-      case 'ewallet':
-        return Icons.account_balance_wallet_rounded;
-      case 'nfc_card':
-        return Icons.contactless_rounded;
-      case 'cash':
-        return Icons.payments_rounded;
-      default:
-        return Icons.credit_card_rounded;
-    }
-  }
-
-  Color _cardColor(WalletModel w) {
-    final lower = w.name.toLowerCase();
-    if (lower.contains('bca') || lower.contains('flazz')) {
-      return const Color(0xFF1D4ED8);
-    }
-    if (lower.contains('mandiri') || lower.contains('emoney') || lower.contains('e-money')) {
-      return const Color(0xFF0369A1);
-    }
-    if (lower.contains('bni') || lower.contains('tapcash') || lower.contains('seabank')) {
-      return const Color(0xFFEA580C);
-    }
-    if (lower.contains('bri') || lower.contains('brizzi')) {
-      return const Color(0xFF1E40AF);
-    }
-    if (lower.contains('jago') || lower.contains('ovo')) {
-      return const Color(0xFF7C3AED);
-    }
-    if (lower.contains('gopay') || lower.contains('dana')) {
-      return const Color(0xFF0D9488);
-    }
-
-    switch (w.walletType) {
-      case 'bank':
-        return const Color(0xFF2563EB);
-      case 'ewallet':
-        return const Color(0xFF0D9488);
-      case 'nfc_card':
-        return const Color(0xFFD97706);
-      case 'cash':
-        return const Color(0xFF16A34A);
-      default:
-        return AppColors.primary;
+        return 6;
     }
   }
 
@@ -121,6 +64,7 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
   }
 
   Future<void> _showCardActions(WalletModel w) async {
+    final isSelected = widget.selectedWalletId == w.id;
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.surface,
@@ -140,17 +84,39 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
                       fontSize: 17, fontWeight: FontWeight.w800)),
               const SizedBox(height: 4),
               Text(
-                '${_typeLabel(w.walletType)} • ${CurrencyFormatter.format(w.balance)}',
+                w.isCredit
+                    ? 'Sisa Limit: ${CurrencyFormatter.format(w.balance)}'
+                    : CurrencyFormatter.format(w.balance),
                 style: const TextStyle(
                     color: AppColors.textSecondary, fontSize: 12),
               ),
               const SizedBox(height: 16),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.edit_rounded, color: AppColors.primary),
+                leading: Icon(
+                  isSelected
+                      ? Icons.filter_alt_off_rounded
+                      : Icons.filter_alt_rounded,
+                  color: AppColors.primary,
+                ),
                 title: Text(
-                  w.walletType == 'nfc_card'
-                      ? 'Update Saldo via NFC / Edit Kartu'
+                  isSelected
+                      ? 'Tampilkan Semua Mutasi'
+                      : 'Filter Mutasi Khusus ${w.name}',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  widget.onWalletSelected?.call(isSelected ? null : w.id);
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading:
+                    const Icon(Icons.edit_rounded, color: AppColors.primary),
+                title: Text(
+                  w.isCredit
+                      ? 'Edit Limit & Jatuh Tempo'
                       : 'Edit Nama & Saldo Dompet',
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
@@ -168,6 +134,8 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
                         color: AppColors.danger, fontWeight: FontWeight.w700)),
                 onTap: () async {
                   Navigator.pop(ctx);
+                  if (isSelected) widget.onWalletSelected?.call(null);
+                  await ref.read(creditLimitProvider.notifier).removeMeta(w.id);
                   await ref.read(walletsProvider.notifier).deleteWallet(w.id);
                 },
               ),
@@ -193,11 +161,11 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
       }
       if (_selectedTab == 'ewallet') return w.walletType == 'ewallet';
       if (_selectedTab == 'nfc_card') return w.walletType == 'nfc_card';
+      if (_selectedTab == 'credit') return w.isCredit;
       return true;
     }).toList();
 
     final tabSubtotal = filtered.fold<int>(0, (sum, w) => sum + w.balance);
-
     final bankCashCount = sortedAll
         .where((w) => w.walletType == 'bank' || w.walletType == 'cash')
         .length;
@@ -205,6 +173,7 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
         sortedAll.where((w) => w.walletType == 'ewallet').length;
     final nfcCount =
         sortedAll.where((w) => w.walletType == 'nfc_card').length;
+    final creditCount = sortedAll.where((w) => w.isCredit).length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -255,13 +224,17 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
               _categoryTab('ewallet', 'E-Wallet ($ewalletCount)'),
               const SizedBox(width: 6),
               _categoryTab('nfc_card', 'Kartu NFC ($nfcCount)'),
+              const SizedBox(width: 6),
+              _categoryTab('credit', 'Kredit & PayLater ($creditCount)'),
             ],
           ),
         ),
         if (_selectedTab != 'all' && filtered.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text(
-            'Subtotal kategori ini: ${CurrencyFormatter.format(tabSubtotal)}',
+            _selectedTab == 'credit'
+                ? 'Total sisa limit kredit: ${CurrencyFormatter.format(tabSubtotal)}'
+                : 'Subtotal kategori ini: ${CurrencyFormatter.format(tabSubtotal)}',
             style: const TextStyle(
               color: AppColors.primary,
               fontSize: 11,
@@ -285,7 +258,7 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
               child: Text(
                 widget.wallets.isEmpty
                     ? 'Belum ada dompet. Ketuk + Tambah untuk mulai.'
-                    : 'Belum ada kartu/dompet di kategori ini. Ketuk + Tambah.',
+                    : 'Belum ada kartu/dompet di kategori ini.',
                 style: const TextStyle(
                     color: AppColors.textSecondary, fontSize: 13),
               ),
@@ -293,101 +266,20 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
           )
         else
           SizedBox(
-            height: 138,
+            height: 156,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: filtered.length,
               separatorBuilder: (_, __) => const SizedBox(width: 12),
               itemBuilder: (_, i) {
                 final w = filtered[i];
-                final baseColor = _cardColor(w);
-                final isNfc = w.walletType == 'nfc_card';
-
-                return InkWell(
-                  onTap: () => _showCardActions(w),
-                  borderRadius: BorderRadius.circular(22),
-                  child: Container(
-                    width: 196,
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          baseColor.withValues(alpha: 0.92),
-                          baseColor.withValues(alpha: 0.55),
-                          const Color(0xFF0F172A),
-                        ],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.18),
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 7, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.35),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                _typeLabel(w.walletType),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 0.6,
-                                ),
-                              ),
-                            ),
-                            Icon(
-                              _typeIcon(w.walletType),
-                              color: isNfc
-                                  ? const Color(0xFFFDE047)
-                                  : Colors.white.withValues(alpha: 0.9),
-                              size: 20,
-                            ),
-                          ],
-                        ),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              w.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.85),
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                CurrencyFormatter.format(w.balance),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
+                final isSelected = widget.selectedWalletId == w.id;
+                return WalletCardItem(
+                  wallet: w,
+                  isSelected: isSelected,
+                  onTap: () =>
+                      widget.onWalletSelected?.call(isSelected ? null : w.id),
+                  onMoreTap: () => _showCardActions(w),
                 );
               },
             ),
@@ -402,6 +294,7 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
       onTap: () {
         setState(() => _localTab = key);
         widget.onCategoryChanged?.call(key);
+        widget.onWalletSelected?.call(null);
       },
       borderRadius: BorderRadius.circular(10),
       child: Container(

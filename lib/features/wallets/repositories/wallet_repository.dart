@@ -13,16 +13,21 @@ class WalletRepository {
     return (res as List).map((e) => WalletModel.fromJson(e)).toList();
   }
 
-  Future<void> createWallet({
+  Future<String> createWallet({
     required String name,
     required String walletType,
     required int balance,
   }) async {
-    await _client.from('wallets').insert({
-      'name': name,
-      'wallet_type': walletType,
-      'balance': balance,
-    });
+    final row = await _client
+        .from('wallets')
+        .insert({
+          'name': name,
+          'wallet_type': walletType,
+          'balance': balance,
+        })
+        .select('id')
+        .single();
+    return row['id'] as String;
   }
 
   Future<void> updateBalance(String id, int newBalance) async {

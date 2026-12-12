@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/providers/credit_limit_provider.dart';
 import '../../../core/utils/nfc_card_reader.dart';
 import '../models/wallet_model.dart';
 import '../providers/wallet_provider.dart';
@@ -49,6 +50,8 @@ class AddWalletSheet extends ConsumerStatefulWidget {
 class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
   final _nameCtrl = TextEditingController();
   final _balanceCtrl = TextEditingController();
+  final _maxLimitCtrl = TextEditingController();
+  final _dueDayCtrl = TextEditingController(text: '10');
   String _type = 'bank';
   bool _saving = false;
   bool _scanningNfc = false;
@@ -63,6 +66,10 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
       _balanceCtrl.text =
           _ThousandsSeparatorFormatter.formatNumber(widget.existing!.balance);
       _type = widget.existing!.walletType;
+      final meta = ref.read(creditLimitProvider)[widget.existing!.id];
+      final maxLim = meta?.maxLimit ?? widget.existing!.balance;
+      _maxLimitCtrl.text = _ThousandsSeparatorFormatter.formatNumber(maxLim);
+      _dueDayCtrl.text = '${meta?.dueDay ?? 10}';
     }
   }
 
@@ -70,6 +77,8 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
   void dispose() {
     _nameCtrl.dispose();
     _balanceCtrl.dispose();
+    _maxLimitCtrl.dispose();
+    _dueDayCtrl.dispose();
     super.dispose();
   }
 
@@ -108,6 +117,9 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
   Future<void> _submit() async {
     final name = _nameCtrl.text.trim();
     final balance = _ThousandsSeparatorFormatter.parseNumber(_balanceCtrl.text);
+    final rawMax = _ThousandsSeparatorFormatter.parseNumber(_maxLimitCtrl.text);
+    final maxLimit = rawMax > 0 ? rawMax : balance;
+    final dueDay = (int.tryParse(_dueDayCtrl.text.trim()) ?? 10).clamp(1, 31);
 
     if (name.isEmpty) {
       setState(() => _errorMsg = 'Nama dompet atau kartu wajib diisi.');
@@ -120,20 +132,33 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
     });
 
     try {
+      String walletId;
       if (widget.existing == null) {
-        await ref.read(walletsProvider.notifier).addWallet(
+        walletId = await ref.read(walletsProvider.notifier).addWallet(
               name: name,
               type: _type,
               balance: balance,
             );
       } else {
+        walletId = widget.existing!.id;
         await ref.read(walletsProvider.notifier).editWallet(
-              id: widget.existing!.id,
+              id: walletId,
               name: name,
               type: _type,
               balance: balance,
             );
       }
+
+      if (_type == 'credit') {
+        await ref.read(creditLimitProvider.notifier).setMeta(
+              walletId,
+              CreditCardMeta(
+                maxLimit: maxLimit < balance ? balance : maxLimit,
+                dueDay: dueDay,
+              ),
+            );
+      }
+
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
@@ -147,6 +172,7 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.existing != null;
+    final isCredit = _type == 'credit';
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -180,6 +206,9 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                 DropdownMenuItem(
                     value: 'nfc_card',
                     child: Text('Kartu NFC (e-Money, Flazz, TapCash, Brizzi)')),
+                DropdownMenuItem(
+                    value: 'credit',
+                    child: Text('Kartu Kredit & PayLater (SPayLater, Kredivo, Visa)')),
                 DropdownMenuItem(
                     value: 'cash', child: Text('Uang Tunai / Cash')),
               ],
@@ -236,10 +265,27 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
             TextField(
               controller: _nameCtrl,
               textCapitalization: TextCapitalization.words,
-              decoration:
-                  _dec('Nama Dompet / Kartu (contoh: BCA Utama, e-Money)'),
+              decoration: _dec(isCredit
+                  ? 'Nama Kartu / PayLater (contoh: SPayLater, Kredivo, BCA Visa)'
+                  : 'Nama Dompet / Kartu (contoh: BCA Utama, e-Money)'),
             ),
             const SizedBox(height: 12),
+            if (isCredit) ...[
+              TextField(
+                controller: _maxLimitCtrl,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  _ThousandsSeparatorFormatter(),
+                ],
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                decoration: _dec('Total Plafon / Limit (Rp)').copyWith(
+                  prefixText: 'Rp ',
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             TextField(
               controller: _balanceCtrl,
               keyboardType: TextInputType.number,
@@ -252,9 +298,10 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                 fontWeight: FontWeight.w800,
                 letterSpacing: 0.5,
               ),
-              decoration:
-                  _dec(isEdit ? 'Saldo Saat Ini (Rp)' : 'Saldo Awal (Rp)')
-                      .copyWith(
+              decoration: _dec(isCredit
+                      ? 'Sisa Limit Tersedia Saat Ini (Rp)'
+                      : (isEdit ? 'Saldo Saat Ini (Rp)' : 'Saldo Awal (Rp)'))
+                  .copyWith(
                 prefixText: 'Rp ',
                 prefixStyle: const TextStyle(
                   color: AppColors.primary,
@@ -263,6 +310,18 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                 ),
               ),
             ),
+            if (isCredit) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _dueDayCtrl,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(2),
+                ],
+                decoration: _dec('Tanggal Jatuh Tempo Bulanan (1 - 31)'),
+              ),
+            ],
             if (_errorMsg != null) ...[
               const SizedBox(height: 12),
               Container(

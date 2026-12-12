@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/providers/credit_limit_provider.dart';
 import '../../../core/providers/custom_presets_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/widgets/amount_calculator_field.dart';
+import '../../installments/providers/installment_provider.dart';
 import '../../wallets/providers/wallet_provider.dart';
 import '../providers/transaction_provider.dart';
 
@@ -22,6 +25,9 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
   String _selectedCategory = 'Makan & Minum';
   String? _walletId;
   String? _toWalletId;
+  int _creditTenor = 1;
+  DateTime _selectedDateTime = DateTime.now();
+  bool _isCustomDateTime = false;
   bool _saving = false;
   String? _errorMsg;
 
@@ -74,6 +80,68 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
         _selectedCategory = list.first['label'] as String;
       }
     });
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDateTime,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+      builder: (ctx, child) => Theme(
+        data: Theme.of(ctx).copyWith(
+          colorScheme: const ColorScheme.dark(
+            primary: AppColors.primary,
+            onPrimary: AppColors.background,
+            surface: AppColors.surface,
+            onSurface: Colors.white,
+          ),
+        ),
+        child: child!,
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _selectedDateTime = DateTime(
+          picked.year,
+          picked.month,
+          picked.day,
+          _selectedDateTime.hour,
+          _selectedDateTime.minute,
+        );
+        _isCustomDateTime = true;
+      });
+    }
+  }
+
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_selectedDateTime),
+      builder: (ctx, child) => Theme(
+        data: Theme.of(ctx).copyWith(
+          colorScheme: const ColorScheme.dark(
+            primary: AppColors.primary,
+            onPrimary: AppColors.background,
+            surface: AppColors.surface,
+            onSurface: Colors.white,
+          ),
+        ),
+        child: child!,
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _selectedDateTime = DateTime(
+          _selectedDateTime.year,
+          _selectedDateTime.month,
+          _selectedDateTime.day,
+          picked.hour,
+          picked.minute,
+        );
+        _isCustomDateTime = true;
+      });
+    }
   }
 
   Future<void> _openAddCategoryDialog() async {
@@ -132,6 +200,7 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
 
     final selectedId = _walletId ?? wallets.first.id;
     final fromWallet = wallets.firstWhere((w) => w.id == selectedId);
+    final customTimestamp = _isCustomDateTime ? _selectedDateTime : null;
 
     setState(() {
       _saving = true;
@@ -158,12 +227,15 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
               toWallet: toWallet,
               amount: amount,
               note: _noteCtrl.text.trim(),
+              createdAt: customTimestamp,
             );
       } else {
         final rawNote = _noteCtrl.text.trim();
+        final tenorSuffix =
+            (fromWallet.isCredit && _type == 'expense') ? ' • ${_creditTenor}x' : '';
         final formattedNote = rawNote.isEmpty
-            ? '[$_selectedCategory]'
-            : '[$_selectedCategory] $rawNote';
+            ? '[$_selectedCategory$tenorSuffix]'
+            : '[$_selectedCategory$tenorSuffix] $rawNote';
 
         await ref.read(transactionsProvider.notifier).addTransaction(
               walletId: fromWallet.id,
@@ -171,7 +243,24 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
               type: _type,
               amount: amount,
               note: formattedNote,
+              createdAt: customTimestamp,
             );
+
+        if (fromWallet.isCredit && _type == 'expense') {
+          final meta = ref.read(creditLimitProvider)[fromWallet.id];
+          final monthly = (amount / _creditTenor).ceil();
+          final contractTitle = rawNote.isEmpty
+              ? '${fromWallet.name} ($_selectedCategory)'
+              : '${fromWallet.name} - $rawNote';
+
+          await ref.read(installmentsProvider.notifier).addInstallment(
+                title: contractTitle,
+                monthlyAmount: monthly,
+                tenor: _creditTenor,
+                dueDay: meta?.dueDay ?? 10,
+                startNextMonth: true,
+              );
+        }
       }
       if (mounted) Navigator.pop(context);
     } catch (e) {
@@ -201,7 +290,8 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
     final customCats = ref.watch(customPresetsProvider).categoriesFor(_type);
     final allCategories = [
       ...categories,
-      ...customCats.map((c) => {'label': c, 'icon': Icons.label_outline_rounded}),
+      ...customCats
+          .map((c) => {'label': c, 'icon': Icons.label_outline_rounded}),
     ];
 
     final resolvedAmount = AmountCalculatorField.resolveAmount(_amountCtrl.text);
@@ -209,6 +299,11 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
     final isInsufficient = isOutgoing &&
         activeWallet != null &&
         resolvedAmount > activeWallet.balance;
+    final isCreditExpense =
+        _type == 'expense' && activeWallet != null && activeWallet.isCredit;
+
+    final dateFmt = DateFormat('dd MMM yyyy');
+    final timeFmt = DateFormat('HH:mm');
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -331,13 +426,15 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
                 initialValue: activeWalletId,
                 isExpanded: true,
                 decoration:
-                    _dec(_type == 'transfer' ? 'Dari Dompet' : 'Pilih Dompet'),
+                    _dec(_type == 'transfer' ? 'Dari Dompet' : 'Pilih Dompet / Kartu'),
                 dropdownColor: AppColors.surface,
                 items: wallets
                     .map((w) => DropdownMenuItem(
                           value: w.id,
                           child: Text(
-                            '${w.name} (${CurrencyFormatter.format(w.balance)})',
+                            w.isCredit
+                                ? '${w.name} (Sisa Limit: ${CurrencyFormatter.format(w.balance)})'
+                                : '${w.name} (${CurrencyFormatter.format(w.balance)})',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -370,6 +467,68 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
                   ),
               ],
             ],
+            if (isCreditExpense) ...[
+              const SizedBox(height: 12),
+              const Text(
+                'TENOR CICILAN / PAYLATER (OTOMATIS MASUK TAB CICILAN)',
+                style: TextStyle(
+                  color: Color(0xFFFDE047),
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.7,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [1, 3, 6, 12].map((t) {
+                  final active = _creditTenor == t;
+                  return Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(right: t == 12 ? 0 : 6),
+                      child: InkWell(
+                        onTap: () => setState(() => _creditTenor = t),
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          decoration: BoxDecoration(
+                            color: active
+                                ? const Color(0xFFFACC15).withValues(alpha: 0.2)
+                                : AppColors.surfaceLight,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: active
+                                  ? const Color(0xFFFACC15)
+                                  : AppColors.border,
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            t == 1 ? '1x Bln Dpn' : '${t}x Bln',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: active
+                                  ? const Color(0xFFFDE047)
+                                  : AppColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+              if (resolvedAmount > 0) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Estimasi tagihan: ${CurrencyFormatter.format((resolvedAmount / _creditTenor).ceil())} / bulan × $_creditTenor',
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+            ],
             const SizedBox(height: 12),
             AmountCalculatorField(controller: _amountCtrl),
             if (isInsufficient) ...[
@@ -383,7 +542,9 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
                   border: Border.all(color: AppColors.danger),
                 ),
                 child: Text(
-                  'Saldo ${activeWallet.name} tidak cukup (${CurrencyFormatter.format(activeWallet.balance)}).',
+                  activeWallet.isCredit
+                      ? 'Sisa limit ${activeWallet.name} tidak cukup (${CurrencyFormatter.format(activeWallet.balance)}).'
+                      : 'Saldo ${activeWallet.name} tidak cukup (${CurrencyFormatter.format(activeWallet.balance)}).',
                   style: const TextStyle(
                       color: AppColors.danger,
                       fontSize: 11,
@@ -396,7 +557,141 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
               controller: _noteCtrl,
               decoration: _dec(_type == 'transfer'
                   ? 'Catatan Transfer (contoh: Topup Flazz, Tabungan)'
-                  : 'Detail Tambahan (opsional, contoh: Warteg Bahari)'),
+                  : 'Detail Tambahan (opsional, contoh: Checkout Shopee)'),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'WAKTU TRANSAKSI',
+                  style: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.0,
+                  ),
+                ),
+                Row(
+                  children: [
+                    _quickTimeTag(
+                      label: 'Sekarang',
+                      active: !_isCustomDateTime,
+                      onTap: () => setState(() {
+                        _selectedDateTime = DateTime.now();
+                        _isCustomDateTime = false;
+                      }),
+                    ),
+                    const SizedBox(width: 6),
+                    _quickTimeTag(
+                      label: 'Kemarin',
+                      active: false,
+                      onTap: () => setState(() {
+                        _selectedDateTime =
+                            DateTime.now().subtract(const Duration(days: 1));
+                        _isCustomDateTime = true;
+                      }),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: InkWell(
+                    onTap: _pickDate,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 11),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceLight,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: _isCustomDateTime
+                              ? AppColors.primary
+                              : AppColors.border,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.calendar_today_rounded,
+                            size: 15,
+                            color: _isCustomDateTime
+                                ? AppColors.primary
+                                : AppColors.textSecondary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _isCustomDateTime
+                                  ? dateFmt.format(_selectedDateTime)
+                                  : 'Hari ini (${dateFmt.format(_selectedDateTime)})',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: _isCustomDateTime
+                                    ? AppColors.primary
+                                    : Colors.white,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: InkWell(
+                    onTap: _pickTime,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 11),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceLight,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: _isCustomDateTime
+                              ? AppColors.primary
+                              : AppColors.border,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.access_time_rounded,
+                            size: 15,
+                            color: _isCustomDateTime
+                                ? AppColors.primary
+                                : AppColors.textSecondary,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            timeFmt.format(_selectedDateTime),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: _isCustomDateTime
+                                  ? AppColors.primary
+                                  : Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
             if (_errorMsg != null) ...[
               const SizedBox(height: 12),
@@ -436,12 +731,45 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
                       ? 'Memproses...'
                       : (_type == 'transfer'
                           ? 'Kirim Transfer'
-                          : 'Simpan Transaksi'),
+                          : (isCreditExpense
+                              ? 'Catat & Buat Jadwal Cicilan'
+                              : 'Simpan Transaksi')),
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _quickTimeTag({
+    required String label,
+    required bool active,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: active
+              ? AppColors.primary.withValues(alpha: 0.18)
+              : AppColors.surfaceLight,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: active ? AppColors.primary : AppColors.border,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+            color: active ? AppColors.primary : AppColors.textSecondary,
+          ),
         ),
       ),
     );
@@ -456,8 +784,9 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
-            color:
-                selected ? color.withValues(alpha: 0.22) : AppColors.surfaceLight,
+            color: selected
+                ? color.withValues(alpha: 0.22)
+                : AppColors.surfaceLight,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: selected ? color : AppColors.border),
           ),

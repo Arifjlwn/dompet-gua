@@ -1,7 +1,7 @@
 class WalletModel {
   final String id;
   final String name;
-  final String walletType; // 'bank' | 'ewallet' | 'cash' | 'nfc_card'
+  final String walletType; // 'bank' | 'ewallet' | 'cash' | 'nfc_card' | 'credit'
   final int balance;
 
   const WalletModel({
@@ -10,6 +10,8 @@ class WalletModel {
     required this.walletType,
     required this.balance,
   });
+
+  bool get isCredit => walletType == 'credit';
 
   factory WalletModel.fromJson(Map<String, dynamic> json) {
     return WalletModel(

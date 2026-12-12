@@ -19,6 +19,7 @@ class InstallmentRepository {
     required int monthlyAmount,
     required int tenor,
     required int dueDay,
+    bool startNextMonth = false,
   }) async {
     final contract = await _client
         .from('installment_contracts')
@@ -33,8 +34,10 @@ class InstallmentRepository {
 
     final contractId = contract['id'] as String;
     final now = DateTime.now();
+    final monthOffset = startNextMonth ? 1 : 0;
+
     final schedules = List.generate(tenor, (i) {
-      final targetMonth = DateTime(now.year, now.month + i, 1);
+      final targetMonth = DateTime(now.year, now.month + monthOffset + i, 1);
       final maxDay = DateTime(targetMonth.year, targetMonth.month + 1, 0).day;
       final clampedDay = dueDay > maxDay ? maxDay : dueDay;
       final dueDate = DateTime(targetMonth.year, targetMonth.month, clampedDay);
