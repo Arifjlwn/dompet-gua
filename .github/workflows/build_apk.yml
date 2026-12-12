@@ -96,9 +96,15 @@ jobs:
         run: flutter analyze lib --no-fatal-infos
 
       - name: Generate & Patch Android Folder + App Icon
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           if [ ! -d "android" ]; then
             flutter create . --platforms=android --project-name dompet_gua --org id.dompetgua
+          fi
+
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/release.jks
           fi
 
           python3 -c "import PIL" 2>/dev/null || pip3 install --break-system-packages -q pillow
@@ -152,6 +158,36 @@ jobs:
                       count=1,
                   )
               open(gradle_kts, "w").write(s)
+
+          app_gradle = "android/app/build.gradle.kts"
+          if os.path.exists(app_gradle) and os.path.exists("android/app/release.jks"):
+              s = open(app_gradle).read()
+              if 'create("release")' not in s:
+                  signing_block = (
+                      '    signingConfigs {\n'
+                      '        create("release") {\n'
+                      '            storeFile = file("release.jks")\n'
+                      '            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")\n'
+                      '            keyAlias = System.getenv("ANDROID_KEY_ALIAS")\n'
+                      '            keyPassword = System.getenv("ANDROID_KEY_PASSWORD")\n'
+                      '        }\n'
+                      '    }\n\n'
+                      '    buildTypes {'
+                  )
+                  s = s.replace("    buildTypes {", signing_block, 1)
+                  if 'signingConfig = signingConfigs.getByName("debug")' in s:
+                      s = s.replace(
+                          'signingConfig = signingConfigs.getByName("debug")',
+                          'signingConfig = signingConfigs.getByName("release")',
+                      )
+                  elif 'release {' in s:
+                      s = s.replace(
+                          'release {',
+                          'release {\n            signingConfig = signingConfigs.getByName("release")',
+                          1,
+                      )
+                  open(app_gradle, "w").write(s)
+                  print("Patched release signing config in:", app_gradle)
 
           icon_path = "assets/icon/app_icon.png"
           if os.path.exists(icon_path):
@@ -208,6 +244,10 @@ jobs:
           EOF
 
       - name: Build Release APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: flutter build apk --release
 
       - name: Upload APK Artifact
