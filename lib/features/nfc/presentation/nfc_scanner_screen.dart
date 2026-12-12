@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../models/nfc_card_models.dart';
 import '../providers/nfc_provider.dart';
+import 'nfc_transaction_detail_screen.dart';
 
 class NfcScannerScreen extends ConsumerStatefulWidget {
   const NfcScannerScreen({super.key});
@@ -618,101 +619,145 @@ class _NfcScannerScreenState extends ConsumerState<NfcScannerScreen> {
             ...items.map((tx) {
               final isPositive = tx.isTopUp;
               final absRp = rp.format(tx.amount.abs());
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: Column(
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          dayFmt.format(tx.timestamp),
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
-                        ),
-                        Text(
-                          isPositive ? 'Top up $absRp' : 'Terpakai $absRp',
-                          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                        ),
-                      ],
+              return InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => NfcTransactionDetailScreen(
+                      cardNumber: card.cardNumber,
+                      transactionId: tx.id,
                     ),
-                    const SizedBox(height: 10),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            color: AppColors.background,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: AppColors.border),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            dayFmt.format(tx.timestamp),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
                           ),
-                          child: Icon(
-                            isPositive ? Icons.south_west_rounded : Icons.north_east_rounded,
-                            size: 16,
-                            color: isPositive ? AppColors.primary : Colors.white,
+                          Text(
+                            isPositive ? 'Top up $absRp' : 'Terpakai $absRp',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textSecondary,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: AppColors.background,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Icon(
+                              isPositive
+                                  ? Icons.south_west_rounded
+                                  : Icons.north_east_rounded,
+                              size: 16,
+                              color: isPositive ? AppColors.primary : Colors.white,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  tx.title,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  timeFmt.format(tx.timestamp),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                                Text(
+                                  'Saldo akhir: ${rp.format(tx.balanceAfter)}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Row(
+                                  children: [
+                                    Icon(
+                                      tx.fromChip
+                                          ? Icons.memory_rounded
+                                          : Icons.cloud_done_outlined,
+                                      size: 12,
+                                      color: AppColors.primary,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      tx.fromChip
+                                          ? 'Di chip kartu'
+                                          : 'Tersimpan otomatis',
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: AppColors.primary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (tx.location != null)
+                                  Text(
+                                    'Lokasi: ${tx.location}',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               Text(
-                                tx.title,
-                                style: const TextStyle(
+                                isPositive ? '+$absRp' : '-$absRp',
+                                style: TextStyle(
                                   fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                  color: isPositive ? AppColors.primary : Colors.white,
                                 ),
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                timeFmt.format(tx.timestamp),
-                                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                              const SizedBox(height: 6),
+                              const Icon(
+                                Icons.chevron_right_rounded,
+                                size: 18,
+                                color: AppColors.textSecondary,
                               ),
-                              Text(
-                                'Saldo akhir: ${rp.format(tx.balanceAfter)}',
-                                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                              ),
-                              const SizedBox(height: 2),
-                              Row(
-                                children: [
-                                  Icon(
-                                    tx.fromChip ? Icons.memory_rounded : Icons.cloud_done_outlined,
-                                    size: 12,
-                                    color: AppColors.primary,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    tx.fromChip ? 'Di chip kartu' : 'Tersimpan otomatis',
-                                    style: const TextStyle(fontSize: 11, color: AppColors.primary),
-                                  ),
-                                ],
-                              ),
-                              if (tx.location != null)
-                                Text(
-                                  'Lokasi: ${tx.location}',
-                                  style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                                ),
                             ],
                           ),
-                        ),
-                        Text(
-                          isPositive ? '+$absRp' : '-$absRp',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            color: isPositive ? AppColors.primary : Colors.white,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               );
             }),

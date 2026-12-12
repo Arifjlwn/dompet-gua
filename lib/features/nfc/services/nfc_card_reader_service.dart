@@ -112,11 +112,10 @@ class NfcCardReaderService {
         ? _bcdToCardNumber(infoRes.sublist(0, 8))
         : _bytesToUid(isoDep.identifier);
 
-    final logResult = await _readMandiriLogs(
+    final logResult = await _discoverMandiriLogs(
       isoDep: isoDep,
       currentBalance: balance,
       selectAidCmd: usedAid,
-      selRes: sel,
       infoRes: infoRes,
       balRes: balRes,
     );
@@ -131,107 +130,131 @@ class NfcCardReaderService {
     );
   }
 
-  Future<({List<NfcTransactionItem> items, String debugLog})> _readMandiriLogs({
+  Future<({List<NfcTransactionItem> items, String debugLog})> _discoverMandiriLogs({
     required IsoDep isoDep,
     required int currentBalance,
     required List<int> selectAidCmd,
-    required Uint8List selRes,
     required Uint8List infoRes,
     required Uint8List balRes,
   }) async {
     final diag = StringBuffer();
-    diag.writeln('AID:${selectAidCmd.length == 13 ? "8B" : "11B"} SW:${_sw(selRes)} L:${selRes.length}');
-    diag.writeln('B3 SW:${_sw(infoRes)} L:${infoRes.length}');
-    diag.writeln('B5 SW:${_sw(balRes)} HEX:${_hex(balRes)} BAL:$currentBalance');
+    diag.writeln('BAL:$currentBalance HEX_B5:${_hex(balRes)}');
+    if (infoRes.length >= 10) {
+      diag.writeln('B3_TAIL:${_hex(infoRes.sublist(8, infoRes.length - 2))}');
+    }
 
     final rawRecords = <Uint8List>[];
     String? matchedSource;
 
-    // A. Probe READ RECORD (00 B2) pada current EF (0x04) dan SFI 1..12
-    const sfis = [0x04, 0x0C, 0x14, 0x1C, 0x24, 0x2C, 0x34, 0x3C, 0x44, 0x4C, 0x54, 0x5C, 0x64];
-    for (final p2 in sfis) {
-      final res = await _probeWithFallbackLe(isoDep, 0x00, 0xB2, 0x01, p2);
-      final sw = _sw(res);
-      if (_isOkData(res, minPayload: 8)) {
-        matchedSource = 'B2 P2=${_bHex(p2)}';
-        rawRecords.add(res.sublist(0, res.length - 2));
-        for (int rec = 2; rec <= 20; rec++) {
-          final r = await _probeWithFallbackLe(isoDep, 0x00, 0xB2, rec, p2);
-          if (!_isOkData(r, minPayload: 8)) break;
-          final body = r.sublist(0, r.length - 2);
-          if (!body.every((b) => b == 0x00 || b == 0xFF)) {
+    // 1. Cek B8 dengan berbagai kombinasi P1 & P2 (karena B8 terbukti didukung chip!)
+    for (final p2 in [0x00, 0x01, 0x02, 0x04]) {
+      for (final p1 in [0x00, 0x01]) {
+        final r = await _probeWithFallbackLe(isoDep, 0x00, 0xB8, p1, p2);
+        final sw = _sw(r);
+        if (_isNonZeroOkData(r, minPayload: 10)) {
+          matchedSource = 'B8 P1=${_bHex(p1)} P2=${_bHex(p2)}';
+          rawRecords.add(r.sublist(0, r.length - 2));
+          for (int next = p1 + 1; next <= 20; next++) {
+            final rn = await _probeWithFallbackLe(isoDep, 0x00, 0xB8, next, p2);
+            if (!_isNonZeroOkData(rn, minPayload: 10)) break;
+            rawRecords.add(rn.sublist(0, rn.length - 2));
+          }
+          break;
+        } else if (sw != '9000' && sw != 'EMPTY') {
+          diag.writeln('B8 ${_bHex(p1)}${_bHex(p2)}->$sw');
+        }
+      }
+      if (rawRecords.isNotEmpty) break;
+    }
+
+    // 2. Sweep semua INS aman (hindari PIN/Auth: 20,24,2C,82,84,88,A4,B3,B5)
+    if (rawRecords.isEmpty) {
+      const skipIns = {
+        0x20, 0x24, 0x2C, 0x44, 0x82, 0x84, 0x88, 0xA4, 0xB3, 0xB5,
+      };
+      final activeIns = <String>[];
+
+      for (int ins = 0x02; ins <= 0xFE; ins += 2) {
+        if (skipIns.contains(ins)) continue;
+        final res = await _probeWithFallbackLe(isoDep, 0x00, ins, 0x00, 0x00);
+        final sw = _sw(res);
+        if (sw == '6D00' || sw == '6E00' || sw == 'EMPTY') continue;
+
+        activeIns.add('${_bHex(ins)}:$sw(L=${res.length})');
+
+        if (_isNonZeroOkData(res, minPayload: 10)) {
+          final firstBody = res.sublist(0, res.length - 2);
+          matchedSource = 'INS ${_bHex(ins)} P1=00 P2=00';
+          rawRecords.add(firstBody);
+          for (int rec = 1; rec <= 20; rec++) {
+            final rn = await _probeWithFallbackLe(isoDep, 0x00, ins, rec, 0x00);
+            if (!_isNonZeroOkData(rn, minPayload: 10)) break;
+            final body = rn.sublist(0, rn.length - 2);
+            if (_hex(body) == _hex(firstBody)) break;
             rawRecords.add(body);
           }
+          break;
         }
-        break;
-      } else if (sw != '6A82' && sw != '6D00' && sw != '6A83' && sw != 'EMPTY') {
-        diag.writeln('B2 01 ${_bHex(p2)} -> $sw');
-      }
-    }
 
-    // B. Probe INS proprietary Mandiri (B0, B1, B4, B6, B7, B8, B9, BA, BB, BC, BD, BE, BF)
-    if (rawRecords.isEmpty) {
-      const insList = [0xB6, 0xB8, 0xB4, 0xB7, 0xB9, 0xB0, 0xB1, 0xBA, 0xBB, 0xBC, 0xBD, 0xBE, 0xBF];
-      for (final ins in insList) {
-        final candidates = <List<int>>[
-          [0x00, ins, 0x00, 0x00],
-          [0x00, ins, 0x01, 0x00],
-          [0x00, ins, 0x00, 0x01],
-        ];
-        for (final c in candidates) {
-          final res = await _probeWithFallbackLe(isoDep, c[0], c[1], c[2], c[3]);
+        // Jika P1=00 gagal (misal 6A86 / 6A83), coba P1=01
+        final res1 = await _probeWithFallbackLe(isoDep, 0x00, ins, 0x01, 0x00);
+        final sw1 = _sw(res1);
+        if (sw1 != sw && sw1 != '6D00' && sw1 != 'EMPTY') {
+          activeIns.add('${_bHex(ins)}[01]:$sw1(L=${res1.length})');
+        }
+        if (_isNonZeroOkData(res1, minPayload: 10)) {
+          matchedSource = 'INS ${_bHex(ins)} P1=01 P2=00';
+          rawRecords.add(res1.sublist(0, res1.length - 2));
+          for (int rec = 2; rec <= 20; rec++) {
+            final rn = await _probeWithFallbackLe(isoDep, 0x00, ins, rec, 0x00);
+            if (!_isNonZeroOkData(rn, minPayload: 10)) break;
+            rawRecords.add(rn.sublist(0, rn.length - 2));
+          }
+          break;
+        }
+      }
+
+      // Cek juga INS ganjil di blok B1..BF
+      if (rawRecords.isEmpty) {
+        for (int ins = 0xB1; ins <= 0xBF; ins += 2) {
+          if (skipIns.contains(ins)) continue;
+          final res = await _probeWithFallbackLe(isoDep, 0x00, ins, 0x00, 0x00);
           final sw = _sw(res);
-          if (_isOkData(res, minPayload: 8)) {
-            final firstBody = res.sublist(0, res.length - 2);
-            matchedSource = '${_bHex(ins)} P1=${_bHex(c[2])} P2=${_bHex(c[3])}';
-            rawRecords.add(firstBody);
-            // Coba baca record berikutnya jika P1 atau P2 adalah index
-            final incP1 = c[2] == 0x01 || c[3] == 0x00;
-            for (int idx = 1; idx <= 20; idx++) {
-              final nextP1 = incP1 ? (c[2] + idx) : c[2];
-              final nextP2 = incP1 ? c[3] : (c[3] + idx);
-              final r = await _probeWithFallbackLe(isoDep, 0x00, ins, nextP1, nextP2);
-              if (!_isOkData(r, minPayload: 8)) break;
-              final body = r.sublist(0, r.length - 2);
-              if (body.every((b) => b == 0x00 || b == 0xFF)) continue;
-              if (_hex(body) == _hex(firstBody)) break;
-              rawRecords.add(body);
+          if (sw != '6D00' && sw != '6E00' && sw != 'EMPTY') {
+            activeIns.add('${_bHex(ins)}:$sw(L=${res.length})');
+          }
+          if (_isNonZeroOkData(res, minPayload: 10)) {
+            matchedSource = 'INS ${_bHex(ins)} P1=00 P2=00';
+            rawRecords.add(res.sublist(0, res.length - 2));
+            for (int rec = 1; rec <= 20; rec++) {
+              final rn = await _probeWithFallbackLe(isoDep, 0x00, ins, rec, 0x00);
+              if (!_isNonZeroOkData(rn, minPayload: 10)) break;
+              rawRecords.add(rn.sublist(0, rn.length - 2));
             }
             break;
-          } else if (sw != '6D00' && sw != '6E00' && sw != 'EMPTY') {
-            diag.writeln('${_bHex(ins)} ${_bHex(c[2])}${_bHex(c[3])} -> $sw');
-            if (sw == '6D00') break;
           }
-          if (sw == '6D00') break;
         }
-        if (rawRecords.isNotEmpty) break;
+      }
+
+      if (activeIns.isNotEmpty) {
+        diag.writeln('ACTIVE_INS: ${activeIns.join(", ")}');
       }
     }
 
-    // C. Probe SELECT EF umum (0001..0004, 0010, 0011, EF01..EF04) lalu READ RECORD
+    // 3. Cek SFI 13..30 pada READ RECORD (00 B2 01 P2)
     if (rawRecords.isEmpty) {
-      const fids = <List<int>>[
-        [0x00, 0x01], [0x00, 0x02], [0x00, 0x03], [0x00, 0x04],
-        [0x00, 0x10], [0x00, 0x11], [0xEF, 0x01], [0xEF, 0x02],
-      ];
-      for (final fid in fids) {
-        final s = await _sendAuto(isoDep, [0x00, 0xA4, 0x02, 0x00, 0x02, fid[0], fid[1]]);
-        if (_isOk(s)) {
-          diag.writeln('EF ${_bHex(fid[0])}${_bHex(fid[1])} OK');
-          final r1 = await _probeWithFallbackLe(isoDep, 0x00, 0xB2, 0x01, 0x04);
-          if (_isOkData(r1, minPayload: 8)) {
-            matchedSource = 'EF ${_bHex(fid[0])}${_bHex(fid[1])} B2';
-            rawRecords.add(r1.sublist(0, r1.length - 2));
-            for (int rec = 2; rec <= 20; rec++) {
-              final r = await _probeWithFallbackLe(isoDep, 0x00, 0xB2, rec, 0x04);
-              if (!_isOkData(r, minPayload: 8)) break;
-              final body = r.sublist(0, r.length - 2);
-              if (!body.every((b) => b == 0x00 || b == 0xFF)) {
-                rawRecords.add(body);
-              }
-            }
-            break;
+      for (int sfi = 13; sfi <= 30; sfi++) {
+        final p2 = (sfi << 3) | 0x04;
+        final res = await _probeWithFallbackLe(isoDep, 0x00, 0xB2, 0x01, p2);
+        if (_isNonZeroOkData(res, minPayload: 10)) {
+          matchedSource = 'B2 SFI=$sfi';
+          rawRecords.add(res.sublist(0, res.length - 2));
+          for (int rec = 2; rec <= 20; rec++) {
+            final rn = await _probeWithFallbackLe(isoDep, 0x00, 0xB2, rec, p2);
+            if (!_isNonZeroOkData(rn, minPayload: 10)) break;
+            rawRecords.add(rn.sublist(0, rn.length - 2));
           }
+          break;
         }
       }
     }
@@ -288,12 +311,30 @@ class NfcCardReaderService {
   ) {
     if (rawRecords.isEmpty) return [];
 
+    // Jika record pertama berupa 1 blok besar kelipatan 16/23/29 byte, pecah per record
+    final normalized = <Uint8List>[];
+    if (rawRecords.length == 1 && rawRecords.first.length >= 46) {
+      final blob = rawRecords.first;
+      final chunkLen = blob.length % 29 == 0
+          ? 29
+          : (blob.length % 23 == 0 ? 23 : (blob.length % 16 == 0 ? 16 : 0));
+      if (chunkLen > 0) {
+        for (int off = 0; off + chunkLen <= blob.length; off += chunkLen) {
+          final slice = blob.sublist(off, off + chunkLen);
+          if (!slice.every((b) => b == 0x00 || b == 0xFF)) {
+            normalized.add(slice);
+          }
+        }
+      }
+    }
+    final records = normalized.isNotEmpty ? normalized : rawRecords;
+
     final items = <NfcTransactionItem>[];
     final now = DateTime.now();
     int runningBalance = currentBalance;
 
-    for (int i = 0; i < rawRecords.length; i++) {
-      final data = rawRecords[i];
+    for (int i = 0; i < records.length; i++) {
+      final data = records[i];
       final decoded = _decodeMandiriRecord(
         data: data,
         index: i + 1,
@@ -336,6 +377,7 @@ class NfcCardReaderService {
         timestamp: parsedTime,
         fromChip: true,
         location: terminal,
+        terminalId: terminal,
       );
     }
 
@@ -359,6 +401,7 @@ class NfcCardReaderService {
           timestamp: parsedTime,
           fromChip: true,
           location: terminal,
+          terminalId: terminal,
         );
       }
     }
@@ -555,35 +598,38 @@ class NfcCardReaderService {
     return NfcCardInfo(
       cardNumber: '6032 9825 4965 0636',
       provider: EWalletCardProvider.mandiriEmoney,
-      balance: 57500,
+      balance: 7500,
       lastScannedAt: now,
       chipTransactions: [
         NfcTransactionItem(
           id: 'sim_1',
           title: 'Pembayaran',
           amount: -5000,
-          balanceAfter: 57500,
+          balanceAfter: 7500,
           timestamp: now.subtract(const Duration(hours: 3)),
           fromChip: true,
-          location: 'Halte TransJakarta',
+          location: 'Street Foos',
+          terminalId: 'SAM-3545E51C',
         ),
         NfcTransactionItem(
           id: 'sim_2',
           title: 'Pembayaran',
           amount: -13000,
-          balanceAfter: 62500,
-          timestamp: now.subtract(const Duration(days: 1, hours: 5)),
+          balanceAfter: 12500,
+          timestamp: now.subtract(const Duration(days: 4, hours: 2)),
           fromChip: true,
           location: 'Gerbang Tol Dalam Kota',
+          terminalId: 'SAM-7812A09B',
         ),
         NfcTransactionItem(
           id: 'sim_3',
           title: 'Top Up Saldo',
-          amount: 50000,
-          balanceAfter: 75500,
-          timestamp: now.subtract(const Duration(days: 3)),
+          amount: 20000,
+          balanceAfter: 25500,
+          timestamp: now.subtract(const Duration(days: 6)),
           fromChip: true,
           location: 'Livin by Mandiri',
+          terminalId: 'SAM-00112233',
         ),
       ],
     );
@@ -602,8 +648,11 @@ class NfcCardReaderService {
       res[res.length - 2] == 0x90 &&
       res[res.length - 1] == 0x00;
 
-  bool _isOkData(Uint8List res, {int minPayload = 4}) =>
-      _isOk(res) && res.length >= minPayload + 2;
+  bool _isNonZeroOkData(Uint8List res, {int minPayload = 4}) {
+    if (!_isOk(res) || res.length < minPayload + 2) return false;
+    final body = res.sublist(0, res.length - 2);
+    return !body.every((b) => b == 0x00 || b == 0xFF);
+  }
 
   String _sw(Uint8List res) {
     if (res.length < 2) return 'EMPTY';

@@ -64,6 +64,8 @@ class NfcTransactionItem {
   final DateTime timestamp;
   final bool fromChip;
   final String? location;
+  final String? terminalId;
+  final String? note;
 
   const NfcTransactionItem({
     required this.id,
@@ -73,9 +75,35 @@ class NfcTransactionItem {
     required this.timestamp,
     required this.fromChip,
     this.location,
+    this.terminalId,
+    this.note,
   });
 
   bool get isTopUp => amount > 0;
+
+  NfcTransactionItem copyWith({
+    String? id,
+    String? title,
+    int? amount,
+    int? balanceAfter,
+    DateTime? timestamp,
+    bool? fromChip,
+    String? location,
+    String? terminalId,
+    String? note,
+  }) {
+    return NfcTransactionItem(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      amount: amount ?? this.amount,
+      balanceAfter: balanceAfter ?? this.balanceAfter,
+      timestamp: timestamp ?? this.timestamp,
+      fromChip: fromChip ?? this.fromChip,
+      location: location ?? this.location,
+      terminalId: terminalId ?? this.terminalId,
+      note: note ?? this.note,
+    );
+  }
 }
 
 class NfcCardInfo {
@@ -103,6 +131,12 @@ class NfcCardInfo {
       (customLabel != null && customLabel!.trim().isNotEmpty)
           ? customLabel!.trim()
           : provider.displayName;
+
+  String get formattedCardNumber {
+    final clean = cardNumber.replaceAll(' ', '');
+    if (clean.length != 16) return cardNumber;
+    return '${clean.substring(0, 4)}${clean.substring(4, 8)} ${clean.substring(8, 12)}${clean.substring(12, 16)}';
+  }
 
   NfcCardInfo copyWith({
     String? cardNumber,

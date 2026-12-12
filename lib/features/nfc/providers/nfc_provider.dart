@@ -8,6 +8,7 @@ class NfcState {
   final bool isScanning;
   final bool hideBalance;
   final String? feedbackMessage;
+  final Map<String, String> terminalAliases;
 
   const NfcState({
     this.cards = const [],
@@ -15,6 +16,7 @@ class NfcState {
     this.isScanning = false,
     this.hideBalance = false,
     this.feedbackMessage,
+    this.terminalAliases = const {},
   });
 
   NfcCardInfo? get activeCard =>
@@ -27,6 +29,7 @@ class NfcState {
     bool? hideBalance,
     String? feedbackMessage,
     bool clearFeedback = false,
+    Map<String, String>? terminalAliases,
   }) {
     return NfcState(
       cards: cards ?? this.cards,
@@ -34,6 +37,7 @@ class NfcState {
       isScanning: isScanning ?? this.isScanning,
       hideBalance: hideBalance ?? this.hideBalance,
       feedbackMessage: clearFeedback ? null : (feedbackMessage ?? this.feedbackMessage),
+      terminalAliases: terminalAliases ?? this.terminalAliases,
     );
   }
 }
@@ -70,12 +74,29 @@ class NfcNotifier extends StateNotifier<NfcState> {
     _upsertCard(simulated);
   }
 
+  List<NfcTransactionItem> _applyAliases(List<NfcTransactionItem> list) {
+    if (state.terminalAliases.isEmpty) return list;
+    return list.map((tx) {
+      if (tx.terminalId != null && state.terminalAliases.containsKey(tx.terminalId)) {
+        return tx.copyWith(location: state.terminalAliases[tx.terminalId]);
+      }
+      return tx;
+    }).toList();
+  }
+
   void _upsertCard(NfcCardInfo incoming) {
+    final aliasedChip = _applyAliases(incoming.chipTransactions);
     final existingIdx = state.cards.indexWhere((c) => c.cardNumber == incoming.cardNumber);
     final updatedList = [...state.cards];
 
     if (existingIdx == -1) {
-      updatedList.insert(0, incoming.copyWith(savedTransactions: incoming.chipTransactions));
+      updatedList.insert(
+        0,
+        incoming.copyWith(
+          chipTransactions: aliasedChip,
+          savedTransactions: aliasedChip,
+        ),
+      );
       state = state.copyWith(
         cards: updatedList,
         selectedIndex: 0,
@@ -89,7 +110,6 @@ class NfcNotifier extends StateNotifier<NfcState> {
     final diff = incoming.balance - oldCard.balance;
     final mergedSaved = [...oldCard.savedTransactions];
 
-    // Smart Diff: catat selisih saldo otomatis jika ada perubahan sejak scan terakhir
     if (diff != 0) {
       mergedSaved.insert(
         0,
@@ -106,9 +126,7 @@ class NfcNotifier extends StateNotifier<NfcState> {
 
     updatedList[existingIdx] = incoming.copyWith(
       customLabel: oldCard.customLabel,
-      chipTransactions: incoming.chipTransactions.isNotEmpty
-          ? incoming.chipTransactions
-          : oldCard.chipTransactions,
+      chipTransactions: aliasedChip.isNotEmpty ? aliasedChip : oldCard.chipTransactions,
       savedTransactions: mergedSaved,
       debugLog: incoming.debugLog ?? oldCard.debugLog,
     );
@@ -137,6 +155,50 @@ class NfcNotifier extends StateNotifier<NfcState> {
       return c;
     }).toList();
     state = state.copyWith(cards: updated);
+  }
+
+  void updateTransactionDetails({
+    required String cardNumber,
+    required String txId,
+    String? location,
+    String? note,
+  }) {
+    final nextAliases = Map<String, String>.from(state.terminalAliases);
+    String? targetTerminalId;
+
+    final updatedCards = state.cards.map((card) {
+      if (card.cardNumber != cardNumber) return card;
+
+      NfcTransactionItem patchTx(NfcTransactionItem tx) {
+        if (tx.id == txId) {
+          if (location != null && tx.terminalId != null) {
+            targetTerminalId = tx.terminalId;
+            nextAliases[tx.terminalId!] = location;
+          }
+          return tx.copyWith(
+            location: location ?? tx.location,
+            note: note ?? tx.note,
+          );
+        }
+        return tx;
+      }
+
+      var chip = card.chipTransactions.map(patchTx).toList();
+      var saved = card.savedTransactions.map(patchTx).toList();
+
+      if (targetTerminalId != null && location != null) {
+        chip = chip
+            .map((t) => t.terminalId == targetTerminalId ? t.copyWith(location: location) : t)
+            .toList();
+        saved = saved
+            .map((t) => t.terminalId == targetTerminalId ? t.copyWith(location: location) : t)
+            .toList();
+      }
+
+      return card.copyWith(chipTransactions: chip, savedTransactions: saved);
+    }).toList();
+
+    state = state.copyWith(cards: updatedCards, terminalAliases: nextAliases);
   }
 
   @override
