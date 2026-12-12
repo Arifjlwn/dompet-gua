@@ -551,21 +551,67 @@ class _NfcTransactionDetailScreenState
     String currentLocation,
     NfcNotifier notifier,
   ) async {
-    final ctrl = TextEditingController(text: currentLocation);
+    final isGeneric = currentLocation.startsWith('Merchant EDC (') ||
+        currentLocation.startsWith('Gerbang Tol (') ||
+        currentLocation.startsWith('Channel Top Up (') ||
+        currentLocation.startsWith('Halte / Stasiun (');
+    final ctrl = TextEditingController(text: isGeneric ? '' : currentLocation);
+
+    final quickOptions = tx.isTopUp
+        ? [
+            "Livin' by Mandiri",
+            'ATM Mandiri',
+            'Indomaret',
+            'Alfamart',
+            'Tokopedia / Shopee',
+          ]
+        : [
+            'Gerbang Tol',
+            'Parkir',
+            'TransJakarta',
+            'KRL Commuter',
+            'Indomaret / Alfamart',
+          ];
+
     final res = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surface,
-        title: const Text(
-          'Nama Lokasi / Merchant',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        title: Text(
+          tx.isTopUp ? 'Sumber Top Up' : 'Nama Lokasi / Merchant',
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
         ),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          decoration: const InputDecoration(
-            hintText: 'Contoh: Street Foos / Gerbang Tol Cawang',
-          ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              decoration: InputDecoration(
+                hintText: tx.isTopUp
+                    ? "Contoh: Livin' by Mandiri / Indomaret"
+                    : 'Contoh: Street Foos / Gerbang Tol Cililitan',
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: quickOptions
+                  .map(
+                    (opt) => ActionChip(
+                      label: Text(opt, style: const TextStyle(fontSize: 11)),
+                      backgroundColor: AppColors.background,
+                      side: const BorderSide(color: AppColors.border),
+                      onPressed: () {
+                        ctrl.text = opt;
+                      },
+                    ),
+                  )
+                  .toList(),
+            ),
+          ],
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),

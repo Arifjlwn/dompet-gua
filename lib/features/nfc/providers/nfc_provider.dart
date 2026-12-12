@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/nfc_card_models.dart';
 import '../services/nfc_card_reader_service.dart';
 
@@ -45,7 +46,50 @@ class NfcState {
 class NfcNotifier extends StateNotifier<NfcState> {
   final NfcCardReaderService _reader;
 
-  NfcNotifier(this._reader) : super(const NfcState());
+  NfcNotifier(this._reader) : super(const NfcState()) {
+    _loadTerminalDirectory();
+  }
+
+  Future<void> _loadTerminalDirectory() async {
+    try {
+      final rows = await Supabase.instance.client
+          .from('nfc_terminals')
+          .select('terminal_id, label');
+      final loaded = <String, String>{};
+      for (final row in rows) {
+        final id = (row['terminal_id'] as String?)?.trim();
+        final label = (row['label'] as String?)?.trim();
+        if (id != null && id.isNotEmpty && label != null && label.isNotEmpty) {
+          loaded[id] = label;
+        }
+      }
+      if (loaded.isNotEmpty && mounted) {
+        final merged = {...loaded, ...state.terminalAliases};
+        final refreshedCards = state.cards
+            .map((c) => c.copyWith(
+                  chipTransactions: _applyAliasesWith(c.chipTransactions, merged),
+                  savedTransactions: _applyAliasesWith(c.savedTransactions, merged),
+                ))
+            .toList();
+        state = state.copyWith(terminalAliases: merged, cards: refreshedCards);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveTerminalAliasRemote(
+    String terminalId,
+    String label,
+    String category,
+  ) async {
+    try {
+      await Supabase.instance.client.from('nfc_terminals').upsert({
+        'terminal_id': terminalId,
+        'label': label,
+        'category': category,
+        'updated_at': DateTime.now().toIso8601String(),
+      });
+    } catch (_) {}
+  }
 
   Future<void> toggleScan() async {
     if (state.isScanning) {
@@ -60,7 +104,8 @@ class NfcNotifier extends StateNotifier<NfcState> {
     );
 
     await _reader.startScan(
-      onCardRead: (scanned) {
+      onCardRead: (scanned) async {
+        await _loadTerminalDirectory();
         _upsertCard(scanned);
       },
       onError: (msg) {
@@ -74,11 +119,17 @@ class NfcNotifier extends StateNotifier<NfcState> {
     _upsertCard(simulated);
   }
 
-  List<NfcTransactionItem> _applyAliases(List<NfcTransactionItem> list) {
-    if (state.terminalAliases.isEmpty) return list;
+  List<NfcTransactionItem> _applyAliases(List<NfcTransactionItem> list) =>
+      _applyAliasesWith(list, state.terminalAliases);
+
+  List<NfcTransactionItem> _applyAliasesWith(
+    List<NfcTransactionItem> list,
+    Map<String, String> aliases,
+  ) {
+    if (aliases.isEmpty) return list;
     return list.map((tx) {
-      if (tx.terminalId != null && state.terminalAliases.containsKey(tx.terminalId)) {
-        return tx.copyWith(location: state.terminalAliases[tx.terminalId]);
+      if (tx.terminalId != null && aliases.containsKey(tx.terminalId)) {
+        return tx.copyWith(location: aliases[tx.terminalId]);
       }
       return tx;
     }).toList();
@@ -165,6 +216,7 @@ class NfcNotifier extends StateNotifier<NfcState> {
   }) {
     final nextAliases = Map<String, String>.from(state.terminalAliases);
     String? targetTerminalId;
+    String targetCategory = 'Pembayaran';
 
     final updatedCards = state.cards.map((card) {
       if (card.cardNumber != cardNumber) return card;
@@ -173,6 +225,7 @@ class NfcNotifier extends StateNotifier<NfcState> {
         if (tx.id == txId) {
           if (location != null && tx.terminalId != null) {
             targetTerminalId = tx.terminalId;
+            targetCategory = tx.title;
             nextAliases[tx.terminalId!] = location;
           }
           return tx.copyWith(
@@ -199,6 +252,10 @@ class NfcNotifier extends StateNotifier<NfcState> {
     }).toList();
 
     state = state.copyWith(cards: updatedCards, terminalAliases: nextAliases);
+
+    if (targetTerminalId != null && location != null && location.trim().isNotEmpty) {
+      _saveTerminalAliasRemote(targetTerminalId!, location.trim(), targetCategory);
+    }
   }
 
   @override

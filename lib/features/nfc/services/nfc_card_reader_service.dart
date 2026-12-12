@@ -124,8 +124,6 @@ class NfcCardReaderService {
   Future<List<NfcTransactionItem>> _readMandiriLogsD1(IsoDep isoDep) async {
     final rawChunks = <Uint8List>[];
 
-    // P1=0x00 mengembalikan 1 record terakhir (24 byte),
-    // P1=0x01..0x06 mengembalikan halaman berikutnya (masing-masing hingga 5 record x 24 byte)
     for (int p1 = 0x00; p1 <= 0x06; p1++) {
       final res = await _sendAuto(isoDep, [0x00, 0xD1, p1, 0x00, 0x00]);
       if (!_isNonZeroOkData(res, minPayload: 24)) break;
@@ -152,7 +150,6 @@ class NfcCardReaderService {
       }
     }
 
-    // Urutkan dari transaksi terbaru ke terlama
     parsed.sort((a, b) => b.timestamp.compareTo(a.timestamp));
     return parsed;
   }
@@ -185,37 +182,76 @@ class NfcCardReaderService {
 
     final timestamp = DateTime(2000 + yy, mm, dd, hh, mi, ss);
 
-    // Byte 6..13: Terminal / SAM ID (8 byte)
-    final terminalHex = data
-        .sublist(6, 14)
-        .map(_bHex)
-        .join();
-    final hasTerminal = terminalHex.replaceAll('0', '').isNotEmpty;
-    final terminalLabel = hasTerminal ? 'Terminal • $terminalHex' : null;
+    // Byte 6..9: Kode Institusi/Acquirer (4 byte), Byte 10..13: SAM ID (4 byte)
+    final instHex = data.sublist(6, 10).map(_bHex).join();
+    final samHex = data.sublist(10, 14).map(_bHex).join();
+    final fullTerminalId = '$instHex-$samHex';
+    final shortCode = '${instHex.substring(0, 6)}-${samHex.substring(0, 4)}';
 
     // Byte 14..15: Tipe transaksi (01 00 = Top Up, 01 20 = Pembayaran)
     final isTopUp = data[14] == 0x01 && data[15] == 0x00;
 
-    // Byte 16..19: Nominal (LE uint32)
+    // Byte 16..19: Nominal (LE uint32), Byte 20..23: Saldo akhir (LE uint32)
     final amount = _leInt(data, 16);
-    // Byte 20..23: Saldo akhir (LE uint32)
     final balanceAfter = _leInt(data, 20);
 
     if (amount <= 0 || amount > 2000000 || balanceAfter < 0 || balanceAfter > 2000000) {
       return null;
     }
 
-    final signedAmount = isTopUp ? amount : -amount;
+    final meta = _classifyMandiriTerminal(
+      instHex: instHex,
+      shortCode: shortCode,
+      isTopUp: isTopUp,
+    );
 
     return NfcTransactionItem(
       id: 'chip_${timestamp.millisecondsSinceEpoch}_$index',
-      title: isTopUp ? 'Top Up Saldo' : 'Pembayaran',
-      amount: signedAmount,
+      title: meta.title,
+      amount: isTopUp ? amount : -amount,
       balanceAfter: balanceAfter,
       timestamp: timestamp,
       fromChip: true,
-      location: terminalLabel,
-      terminalId: terminalLabel,
+      location: meta.defaultLocation,
+      terminalId: fullTerminalId,
+    );
+  }
+
+  ({String title, String defaultLocation}) _classifyMandiriTerminal({
+    required String instHex,
+    required String shortCode,
+    required bool isTopUp,
+  }) {
+    if (isTopUp) {
+      return (
+        title: 'Top Up Saldo',
+        defaultLocation: 'Channel Top Up ($shortCode)',
+      );
+    }
+
+    // Awalan 0101..0109 pada e-Money Mandiri = Operator Jalan Tol
+    final prefix4 = instHex.substring(0, 4);
+    const tollPrefixes = {
+      '0101', '0102', '0103', '0104', '0105', '0106', '0107', '0108', '0109',
+    };
+    if (tollPrefixes.contains(prefix4)) {
+      return (
+        title: 'Jalan tol',
+        defaultLocation: 'Gerbang Tol ($shortCode)',
+      );
+    }
+
+    // Awalan 02xx / 03xx = Transportasi Publik (TransJakarta / KRL / MRT)
+    if (instHex.startsWith('02') || instHex.startsWith('03')) {
+      return (
+        title: 'Transportasi',
+        defaultLocation: 'Halte / Stasiun ($shortCode)',
+      );
+    }
+
+    return (
+      title: 'Pembayaran',
+      defaultLocation: 'Merchant EDC ($shortCode)',
     );
   }
 
@@ -354,17 +390,17 @@ class NfcCardReaderService {
           timestamp: now.subtract(const Duration(hours: 3)),
           fromChip: true,
           location: 'Street Foos',
-          terminalId: 'Terminal • 18300900FC750000',
+          terminalId: '18300900-FC750000',
         ),
         NfcTransactionItem(
           id: 'sim_2',
-          title: 'Pembayaran',
-          amount: -13000,
-          balanceAfter: 12500,
+          title: 'Jalan tol',
+          amount: -11000,
+          balanceAfter: 46500,
           timestamp: now.subtract(const Duration(days: 4, hours: 2)),
           fromChip: true,
-          location: 'Sumarecon Kelapa Gading',
-          terminalId: 'Terminal • 64210100B08F0000',
+          location: 'Gerbang Tol Cililitan',
+          terminalId: '01040400-387B0600',
         ),
         NfcTransactionItem(
           id: 'sim_3',
@@ -373,8 +409,8 @@ class NfcCardReaderService {
           balanceAfter: 112000,
           timestamp: now.subtract(const Duration(days: 6)),
           fromChip: true,
-          location: 'Livin by Mandiri',
-          terminalId: 'Terminal • 29010100277B1F00',
+          location: "Livin' by Mandiri",
+          terminalId: '29010100-277B1F00',
         ),
       ],
     );
