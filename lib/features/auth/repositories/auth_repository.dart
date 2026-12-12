@@ -14,8 +14,9 @@ class AuthRepository {
   Future<void> signInWithGoogle() async {
     await _client.auth.signInWithOAuth(
       OAuthProvider.google,
-      redirectTo: kIsWeb ? null : 'id.dompetgua://login-callback',
-      authScreenLaunchMode: LaunchMode.externalApplication,
+      redirectTo: kIsWeb ? '${Uri.base.origin}/' : 'id.dompetgua://login-callback',
+      authScreenLaunchMode:
+          kIsWeb ? LaunchMode.platformDefault : LaunchMode.externalApplication,
     );
   }
 
@@ -23,9 +24,7 @@ class AuthRepository {
     if (_client.auth.currentSession == null) return;
     try {
       await _client.rpc('claim_legacy_data');
-    } catch (_) {
-      // Aman diabaikan jika offline atau tidak ada data lama
-    }
+    } catch (_) {}
   }
 
   Future<void> signOut() async {
@@ -36,8 +35,12 @@ class AuthRepository {
 
   Future<SystemStatusModel> fetchSystemStatus() async {
     try {
-      final res =
-          await _client.from('system_status').select().eq('id', 1).maybeSingle();
+      final res = await _client
+          .from('system_status')
+          .select()
+          .eq('id', 1)
+          .maybeSingle()
+          .timeout(OfflineSyncService.netTimeout);
       if (res != null) {
         final map = JsonMap.from(res);
         await OfflineSyncService.writeCacheMap(

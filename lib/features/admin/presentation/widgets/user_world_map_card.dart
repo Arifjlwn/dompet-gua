@@ -17,11 +17,19 @@ class _UserWorldMapCardState extends State<UserWorldMapCard> {
 
   static const LatLng _indonesiaCenter = LatLng(-2.4, 117.5);
 
+  // Matrix dark-mode dingin untuk OpenStreetMap tanpa perlu API key
+  static const ColorFilter _darkMapFilter = ColorFilter.matrix(<double>[
+    -0.25, -0.50, -0.10, 0, 225,
+    -0.26, -0.52, -0.10, 0, 235,
+    -0.24, -0.48, -0.10, 0, 242,
+    0, 0, 0, 1, 0,
+  ]);
+
   LatLng _coordsForUser(AdminUserModel u, int index) {
     final city = u.city.toLowerCase();
     final tz = u.timezone.toUpperCase();
 
-    LatLng base = const LatLng(-6.2088, 106.8456); // Jakarta
+    LatLng base = const LatLng(-6.2088, 106.8456);
     if (city.contains('bandung')) {
       base = const LatLng(-6.9175, 107.6191);
     } else if (city.contains('surabaya')) {
@@ -42,7 +50,6 @@ class _UserWorldMapCardState extends State<UserWorldMapCard> {
       base = const LatLng(3.1390, 101.6869);
     }
 
-    // Offset tipis agar pin user di kota yang sama tidak saling bertumpuk
     final dLat = ((index % 5) - 2) * 0.12;
     final dLng = ((index % 3) - 1) * 0.12;
     return LatLng(base.latitude + dLat, base.longitude + dLng);
@@ -51,6 +58,7 @@ class _UserWorldMapCardState extends State<UserWorldMapCard> {
   @override
   Widget build(BuildContext context) {
     final users = widget.users;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final regionCounts = <String, int>{};
     for (final u in users) {
       final label = '${u.city}, ${u.country}';
@@ -120,13 +128,19 @@ class _UserWorldMapCardState extends State<UserWorldMapCard> {
                       initialCenter: _indonesiaCenter,
                       initialZoom: 4.1,
                       minZoom: 2.0,
-                      maxZoom: 15.0,
+                      maxZoom: 16.0,
                     ),
                     children: [
                       TileLayer(
                         urlTemplate:
-                            'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                         userAgentPackageName: 'id.dompetgua',
+                        tileBuilder: isDark
+                            ? (context, tileWidget, tile) => ColorFiltered(
+                                  colorFilter: _darkMapFilter,
+                                  child: tileWidget,
+                                )
+                            : null,
                       ),
                       MarkerLayer(
                         markers: List.generate(users.length, (i) {
@@ -140,11 +154,11 @@ class _UserWorldMapCardState extends State<UserWorldMapCard> {
                               child: Container(
                                 decoration: BoxDecoration(
                                   color:
-                                      AppColors.primary.withValues(alpha: 0.25),
+                                      AppColors.primary.withValues(alpha: 0.28),
                                   shape: BoxShape.circle,
                                   border: Border.all(
                                     color: AppColors.primary,
-                                    width: 1.5,
+                                    width: 1.8,
                                   ),
                                 ),
                                 alignment: Alignment.center,
@@ -175,14 +189,14 @@ class _UserWorldMapCardState extends State<UserWorldMapCard> {
                         _mapBtn(Icons.add_rounded, () {
                           _mapCtrl.move(
                             _mapCtrl.camera.center,
-                            (_mapCtrl.camera.zoom + 1.2).clamp(2.0, 15.0),
+                            (_mapCtrl.camera.zoom + 1.2).clamp(2.0, 16.0),
                           );
                         }),
                         const SizedBox(height: 6),
                         _mapBtn(Icons.remove_rounded, () {
                           _mapCtrl.move(
                             _mapCtrl.camera.center,
-                            (_mapCtrl.camera.zoom - 1.2).clamp(2.0, 15.0),
+                            (_mapCtrl.camera.zoom - 1.2).clamp(2.0, 16.0),
                           );
                         }),
                       ],

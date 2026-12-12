@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/user_prefs_provider.dart';
 import '../../../core/widgets/dompet_gua_logo.dart';
 import '../providers/auth_provider.dart';
@@ -16,8 +17,6 @@ class OnboardingSetupScreen extends ConsumerStatefulWidget {
 class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
   final _nameCtrl = TextEditingController();
   bool _isOjol = true;
-  String _lang = 'id';
-  String _curr = 'IDR';
   bool _saving = false;
 
   @override
@@ -38,6 +37,7 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
   }
 
   Future<void> _finishSetup() async {
+    final prefs = ref.read(userPrefsProvider);
     final name = _nameCtrl.text.trim().isEmpty
         ? 'Pengguna DompetGua'
         : _nameCtrl.text.trim();
@@ -45,17 +45,18 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
     await ref.read(userPrefsProvider.notifier).completeSetup(
           fullName: name,
           isOjol: _isOjol,
-          languageCode: _lang,
-          currencyCode: _curr,
+          languageCode: prefs.languageCode,
+          currencyCode: prefs.currencyCode,
+          themeMode: prefs.themeMode,
         );
   }
 
   @override
   Widget build(BuildContext context) {
-    final isGuest = ref.watch(userPrefsProvider).isGuestMode;
+    final prefs = ref.watch(userPrefsProvider);
+    final tr = ref.watch(appStringsProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(22),
@@ -75,7 +76,7 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
                       border: Border.all(color: AppColors.border),
                     ),
                     child: Text(
-                      isGuest ? 'MODE LOKAL HP' : 'CLOUD SYNC',
+                      prefs.isGuestMode ? 'LOCAL MODE' : 'CLOUD SYNC',
                       style: const TextStyle(
                         color: AppColors.primary,
                         fontSize: 10,
@@ -86,18 +87,18 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
                 ],
               ),
               const SizedBox(height: 22),
-              const Text(
-                'Siapkan Profilmu',
-                style: TextStyle(
-                  color: Colors.white,
+              Text(
+                tr.setupTitle,
+                style: const TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.w900,
                 ),
               ),
               const SizedBox(height: 6),
-              const Text(
-                'Atur nama, bahasa, mata uang, dan tampilan menu harianmu.',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+              Text(
+                tr.setupSubtitle,
+                style: const TextStyle(
+                    color: AppColors.textSecondary, fontSize: 13),
               ),
               const SizedBox(height: 18),
               TextField(
@@ -106,7 +107,7 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
                 style:
                     const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                 decoration: InputDecoration(
-                  labelText: 'Nama Lengkap',
+                  labelText: tr.fullNameLabel,
                   hintText: 'Contoh: Arif Juliawan',
                   prefixIcon: const Icon(Icons.person_outline_rounded,
                       color: AppColors.primary),
@@ -123,26 +124,32 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
                 children: [
                   Expanded(
                     child: DropdownButtonFormField<String>(
-                      initialValue: _lang,
+                      initialValue: prefs.languageCode,
                       isExpanded: true,
                       dropdownColor: AppColors.surface,
-                      decoration: _dec('Bahasa'),
+                      decoration: _dec(tr.languageLabel),
                       items: const [
                         DropdownMenuItem(
                             value: 'id', child: Text('Indonesia (ID)')),
                         DropdownMenuItem(
                             value: 'en', child: Text('English (EN)')),
                       ],
-                      onChanged: (v) => setState(() => _lang = v ?? 'id'),
+                      onChanged: (v) {
+                        if (v != null) {
+                          ref
+                              .read(userPrefsProvider.notifier)
+                              .setLanguageImmediate(v);
+                        }
+                      },
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: DropdownButtonFormField<String>(
-                      initialValue: _curr,
+                      initialValue: prefs.currencyCode,
                       isExpanded: true,
                       dropdownColor: AppColors.surface,
-                      decoration: _dec('Mata Uang'),
+                      decoration: _dec(tr.currencyLabel),
                       items: const [
                         DropdownMenuItem(
                             value: 'IDR', child: Text('IDR (Rp)')),
@@ -153,15 +160,47 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
                         DropdownMenuItem(
                             value: 'MYR', child: Text('MYR (RM)')),
                       ],
-                      onChanged: (v) => setState(() => _curr = v ?? 'IDR'),
+                      onChanged: (v) {
+                        if (v != null) {
+                          ref
+                              .read(userPrefsProvider.notifier)
+                              .setCurrencyImmediate(v);
+                        }
+                      },
                     ),
                   ),
                 ],
               ),
+              const SizedBox(height: 14),
+              Text(
+                tr.themeLabel.toUpperCase(),
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.9,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceLight,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Row(
+                  children: [
+                    _themePill('system', tr.themeSystem, prefs.themeMode),
+                    _themePill('dark', tr.themeDark, prefs.themeMode),
+                    _themePill('light', tr.themeLight, prefs.themeMode),
+                  ],
+                ),
+              ),
               const SizedBox(height: 20),
-              const Text(
-                'PILIH PROFIL PENGGUNA',
-                style: TextStyle(
+              Text(
+                tr.userProfileHeader,
+                style: const TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 10,
                   fontWeight: FontWeight.w800,
@@ -172,18 +211,16 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
               _roleOptionCard(
                 selected: _isOjol,
                 icon: Icons.two_wheeler_rounded,
-                title: 'Driver Ojol / Mitra Kurir',
-                subtitle:
-                    'Aktifkan tab Ojol, kalkulator target setoran & rekap shift.',
+                title: tr.ojolRoleTitle,
+                subtitle: tr.ojolRoleSub,
                 onTap: () => setState(() => _isOjol = true),
               ),
               const SizedBox(height: 10),
               _roleOptionCard(
                 selected: !_isOjol,
                 icon: Icons.account_balance_wallet_rounded,
-                title: 'Pengguna Umum (Non-Ojol)',
-                subtitle:
-                    'Tampilan bersih fokus ke Dompet, Cicilan & Dashboard Analisa.',
+                title: tr.generalRoleTitle,
+                subtitle: tr.generalRoleSub,
                 onTap: () => setState(() => _isOjol = false),
               ),
               const SizedBox(height: 22),
@@ -199,13 +236,39 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
                   ),
                   onPressed: _saving ? null : _finishSetup,
                   child: Text(
-                    _saving ? 'Menyiapkan...' : 'Mulai Pakai DompetGua',
+                    _saving ? tr.savingText : tr.startAppBtn,
                     style: const TextStyle(
                         fontSize: 15, fontWeight: FontWeight.w800),
                   ),
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _themePill(String value, String label, String current) {
+    final active = value == current;
+    return Expanded(
+      child: InkWell(
+        onTap: () => ref.read(userPrefsProvider.notifier).setThemeMode(value),
+        borderRadius: BorderRadius.circular(9),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: active ? AppColors.primary : Colors.transparent,
+            borderRadius: BorderRadius.circular(9),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: active ? AppColors.background : AppColors.textSecondary,
+            ),
           ),
         ),
       ),
@@ -266,8 +329,8 @@ class _OnboardingSetupScreenState extends ConsumerState<OnboardingSetupScreen> {
                 children: [
                   Text(
                     title,
-                    style: TextStyle(
-                      color: selected ? Colors.white : AppColors.textPrimary,
+                    style: const TextStyle(
+                      color: Colors.white,
                       fontSize: 13,
                       fontWeight: FontWeight.w800,
                     ),

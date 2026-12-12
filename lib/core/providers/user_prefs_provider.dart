@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../utils/currency_formatter.dart';
@@ -13,6 +14,7 @@ class UserPrefsState {
   final String languageCode; // 'id' | 'en'
   final String currencyCode; // 'IDR' | 'USD' | 'SGD' | 'MYR'
   final String planTier; // 'free' | 'pro'
+  final String themeMode; // 'dark' | 'light' | 'system'
 
   const UserPrefsState({
     this.loaded = false,
@@ -24,9 +26,21 @@ class UserPrefsState {
     this.languageCode = 'id',
     this.currencyCode = 'IDR',
     this.planTier = 'pro',
+    this.themeMode = 'dark',
   });
 
   bool get isPro => planTier == 'pro' || isAdmin;
+
+  ThemeMode get flutterThemeMode {
+    switch (themeMode) {
+      case 'light':
+        return ThemeMode.light;
+      case 'system':
+        return ThemeMode.system;
+      default:
+        return ThemeMode.dark;
+    }
+  }
 
   UserPrefsState copyWith({
     bool? loaded,
@@ -38,6 +52,7 @@ class UserPrefsState {
     String? languageCode,
     String? currencyCode,
     String? planTier,
+    String? themeMode,
   }) {
     return UserPrefsState(
       loaded: loaded ?? this.loaded,
@@ -49,6 +64,7 @@ class UserPrefsState {
       languageCode: languageCode ?? this.languageCode,
       currencyCode: currencyCode ?? this.currencyCode,
       planTier: planTier ?? this.planTier,
+      themeMode: themeMode ?? this.themeMode,
     );
   }
 }
@@ -62,6 +78,7 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
   static const _kLang = 'dg_pref_lang_v1';
   static const _kCurr = 'dg_pref_curr_v1';
   static const _kPlan = 'dg_pref_plan_v1';
+  static const _kTheme = 'dg_pref_theme_v1';
 
   UserPrefsNotifier() : super(const UserPrefsState()) {
     _load();
@@ -82,7 +99,27 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
       languageCode: prefs.getString(_kLang) ?? 'id',
       currencyCode: curr,
       planTier: prefs.getString(_kPlan) ?? 'pro',
+      themeMode: prefs.getString(_kTheme) ?? 'dark',
     );
+  }
+
+  Future<void> setThemeMode(String mode) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kTheme, mode);
+    if (mounted) state = state.copyWith(themeMode: mode);
+  }
+
+  Future<void> setLanguageImmediate(String lang) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kLang, lang);
+    if (mounted) state = state.copyWith(languageCode: lang);
+  }
+
+  Future<void> setCurrencyImmediate(String curr) async {
+    CurrencyFormatter.currencyCode = curr;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kCurr, curr);
+    if (mounted) state = state.copyWith(currencyCode: curr);
   }
 
   Future<void> enterGuestMode() async {
@@ -103,6 +140,7 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
         loaded: true,
         languageCode: state.languageCode,
         currencyCode: state.currencyCode,
+        themeMode: state.themeMode,
       );
     }
   }
@@ -112,10 +150,12 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
     required bool isOjol,
     String? languageCode,
     String? currencyCode,
+    String? themeMode,
   }) async {
     final cleanName = fullName.trim();
     final lang = languageCode ?? state.languageCode;
     final curr = currencyCode ?? state.currencyCode;
+    final theme = themeMode ?? state.themeMode;
     CurrencyFormatter.currencyCode = curr;
 
     final prefs = await SharedPreferences.getInstance();
@@ -124,6 +164,7 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
     await prefs.setBool(_kOjol, isOjol);
     await prefs.setString(_kLang, lang);
     await prefs.setString(_kCurr, curr);
+    await prefs.setString(_kTheme, theme);
 
     if (mounted) {
       state = state.copyWith(
@@ -132,6 +173,7 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
         isOjolEnabled: isOjol,
         languageCode: lang,
         currencyCode: curr,
+        themeMode: theme,
       );
     }
     await syncCloudProfile(forceOverwriteRemote: true);
@@ -142,10 +184,12 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
     required bool isOjol,
     String? languageCode,
     String? currencyCode,
+    String? themeMode,
   }) async {
     final cleanName = fullName.trim();
     final lang = languageCode ?? state.languageCode;
     final curr = currencyCode ?? state.currencyCode;
+    final theme = themeMode ?? state.themeMode;
     CurrencyFormatter.currencyCode = curr;
 
     final prefs = await SharedPreferences.getInstance();
@@ -153,6 +197,7 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
     await prefs.setBool(_kOjol, isOjol);
     await prefs.setString(_kLang, lang);
     await prefs.setString(_kCurr, curr);
+    await prefs.setString(_kTheme, theme);
 
     if (mounted) {
       state = state.copyWith(
@@ -160,6 +205,7 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
         isOjolEnabled: isOjol,
         languageCode: lang,
         currencyCode: curr,
+        themeMode: theme,
       );
     }
     await syncCloudProfile(forceOverwriteRemote: true);
@@ -192,8 +238,10 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
 
       if (!forceOverwriteRemote && cloudName.isNotEmpty) {
         final cloudOjol = existing?['is_ojol'] as bool? ?? true;
-        final cloudLang = (existing?['language'] as String?) ?? state.languageCode;
-        final cloudCurr = (existing?['currency'] as String?) ?? state.currencyCode;
+        final cloudLang =
+            (existing?['language'] as String?) ?? state.languageCode;
+        final cloudCurr =
+            (existing?['currency'] as String?) ?? state.currencyCode;
         final cloudPlan = (existing?['plan_tier'] as String?) ?? 'pro';
         CurrencyFormatter.currencyCode = cloudCurr;
 
@@ -286,6 +334,7 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
         loaded: true,
         languageCode: state.languageCode,
         currencyCode: state.currencyCode,
+        themeMode: state.themeMode,
       );
     }
   }

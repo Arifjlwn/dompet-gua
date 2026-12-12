@@ -1,9 +1,11 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'core/constants/app_colors.dart';
 import 'core/constants/app_icons.dart';
+import 'core/localization/app_strings.dart';
 import 'core/providers/user_prefs_provider.dart';
 import 'core/services/app_update_service.dart';
 import 'core/theme/app_theme.dart';
@@ -30,15 +32,20 @@ import 'features/transactions/presentation/add_transaction_sheet.dart';
 import 'features/transactions/providers/transaction_provider.dart';
 import 'features/wallets/providers/wallet_provider.dart';
 
-class DompetGuaApp extends StatelessWidget {
+class DompetGuaApp extends ConsumerWidget {
   const DompetGuaApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final themeMode =
+        ref.watch(userPrefsProvider.select((s) => s.flutterThemeMode));
+
     return MaterialApp(
       title: 'DompetGua',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.darkTheme,
+      theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: themeMode,
       scrollBehavior: const MaterialScrollBehavior().copyWith(
         dragDevices: {
           PointerDeviceKind.touch,
@@ -47,8 +54,9 @@ class DompetGuaApp extends StatelessWidget {
         },
       ),
       builder: (context, child) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
         return ColoredBox(
-          color: const Color(0xFF060A12),
+          color: isDark ? const Color(0xFF060A12) : const Color(0xFFE2E8F0),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 430),
@@ -92,11 +100,14 @@ class _RootNavigationGateState extends ConsumerState<_RootNavigationGate>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
       _pausedAt = DateTime.now();
-    } else if (state == AppLifecycleState.resumed && _pausedAt != null) {
-      final elapsed = DateTime.now().difference(_pausedAt!);
-      _pausedAt = null;
-      if (elapsed.inSeconds >= 30) {
-        ref.read(pinLockProvider.notifier).lockNow();
+    } else if (state == AppLifecycleState.resumed) {
+      ref.invalidate(systemStatusProvider);
+      if (_pausedAt != null) {
+        final elapsed = DateTime.now().difference(_pausedAt!);
+        _pausedAt = null;
+        if (elapsed.inSeconds >= 30) {
+          ref.read(pinLockProvider.notifier).lockNow();
+        }
       }
     }
   }
@@ -109,7 +120,6 @@ class _RootNavigationGateState extends ConsumerState<_RootNavigationGate>
 
     if (!prefs.loaded || !pinState.loaded) {
       return const Scaffold(
-        backgroundColor: AppColors.background,
         body: Center(child: CircularProgressIndicator()),
       );
     }
@@ -148,7 +158,6 @@ class _RootNavigationGateState extends ConsumerState<_RootNavigationGate>
     if (session == null && !prefs.isGuestMode) {
       if (sessionAsync.isLoading) {
         return const Scaffold(
-          backgroundColor: AppColors.background,
           body: Center(child: CircularProgressIndicator()),
         );
       }
@@ -176,19 +185,23 @@ class MainShell extends ConsumerStatefulWidget {
 
 class _MainShellState extends ConsumerState<MainShell> {
   int _index = 0;
+  DateTime? _lastBackTap;
 
-  Widget _buildCycleHeader(AppSettingsModel s, DateFormat fmt,
+  Widget _buildCycleHeader(AppSettingsModel s, DateFormat fmt, AppStrings tr,
       {bool isOfflineFallback = false}) {
     final c = CycleDateHelper.getCycle(payday: s.paydayDate);
     final left = CycleDateHelper.daysLeft(payday: s.paydayDate);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: isDark ? AppColors.surface : Colors.white,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(
+          color: isDark ? AppColors.border : const Color(0xFFE2E8F0),
+        ),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -197,11 +210,13 @@ class _MainShellState extends ConsumerState<MainShell> {
           const SizedBox(width: 8),
           Flexible(
             child: Text(
-              'Periode: ${fmt.format(c.start)} - ${fmt.format(c.end)}  •  $left hari gajian',
+              '${tr.cycleLabel}: ${fmt.format(c.start)} - ${fmt.format(c.end)}  •  $left ${tr.daysToPayday}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style:
-                  const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              style: TextStyle(
+                fontSize: 12,
+                color: isDark ? AppColors.textSecondary : const Color(0xFF475569),
+              ),
             ),
           ),
           if (isOfflineFallback) ...[
@@ -231,7 +246,9 @@ class _MainShellState extends ConsumerState<MainShell> {
   Widget build(BuildContext context) {
     final settingsAsync = ref.watch(settingsProvider);
     final isOjolEnabled = ref.watch(userPrefsProvider).isOjolEnabled;
+    final tr = ref.watch(appStringsProvider);
     final fmt = DateFormat('dd MMM');
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final pages = isOjolEnabled
         ? const [
@@ -248,96 +265,121 @@ class _MainShellState extends ConsumerState<MainShell> {
 
     final safeIndex = _index >= pages.length ? 0 : _index;
 
-    return Scaffold(
-      resizeToAvoidBottomInset: false,
-      appBar: AppBar(
-        centerTitle: false,
-        title: const DompetGuaLogo(),
-        actions: [
-          IconButton(
-            tooltip: 'Cek Saldo NFC',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const NfcScannerScreen()),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        final now = DateTime.now();
+        if (_lastBackTap == null ||
+            now.difference(_lastBackTap!) > const Duration(seconds: 2)) {
+          _lastBackTap = now;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(tr.pressBackAgain),
+              duration: const Duration(seconds: 2),
             ),
-            icon:
-                const Icon(Icons.contactless_rounded, color: AppColors.primary),
-          ),
-          IconButton(
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const SettingsScreen()),
-            ),
-            icon: const AppSvgIcon(AppIcons.settings,
-                color: AppColors.textPrimary),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            const SystemAnnouncementBanner(),
-            const AppUpdateBanner(),
-            settingsAsync.when(
-              loading: () => const LinearProgressIndicator(minHeight: 2),
-              error: (_, __) => _buildCycleHeader(
-                AppSettingsModel.fallback(),
-                fmt,
-                isOfflineFallback: true,
+          );
+          return;
+        }
+        SystemNavigator.pop();
+      },
+      child: Scaffold(
+        resizeToAvoidBottomInset: false,
+        appBar: AppBar(
+          centerTitle: false,
+          title: const DompetGuaLogo(),
+          actions: [
+            IconButton(
+              tooltip: tr.nfcTooltip,
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const NfcScannerScreen()),
               ),
-              data: (s) => _buildCycleHeader(s, fmt),
+              icon: const Icon(Icons.contactless_rounded,
+                  color: AppColors.primary),
             ),
-            Expanded(
-              child: _LazyIndexedStack(
-                index: safeIndex,
-                children: pages,
+            IconButton(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SettingsScreen()),
+              ),
+              icon: AppSvgIcon(
+                AppIcons.settings,
+                color: isDark ? AppColors.textPrimary : const Color(0xFF0F172A),
               ),
             ),
           ],
         ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => showModalBottomSheet(
-          context: context,
-          isScrollControlled: true,
-          backgroundColor: AppColors.surface,
-          constraints: const BoxConstraints(maxWidth: 430),
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              const SystemAnnouncementBanner(),
+              const AppUpdateBanner(),
+              settingsAsync.when(
+                loading: () => const LinearProgressIndicator(minHeight: 2),
+                error: (_, __) => _buildCycleHeader(
+                  AppSettingsModel.fallback(),
+                  fmt,
+                  tr,
+                  isOfflineFallback: true,
+                ),
+                data: (s) => _buildCycleHeader(s, fmt, tr),
+              ),
+              Expanded(
+                child: _LazyIndexedStack(
+                  index: safeIndex,
+                  children: pages,
+                ),
+              ),
+            ],
           ),
-          builder: (_) => const AddTransactionSheet(),
         ),
-        backgroundColor: AppColors.primary,
-        foregroundColor: AppColors.background,
-        shape: const CircleBorder(),
-        child:
-            const AppSvgIcon(AppIcons.plus, size: 26, color: AppColors.background),
-      ),
-      floatingActionButtonLocation: isOjolEnabled
-          ? FloatingActionButtonLocation.centerDocked
-          : FloatingActionButtonLocation.endFloat,
-      bottomNavigationBar: BottomAppBar(
-        height: 66,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        color: AppColors.surface,
-        shape: isOjolEnabled ? const CircularNotchedRectangle() : null,
-        notchMargin: 8,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: isOjolEnabled
-              ? [
-                  _navItem(0, AppIcons.home, 'Beranda', safeIndex),
-                  _navItem(1, AppIcons.calendar, 'Cicilan', safeIndex),
-                  const SizedBox(width: 52),
-                  _navItem(2, AppIcons.bike, 'Ojol', safeIndex),
-                  _navItem(3, AppIcons.chart, 'Analisa', safeIndex),
-                ]
-              : [
-                  _navItem(0, AppIcons.home, 'Beranda', safeIndex),
-                  _navItem(1, AppIcons.calendar, 'Cicilan', safeIndex),
-                  _navItem(2, AppIcons.chart, 'Analisa', safeIndex),
-                ],
+        floatingActionButton: FloatingActionButton(
+          onPressed: () => showModalBottomSheet(
+            context: context,
+            isScrollControlled: true,
+            useSafeArea: true,
+            backgroundColor: AppColors.surface,
+            constraints: const BoxConstraints(maxWidth: 430),
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            builder: (_) => const AddTransactionSheet(),
+          ),
+          backgroundColor: AppColors.primary,
+          foregroundColor: AppColors.background,
+          shape: const CircleBorder(),
+          child: const AppSvgIcon(AppIcons.plus,
+              size: 26, color: AppColors.background),
+        ),
+        floatingActionButtonLocation: isOjolEnabled
+            ? FloatingActionButtonLocation.centerDocked
+            : FloatingActionButtonLocation.endFloat,
+        bottomNavigationBar: BottomAppBar(
+          height: 66,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          color: isDark ? AppColors.surface : Colors.white,
+          shape: isOjolEnabled ? const CircularNotchedRectangle() : null,
+          notchMargin: 8,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: isOjolEnabled
+                ? [
+                    _navItem(0, AppIcons.home, tr.navHome, safeIndex),
+                    _navItem(
+                        1, AppIcons.calendar, tr.navInstallments, safeIndex),
+                    const SizedBox(width: 52),
+                    _navItem(2, AppIcons.bike, tr.navOjol, safeIndex),
+                    _navItem(3, AppIcons.chart, tr.navAnalytics, safeIndex),
+                  ]
+                : [
+                    _navItem(0, AppIcons.home, tr.navHome, safeIndex),
+                    _navItem(
+                        1, AppIcons.calendar, tr.navInstallments, safeIndex),
+                    _navItem(2, AppIcons.chart, tr.navAnalytics, safeIndex),
+                  ],
+          ),
         ),
       ),
     );

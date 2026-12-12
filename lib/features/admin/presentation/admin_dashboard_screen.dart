@@ -29,10 +29,15 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     super.dispose();
   }
 
-  Future<void> _saveBroadcast() async {
+  Future<void> _saveBroadcast({bool clearAll = false}) async {
     setState(() {
       _savingStatus = true;
       _feedback = null;
+      if (clearAll) {
+        _isMaintenance = false;
+        _titleCtrl.clear();
+        _msgCtrl.clear();
+      }
     });
     try {
       await ref.read(adminRepositoryProvider).updateSystemStatus(
@@ -44,7 +49,9 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       if (mounted) {
         setState(() {
           _savingStatus = false;
-          _feedback = 'Status sistem & pengumuman berhasil diperbarui live!';
+          _feedback = clearAll
+              ? 'Maintenance dimatikan & seluruh banner pengumuman dibersihkan!'
+              : 'Status sistem & pengumuman berhasil diperbarui live!';
         });
       }
     } catch (e) {
@@ -71,9 +78,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     }
 
     return Scaffold(
-      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
         elevation: 0,
         title: const Text('Admin Command Center',
             style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
@@ -99,7 +104,6 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               return ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
                 children: [
-                  // 1. Statistik Pengguna
                   Row(
                     children: [
                       _statBox('TOTAL PENGGUNA', '${users.length}',
@@ -109,12 +113,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                     ],
                   ),
                   const SizedBox(height: 14),
-
-                  // 2. Peta Sebaran Pengguna
                   UserWorldMapCard(users: users),
                   const SizedBox(height: 14),
-
-                  // 3. Kontrol Maintenance & Broadcast Banner ala BCA
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
@@ -165,14 +165,13 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                         const SizedBox(height: 12),
                         TextField(
                           controller: _titleCtrl,
-                          decoration: _dec('Judul Pengumuman / Info Gangguan'),
+                          decoration: _dec('Judul Pengumuman'),
                         ),
                         const SizedBox(height: 10),
                         TextField(
                           controller: _msgCtrl,
                           maxLines: 2,
-                          decoration:
-                              _dec('Isi Pesan Banner (kosongkan untuk sembunyi)'),
+                          decoration: _dec('Isi Pesan Banner'),
                         ),
                         const SizedBox(height: 12),
                         SizedBox(
@@ -185,13 +184,35 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12)),
                             ),
-                            onPressed: _savingStatus ? null : _saveBroadcast,
+                            onPressed:
+                                _savingStatus ? null : () => _saveBroadcast(),
                             child: Text(
                               _savingStatus
                                   ? 'Menerapkan...'
                                   : 'Terapkan ke Semua Pengguna',
                               style:
                                   const TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 40,
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.textSecondary,
+                              side: const BorderSide(color: AppColors.border),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
+                            ),
+                            onPressed: _savingStatus
+                                ? null
+                                : () => _saveBroadcast(clearAll: true),
+                            child: const Text(
+                              'Normalisasi Server & Hapus Banner',
+                              style: TextStyle(
+                                  fontSize: 12, fontWeight: FontWeight.w700),
                             ),
                           ),
                         ),
@@ -207,8 +228,6 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
-
-                  // 4. Daftar Pengguna Terdaftar
                   Text(
                     'DAFTAR PENGGUNA (${users.length})',
                     style: const TextStyle(
@@ -253,6 +272,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
+                                        color: Colors.white,
                                         fontWeight: FontWeight.w800,
                                         fontSize: 13),
                                   ),
