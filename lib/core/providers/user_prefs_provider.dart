@@ -72,9 +72,13 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
 
   Future<void> exitGuestForLogin() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_kGuest, false);
+    await prefs.remove(_kGuest);
+    await prefs.remove(_kSetup);
+    await prefs.remove(_kName);
+    await prefs.remove(_kOjol);
+    await prefs.remove(_kAdmin);
     if (mounted) {
-      state = state.copyWith(isGuestMode: false);
+      state = const UserPrefsState(loaded: true);
     }
   }
 
@@ -94,7 +98,7 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
         isOjolEnabled: isOjol,
       );
     }
-    await syncCloudProfile();
+    await syncCloudProfile(forceOverwriteRemote: true);
   }
 
   Future<void> updateProfile({
@@ -111,10 +115,10 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
         isOjolEnabled: isOjol,
       );
     }
-    await syncCloudProfile();
+    await syncCloudProfile(forceOverwriteRemote: true);
   }
 
-  Future<void> syncCloudProfile() async {
+  Future<void> syncCloudProfile({bool forceOverwriteRemote = false}) async {
     final client = Supabase.instance.client;
     final user = client.auth.currentUser;
     if (user == null) return;
@@ -126,14 +130,39 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
           .eq('user_id', user.id)
           .maybeSingle();
 
-      final existingName = (existing?['full_name'] as String?)?.trim() ?? '';
+      final cloudName = (existing?['full_name'] as String?)?.trim() ?? '';
       final isAdmin = existing?['is_admin'] == true;
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_kGuest, false);
       await prefs.setBool(_kAdmin, isAdmin);
 
-      // Jika user belum pernah menyelesaikan Setup di HP maupun Cloud, tahan di Setup Screen
-      final hasCompletedOnboarding = state.isSetupDone || existingName.isNotEmpty;
+      // Jika di cloud sudah ada profil dan bukan penyimpanan manual dari Pengaturan,
+      // selalu gunakan nama & preferensi asli dari Cloud agar tidak tertimpa sisa akun testing
+      if (!forceOverwriteRemote && cloudName.isNotEmpty) {
+        final cloudOjol = existing?['is_ojol'] as bool? ?? true;
+        await prefs.setBool(_kSetup, true);
+        await prefs.setString(_kName, cloudName);
+        await prefs.setBool(_kOjol, cloudOjol);
+
+        await client.from('user_profiles').update({
+          'email': user.email ?? '',
+          'app_version': '1.0.0',
+          'last_active_at': DateTime.now().toUtc().toIso8601String(),
+        }).eq('user_id', user.id);
+
+        if (mounted) {
+          state = state.copyWith(
+            isGuestMode: false,
+            isAdmin: isAdmin,
+            isSetupDone: true,
+            fullName: cloudName,
+            isOjolEnabled: cloudOjol,
+          );
+        }
+        return;
+      }
+
+      final hasCompletedOnboarding = state.isSetupDone || cloudName.isNotEmpty;
       if (!hasCompletedOnboarding) {
         if (mounted) {
           state = state.copyWith(
@@ -146,11 +175,8 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
       }
 
       final resolvedName =
-          state.fullName.isNotEmpty ? state.fullName : existingName;
-      final resolvedOjol = state.isSetupDone
-          ? state.isOjolEnabled
-          : (existing?['is_ojol'] as bool? ?? true);
-
+          state.fullName.isNotEmpty ? state.fullName : cloudName;
+      final resolvedOjol = state.isOjolEnabled;
       final tzName = DateTime.now().timeZoneName;
       final cityGuess = tzName.contains('WITA')
           ? 'Makassar / Bali'

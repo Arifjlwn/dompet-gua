@@ -12,9 +12,20 @@ class OfflineSyncService {
   static const transactionsCacheKey = 'dompetgua_cache_transactions_v1';
   static const installmentsCacheKey = 'dompetgua_cache_installments_v1';
   static const settingsCacheKey = 'dompetgua_cache_settings_v1';
-  static const systemStatusCacheKey = 'dompetgua_cache_system_status_v1';  
+  static const systemStatusCacheKey = 'dompetgua_cache_system_status_v1';
+  static const Duration netTimeout = Duration(seconds: 4);
 
+  static SharedPreferences? _prefs;
+  static final Map<String, dynamic> _memCache = {};
+  static bool _isFlushing = false;
   static final _rng = Random.secure();
+
+  static Future<SharedPreferences> _getPrefs() async {
+    return _prefs ??= await SharedPreferences.getInstance();
+  }
+
+  static bool get isLocalOnly =>
+      Supabase.instance.client.auth.currentSession == null;
 
   static String generateUuid() {
     String hex(int len) => List.generate(
@@ -41,57 +52,80 @@ class OfflineSyncService {
         msg.contains('fetch');
   }
 
-  static bool get isLocalOnly =>
-      Supabase.instance.client.auth.currentSession == null;
-
-  static Future<void> clearAllUserCaches() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_queueKey);
-      await prefs.remove(walletsCacheKey);
-      await prefs.remove(transactionsCacheKey);
-      await prefs.remove(installmentsCacheKey);
-      await prefs.remove(settingsCacheKey);
-    } catch (_) {}
+  static Future<bool> hasCacheKey(String key) async {
+    if (_memCache.containsKey(key)) return true;
+    final prefs = await _getPrefs();
+    return prefs.containsKey(key);
   }
 
   static Future<JsonList> readCacheList(String key) async {
+    final inMem = _memCache[key];
+    if (inMem is JsonList) {
+      return [for (final item in inMem) JsonMap.from(item)];
+    }
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await _getPrefs();
       final raw = prefs.getString(key);
       if (raw == null || raw.isEmpty) return [];
       final decoded = jsonDecode(raw) as List;
-      return [
+      final list = <JsonMap>[
         for (final item in decoded) JsonMap.from(item as Map),
       ];
+      _memCache[key] = list;
+      return [for (final item in list) JsonMap.from(item)];
     } catch (_) {
       return [];
     }
   }
 
   static Future<void> writeCacheList(String key, JsonList rows) async {
+    final copy = <JsonMap>[for (final r in rows) JsonMap.from(r)];
+    _memCache[key] = copy;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(key, jsonEncode(rows));
+      final prefs = await _getPrefs();
+      await prefs.setString(key, jsonEncode(copy));
     } catch (_) {}
   }
 
   static Future<JsonMap?> readCacheMap(String key) async {
+    final inMem = _memCache[key];
+    if (inMem is JsonMap) {
+      return JsonMap.from(inMem);
+    }
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await _getPrefs();
       final raw = prefs.getString(key);
       if (raw == null || raw.isEmpty) return null;
-      final decoded = jsonDecode(raw) as Map;
-      return JsonMap.from(decoded);
+      final map = JsonMap.from(jsonDecode(raw) as Map);
+      _memCache[key] = map;
+      return JsonMap.from(map);
     } catch (_) {
       return null;
     }
   }
 
   static Future<void> writeCacheMap(String key, JsonMap data) async {
+    final copy = JsonMap.from(data);
+    _memCache[key] = copy;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(key, jsonEncode(data));
+      final prefs = await _getPrefs();
+      await prefs.setString(key, jsonEncode(copy));
+    } catch (_) {}
+  }
+
+  static Future<void> clearAllUserCaches() async {
+    _memCache.remove(_queueKey);
+    _memCache.remove(walletsCacheKey);
+    _memCache.remove(transactionsCacheKey);
+    _memCache.remove(installmentsCacheKey);
+    _memCache.remove(settingsCacheKey);
+    try {
+      final prefs = await _getPrefs();
+      await prefs.remove(_queueKey);
+      await prefs.remove(walletsCacheKey);
+      await prefs.remove(transactionsCacheKey);
+      await prefs.remove(installmentsCacheKey);
+      await prefs.remove(settingsCacheKey);
     } catch (_) {}
   }
 
@@ -116,31 +150,37 @@ class OfflineSyncService {
   }
 
   static Future<int> flushQueue() async {
-    if (isLocalOnly) return 0;
-    final q = await getQueue();
-    if (q.isEmpty) return 0;
+    if (isLocalOnly || _isFlushing) return 0;
+    _isFlushing = true;
+    try {
+      final q = await getQueue();
+      if (q.isEmpty) return 0;
 
-    final client = Supabase.instance.client;
-    final remaining = JsonList.from(q);
-    int syncedCount = 0;
+      final client = Supabase.instance.client;
+      final remaining = JsonList.from(q);
+      int syncedCount = 0;
 
-    for (final item in q) {
-      final action = item['action'] as String;
-      final payload = JsonMap.from(item['payload'] as Map);
-      try {
-        await _executeRemoteAction(client, action, payload);
-        remaining.removeWhere((e) => e['id'] == item['id']);
-        syncedCount++;
-      } catch (e) {
-        if (isNetworkError(e)) {
-          break;
+      for (final item in q) {
+        final action = item['action'] as String;
+        final payload = JsonMap.from(item['payload'] as Map);
+        try {
+          await _executeRemoteAction(client, action, payload)
+              .timeout(netTimeout);
+          remaining.removeWhere((e) => e['id'] == item['id']);
+          syncedCount++;
+        } catch (e) {
+          if (isNetworkError(e)) {
+            break;
+          }
+          remaining.removeWhere((e) => e['id'] == item['id']);
         }
-        remaining.removeWhere((e) => e['id'] == item['id']);
       }
-    }
 
-    await writeCacheList(_queueKey, remaining);
-    return syncedCount;
+      await writeCacheList(_queueKey, remaining);
+      return syncedCount;
+    } finally {
+      _isFlushing = false;
+    }
   }
 
   static Future<void> _executeRemoteAction(
@@ -212,7 +252,7 @@ class OfflineSyncService {
           'due_day': p['due_day'],
         });
         final rawSchedules = p['schedules'] as List;
-        final schedules = [
+        final schedules = <JsonMap>[
           for (final s in rawSchedules) JsonMap.from(s as Map),
         ];
         if (schedules.isNotEmpty) {

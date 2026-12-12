@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/offline_sync_provider.dart';
+import '../../../core/services/offline_sync_service.dart';
 import '../../transactions/providers/transaction_provider.dart';
 import '../../wallets/models/wallet_model.dart';
 import '../../wallets/providers/wallet_provider.dart';
@@ -9,15 +10,31 @@ import '../repositories/installment_repository.dart';
 final installmentRepositoryProvider = Provider((_) => InstallmentRepository());
 
 final installmentsProvider =
-    AsyncNotifierProvider<InstallmentsNotifier, List<InstallmentScheduleModel>>(
+    AsyncNotifierProvider<InstallmentsNotifier, ScheduleList>(
   InstallmentsNotifier.new,
 );
 
-class InstallmentsNotifier
-    extends AsyncNotifier<List<InstallmentScheduleModel>> {
+class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
   @override
-  Future<List<InstallmentScheduleModel>> build() {
-    return ref.read(installmentRepositoryProvider).fetchSchedules();
+  Future<ScheduleList> build() async {
+    final repo = ref.read(installmentRepositoryProvider);
+    if (await repo.hasLocalCache()) {
+      final cached = await repo.readCachedSchedules();
+      if (!OfflineSyncService.isLocalOnly) {
+        _syncSilently();
+      }
+      return cached;
+    }
+    return repo.fetchSchedules();
+  }
+
+  Future<void> _syncSilently() async {
+    try {
+      final fresh =
+          await ref.read(installmentRepositoryProvider).fetchSchedules();
+      state = AsyncData(fresh);
+      ref.read(offlineSyncProvider.notifier).refreshCount();
+    } catch (_) {}
   }
 
   Future<void> addInstallment({
@@ -27,14 +44,15 @@ class InstallmentsNotifier
     required int dueDay,
     bool startNextMonth = false,
   }) async {
-    await ref.read(installmentRepositoryProvider).createContractWithSchedules(
-          title: title,
-          monthlyAmount: monthlyAmount,
-          tenor: tenor,
-          dueDay: dueDay,
-          startNextMonth: startNextMonth,
-        );
-    ref.invalidateSelf();
+    final repo = ref.read(installmentRepositoryProvider);
+    await repo.createContractWithSchedules(
+      title: title,
+      monthlyAmount: monthlyAmount,
+      tenor: tenor,
+      dueDay: dueDay,
+      startNextMonth: startNextMonth,
+    );
+    state = AsyncData(await repo.readCachedSchedules());
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
@@ -44,13 +62,14 @@ class InstallmentsNotifier
     required int dueDay,
     bool startNextMonth = false,
   }) async {
-    await ref.read(installmentRepositoryProvider).createCustomSchedulesContract(
-          title: title,
-          monthlyAmounts: monthlyAmounts,
-          dueDay: dueDay,
-          startNextMonth: startNextMonth,
-        );
-    ref.invalidateSelf();
+    final repo = ref.read(installmentRepositoryProvider);
+    await repo.createCustomSchedulesContract(
+      title: title,
+      monthlyAmounts: monthlyAmounts,
+      dueDay: dueDay,
+      startNextMonth: startNextMonth,
+    );
+    state = AsyncData(await repo.readCachedSchedules());
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
@@ -80,13 +99,14 @@ class InstallmentsNotifier
           .adjustBalance(creditLimitWallet.id, nextLimit);
     }
 
-    await ref.read(installmentRepositoryProvider).createCustomSchedulesContract(
-          title: title,
-          monthlyAmounts: monthlyAmounts,
-          dueDay: dueDay,
-          startNextMonth: startNextMonth,
-        );
-    ref.invalidateSelf();
+    final repo = ref.read(installmentRepositoryProvider);
+    await repo.createCustomSchedulesContract(
+      title: title,
+      monthlyAmounts: monthlyAmounts,
+      dueDay: dueDay,
+      startNextMonth: startNextMonth,
+    );
+    state = AsyncData(await repo.readCachedSchedules());
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
@@ -95,7 +115,8 @@ class InstallmentsNotifier
     WalletModel? restoreCreditWallet,
     int? restoreAmount,
   }) async {
-    await ref.read(installmentRepositoryProvider).markAsPaid(scheduleId);
+    final repo = ref.read(installmentRepositoryProvider);
+    await repo.markAsPaid(scheduleId);
     if (restoreCreditWallet != null && restoreAmount != null) {
       final maxLim = restoreCreditWallet.effectiveMaxLimit;
       final nextLimit = maxLim > 0
@@ -105,7 +126,7 @@ class InstallmentsNotifier
           .read(walletsProvider.notifier)
           .adjustBalance(restoreCreditWallet.id, nextLimit);
     }
-    ref.invalidateSelf();
+    state = AsyncData(await repo.readCachedSchedules());
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
@@ -114,7 +135,8 @@ class InstallmentsNotifier
     required WalletModel wallet,
     WalletModel? restoreCreditWallet,
   }) async {
-    await ref.read(installmentRepositoryProvider).markAsPaid(schedule.id);
+    final repo = ref.read(installmentRepositoryProvider);
+    await repo.markAsPaid(schedule.id);
     await ref.read(transactionsProvider.notifier).addTransaction(
           walletId: wallet.id,
           currentWalletBalance: wallet.balance,
@@ -132,14 +154,13 @@ class InstallmentsNotifier
           .read(walletsProvider.notifier)
           .adjustBalance(restoreCreditWallet.id, nextLimit);
     }
-    ref.invalidateSelf();
+    state = AsyncData(await repo.readCachedSchedules());
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
-  /// Bayar gabungan seluruh sub-kontrak dalam satu periode tagihan penyedia
   Future<void> payConsolidatedSchedules({
     required String providerTitle,
-    required List<InstallmentScheduleModel> schedules,
+    required ScheduleList schedules,
     WalletModel? sourceWallet,
     WalletModel? restoreCreditWallet,
   }) async {
@@ -173,13 +194,14 @@ class InstallmentsNotifier
           .adjustBalance(restoreCreditWallet.id, nextLimit);
     }
 
-    ref.invalidateSelf();
+    state = AsyncData(await repo.readCachedSchedules());
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
   Future<void> removeContract(String contractId) async {
-    await ref.read(installmentRepositoryProvider).deleteContract(contractId);
-    ref.invalidateSelf();
+    final repo = ref.read(installmentRepositoryProvider);
+    await repo.deleteContract(contractId);
+    state = AsyncData(await repo.readCachedSchedules());
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 }

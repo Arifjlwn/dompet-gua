@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/offline_sync_provider.dart';
+import '../../../core/services/offline_sync_service.dart';
 import '../../wallets/models/wallet_model.dart';
 import '../../wallets/providers/wallet_provider.dart';
 import '../models/transaction_model.dart';
@@ -14,8 +15,25 @@ final transactionsProvider =
 
 class TransactionsNotifier extends AsyncNotifier<List<TransactionModel>> {
   @override
-  Future<List<TransactionModel>> build() {
-    return ref.read(transactionRepositoryProvider).fetchRecent();
+  Future<List<TransactionModel>> build() async {
+    final repo = ref.read(transactionRepositoryProvider);
+    if (await repo.hasLocalCache()) {
+      final cached = await repo.readCachedTransactions();
+      if (!OfflineSyncService.isLocalOnly) {
+        _syncSilently();
+      }
+      return cached;
+    }
+    return repo.fetchRecent();
+  }
+
+  Future<void> _syncSilently() async {
+    try {
+      final fresh =
+          await ref.read(transactionRepositoryProvider).fetchRecent();
+      state = AsyncData(fresh);
+      ref.read(offlineSyncProvider.notifier).refreshCount();
+    } catch (_) {}
   }
 
   Future<void> addTransaction({
@@ -26,20 +44,21 @@ class TransactionsNotifier extends AsyncNotifier<List<TransactionModel>> {
     required String note,
     DateTime? createdAt,
   }) async {
-    await ref.read(transactionRepositoryProvider).createTransaction(
-          walletId: walletId,
-          type: type,
-          amount: amount,
-          note: note,
-          createdAt: createdAt,
-        );
+    final repo = ref.read(transactionRepositoryProvider);
+    await repo.createTransaction(
+      walletId: walletId,
+      type: type,
+      amount: amount,
+      note: note,
+      createdAt: createdAt,
+    );
 
     final delta = type == 'expense' ? -amount : amount;
     await ref
         .read(walletsProvider.notifier)
         .adjustBalance(walletId, currentWalletBalance + delta);
 
-    ref.invalidateSelf();
+    state = AsyncData(await repo.readCachedTransactions());
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
@@ -54,14 +73,15 @@ class TransactionsNotifier extends AsyncNotifier<List<TransactionModel>> {
   }) async {
     int signed(String type, int amt) => type == 'expense' ? -amt : amt;
 
-    await ref.read(transactionRepositoryProvider).updateTransaction(
-          id: oldTx.id,
-          walletId: newWalletId,
-          type: newType,
-          amount: newAmount,
-          note: newNote,
-          createdAt: newCreatedAt,
-        );
+    final repo = ref.read(transactionRepositoryProvider);
+    await repo.updateTransaction(
+      id: oldTx.id,
+      walletId: newWalletId,
+      type: newType,
+      amount: newAmount,
+      note: newNote,
+      createdAt: newCreatedAt,
+    );
 
     final walletNotifier = ref.read(walletsProvider.notifier);
 
@@ -90,7 +110,7 @@ class TransactionsNotifier extends AsyncNotifier<List<TransactionModel>> {
       }
     }
 
-    ref.invalidateSelf();
+    state = AsyncData(await repo.readCachedTransactions());
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
@@ -120,10 +140,11 @@ class TransactionsNotifier extends AsyncNotifier<List<TransactionModel>> {
     );
 
     final walletNotifier = ref.read(walletsProvider.notifier);
-    await walletNotifier.adjustBalance(fromWallet.id, fromWallet.balance - amount);
+    await walletNotifier.adjustBalance(
+        fromWallet.id, fromWallet.balance - amount);
     await walletNotifier.adjustBalance(toWallet.id, toWallet.balance + amount);
 
-    ref.invalidateSelf();
+    state = AsyncData(await repo.readCachedTransactions());
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
@@ -131,12 +152,13 @@ class TransactionsNotifier extends AsyncNotifier<List<TransactionModel>> {
     TransactionModel tx,
     int currentWalletBalance,
   ) async {
-    await ref.read(transactionRepositoryProvider).deleteTransaction(tx.id);
+    final repo = ref.read(transactionRepositoryProvider);
+    await repo.deleteTransaction(tx.id);
     final refundDelta = tx.type == 'expense' ? tx.amount : -tx.amount;
     await ref
         .read(walletsProvider.notifier)
         .adjustBalance(tx.walletId, currentWalletBalance + refundDelta);
-    ref.invalidateSelf();
+    state = AsyncData(await repo.readCachedTransactions());
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 }

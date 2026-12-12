@@ -5,14 +5,21 @@ import '../models/transaction_model.dart';
 class TransactionRepository {
   final _client = Supabase.instance.client;
 
+  Future<bool> hasLocalCache() =>
+      OfflineSyncService.hasCacheKey(OfflineSyncService.transactionsCacheKey);
+
+  Future<List<TransactionModel>> readCachedTransactions() async {
+    final cached = await OfflineSyncService.readCacheList(
+      OfflineSyncService.transactionsCacheKey,
+    );
+    cached.sort((a, b) =>
+        (b['created_at'] as String).compareTo(a['created_at'] as String));
+    return cached.map(TransactionModel.fromJson).toList();
+  }
+
   Future<List<TransactionModel>> fetchRecent() async {
     if (OfflineSyncService.isLocalOnly) {
-      final cached = await OfflineSyncService.readCacheList(
-        OfflineSyncService.transactionsCacheKey,
-      );
-      cached.sort((a, b) =>
-          (b['created_at'] as String).compareTo(a['created_at'] as String));
-      return cached.map(TransactionModel.fromJson).toList();
+      return readCachedTransactions();
     }
 
     await OfflineSyncService.flushQueue();
@@ -21,8 +28,9 @@ class TransactionRepository {
           .from('transactions')
           .select()
           .order('created_at', ascending: false)
-          .limit(100);
-      final rows = [
+          .limit(100)
+          .timeout(OfflineSyncService.netTimeout);
+      final rows = <JsonMap>[
         for (final e in res as List) JsonMap.from(e as Map),
       ];
       await OfflineSyncService.writeCacheList(
@@ -32,12 +40,7 @@ class TransactionRepository {
       return rows.map(TransactionModel.fromJson).toList();
     } catch (e) {
       if (OfflineSyncService.isNetworkError(e)) {
-        final cached = await OfflineSyncService.readCacheList(
-          OfflineSyncService.transactionsCacheKey,
-        );
-        cached.sort((a, b) =>
-            (b['created_at'] as String).compareTo(a['created_at'] as String));
-        return cached.map(TransactionModel.fromJson).toList();
+        return readCachedTransactions();
       }
       rethrow;
     }
@@ -63,7 +66,10 @@ class TransactionRepository {
 
     if (!OfflineSyncService.isLocalOnly) {
       try {
-        await _client.from('transactions').insert(payload);
+        await _client
+            .from('transactions')
+            .insert(payload)
+            .timeout(OfflineSyncService.netTimeout);
       } catch (e) {
         if (!OfflineSyncService.isNetworkError(e)) rethrow;
         await OfflineSyncService.enqueue('tx_create', payload);
@@ -106,7 +112,7 @@ class TransactionRepository {
           'amount': amount,
           'note': note,
           'created_at': createdIso,
-        }).eq('id', id);
+        }).eq('id', id).timeout(OfflineSyncService.netTimeout);
       } catch (e) {
         if (!OfflineSyncService.isNetworkError(e)) rethrow;
         await OfflineSyncService.enqueue('tx_update', payload);
@@ -134,7 +140,11 @@ class TransactionRepository {
   Future<void> deleteTransaction(String id) async {
     if (!OfflineSyncService.isLocalOnly) {
       try {
-        await _client.from('transactions').delete().eq('id', id);
+        await _client
+            .from('transactions')
+            .delete()
+            .eq('id', id)
+            .timeout(OfflineSyncService.netTimeout);
       } catch (e) {
         if (!OfflineSyncService.isNetworkError(e)) rethrow;
         await OfflineSyncService.enqueue('tx_delete', {'id': id});

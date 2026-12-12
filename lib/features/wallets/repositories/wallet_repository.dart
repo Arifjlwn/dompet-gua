@@ -5,15 +5,22 @@ import '../models/wallet_model.dart';
 class WalletRepository {
   final _client = Supabase.instance.client;
 
+  Future<bool> hasLocalCache() =>
+      OfflineSyncService.hasCacheKey(OfflineSyncService.walletsCacheKey);
+
+  Future<List<WalletModel>> readCachedWallets() async {
+    final cached = await OfflineSyncService.readCacheList(
+      OfflineSyncService.walletsCacheKey,
+    );
+    return cached
+        .where((w) => w['is_archived'] != true)
+        .map(WalletModel.fromJson)
+        .toList();
+  }
+
   Future<List<WalletModel>> fetchWallets() async {
     if (OfflineSyncService.isLocalOnly) {
-      final cached = await OfflineSyncService.readCacheList(
-        OfflineSyncService.walletsCacheKey,
-      );
-      return cached
-          .where((w) => w['is_archived'] != true)
-          .map(WalletModel.fromJson)
-          .toList();
+      return readCachedWallets();
     }
 
     await OfflineSyncService.flushQueue();
@@ -22,8 +29,9 @@ class WalletRepository {
           .from('wallets')
           .select()
           .eq('is_archived', false)
-          .order('updated_at', ascending: false);
-      final rows = [
+          .order('updated_at', ascending: false)
+          .timeout(OfflineSyncService.netTimeout);
+      final rows = <JsonMap>[
         for (final e in res as List) JsonMap.from(e as Map),
       ];
       await OfflineSyncService.writeCacheList(
@@ -33,13 +41,7 @@ class WalletRepository {
       return rows.map(WalletModel.fromJson).toList();
     } catch (e) {
       if (OfflineSyncService.isNetworkError(e)) {
-        final cached = await OfflineSyncService.readCacheList(
-          OfflineSyncService.walletsCacheKey,
-        );
-        return cached
-            .where((w) => w['is_archived'] != true)
-            .map(WalletModel.fromJson)
-            .toList();
+        return readCachedWallets();
       }
       rethrow;
     }
@@ -74,7 +76,7 @@ class WalletRepository {
           'balance': balance,
           'credit_limit': creditLimit,
           'due_day': dueDay,
-        });
+        }).timeout(OfflineSyncService.netTimeout);
       } catch (e) {
         if (!OfflineSyncService.isNetworkError(e)) rethrow;
         await OfflineSyncService.enqueue('wallet_create', row);
@@ -99,7 +101,7 @@ class WalletRepository {
         await _client.from('wallets').update({
           'balance': newBalance,
           'updated_at': nowIso,
-        }).eq('id', id);
+        }).eq('id', id).timeout(OfflineSyncService.netTimeout);
       } catch (e) {
         if (!OfflineSyncService.isNetworkError(e)) rethrow;
         await OfflineSyncService.enqueue('wallet_adjust_balance', {
@@ -142,7 +144,7 @@ class WalletRepository {
           'credit_limit': creditLimit,
           'due_day': dueDay,
           'updated_at': nowIso,
-        }).eq('id', id);
+        }).eq('id', id).timeout(OfflineSyncService.netTimeout);
       } catch (e) {
         if (!OfflineSyncService.isNetworkError(e)) rethrow;
         await OfflineSyncService.enqueue('wallet_update', {
@@ -182,7 +184,7 @@ class WalletRepository {
         await _client.from('wallets').update({
           'is_archived': true,
           'updated_at': nowIso,
-        }).eq('id', id);
+        }).eq('id', id).timeout(OfflineSyncService.netTimeout);
       } catch (e) {
         if (!OfflineSyncService.isNetworkError(e)) rethrow;
         await OfflineSyncService.enqueue('wallet_archive', {'id': id});

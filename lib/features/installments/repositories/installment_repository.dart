@@ -5,14 +5,21 @@ import '../models/installment_model.dart';
 class InstallmentRepository {
   final _client = Supabase.instance.client;
 
-  Future<List<InstallmentScheduleModel>> fetchSchedules() async {
+  Future<bool> hasLocalCache() =>
+      OfflineSyncService.hasCacheKey(OfflineSyncService.installmentsCacheKey);
+
+  Future<ScheduleList> readCachedSchedules() async {
+    final cached = await OfflineSyncService.readCacheList(
+      OfflineSyncService.installmentsCacheKey,
+    );
+    cached.sort((a, b) =>
+        (a['due_date'] as String).compareTo(b['due_date'] as String));
+    return cached.map(InstallmentScheduleModel.fromJson).toList();
+  }
+
+  Future<ScheduleList> fetchSchedules() async {
     if (OfflineSyncService.isLocalOnly) {
-      final cached = await OfflineSyncService.readCacheList(
-        OfflineSyncService.installmentsCacheKey,
-      );
-      cached.sort((a, b) =>
-          (a['due_date'] as String).compareTo(b['due_date'] as String));
-      return cached.map(InstallmentScheduleModel.fromJson).toList();
+      return readCachedSchedules();
     }
 
     await OfflineSyncService.flushQueue();
@@ -20,8 +27,9 @@ class InstallmentRepository {
       final res = await _client
           .from('installment_schedules')
           .select('*, installment_contracts(title, total_tenor)')
-          .order('due_date', ascending: true);
-      final rows = [
+          .order('due_date', ascending: true)
+          .timeout(OfflineSyncService.netTimeout);
+      final rows = <JsonMap>[
         for (final e in res as List) JsonMap.from(e as Map),
       ];
       await OfflineSyncService.writeCacheList(
@@ -31,12 +39,7 @@ class InstallmentRepository {
       return rows.map(InstallmentScheduleModel.fromJson).toList();
     } catch (e) {
       if (OfflineSyncService.isNetworkError(e)) {
-        final cached = await OfflineSyncService.readCacheList(
-          OfflineSyncService.installmentsCacheKey,
-        );
-        cached.sort((a, b) =>
-            (a['due_date'] as String).compareTo(b['due_date'] as String));
-        return cached.map(InstallmentScheduleModel.fromJson).toList();
+        return readCachedSchedules();
       }
       rethrow;
     }
@@ -111,8 +114,11 @@ class InstallmentRepository {
           'monthly_amount': monthlyAmounts.first,
           'total_tenor': monthlyAmounts.length,
           'due_day': dueDay,
-        });
-        await _client.from('installment_schedules').insert(remoteSchedules);
+        }).timeout(OfflineSyncService.netTimeout);
+        await _client
+            .from('installment_schedules')
+            .insert(remoteSchedules)
+            .timeout(OfflineSyncService.netTimeout);
       } catch (e) {
         if (!OfflineSyncService.isNetworkError(e)) rethrow;
         await OfflineSyncService.enqueue('inst_create_contract', {
@@ -143,7 +149,7 @@ class InstallmentRepository {
         await _client.from('installment_schedules').update({
           'status': 'paid',
           'paid_at': paidIso,
-        }).eq('id', scheduleId);
+        }).eq('id', scheduleId).timeout(OfflineSyncService.netTimeout);
       } catch (e) {
         if (!OfflineSyncService.isNetworkError(e)) rethrow;
         await OfflineSyncService.enqueue('inst_mark_paid', {
@@ -174,11 +180,13 @@ class InstallmentRepository {
         await _client
             .from('installment_schedules')
             .delete()
-            .eq('contract_id', contractId);
+            .eq('contract_id', contractId)
+            .timeout(OfflineSyncService.netTimeout);
         await _client
             .from('installment_contracts')
             .delete()
-            .eq('id', contractId);
+            .eq('id', contractId)
+            .timeout(OfflineSyncService.netTimeout);
       } catch (e) {
         if (!OfflineSyncService.isNetworkError(e)) rethrow;
         await OfflineSyncService.enqueue(

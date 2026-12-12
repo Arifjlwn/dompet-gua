@@ -1,11 +1,14 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/thousands_formatter.dart';
 import '../../../wallets/models/wallet_model.dart';
 import '../../models/transaction_model.dart';
 import '../../providers/transaction_provider.dart';
+import 'category_chip_selector.dart';
 
 class EditTransactionSheet extends ConsumerStatefulWidget {
   final TransactionModel transaction;
@@ -47,11 +50,14 @@ class EditTransactionSheet extends ConsumerStatefulWidget {
 }
 
 class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
-  late final TextEditingController _amountCtrl =
-      TextEditingController(text: widget.transaction.amount.toString());
-  late final TextEditingController _noteCtrl =
-      TextEditingController(text: widget.transaction.note);
+  late final TextEditingController _amountCtrl = TextEditingController(
+    text: ThousandsSeparatorFormatter.formatNumber(widget.transaction.amount),
+  );
+  late final TextEditingController _noteCtrl = TextEditingController(
+    text: widget.transaction.parsedCleanNote,
+  );
   late String _selectedType = widget.transaction.type;
+  late String _selectedCategory = widget.transaction.parsedCategory;
   late String _selectedWalletId =
       widget.walletMap.containsKey(widget.transaction.walletId)
           ? widget.transaction.walletId
@@ -66,6 +72,16 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
     _amountCtrl.dispose();
     _noteCtrl.dispose();
     super.dispose();
+  }
+
+  void _changeType(String newType) {
+    setState(() {
+      _selectedType = newType;
+      final list = CategoryChipSelector.defaultCategories[newType];
+      if (list != null && list.isNotEmpty) {
+        _selectedCategory = list.first['label'] as String;
+      }
+    });
   }
 
   Future<void> _confirmDelete() async {
@@ -113,8 +129,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
   }
 
   Future<void> _save() async {
-    final cleanAmt =
-        int.tryParse(_amountCtrl.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+    final cleanAmt = ThousandsSeparatorFormatter.parseNumber(_amountCtrl.text);
     if (cleanAmt <= 0) {
       setState(() => _errorMsg = 'Nominal harus lebih dari 0.');
       return;
@@ -124,12 +139,14 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
       _errorMsg = null;
     });
     try {
+      final combinedNote =
+          TransactionModel.composeNote(_selectedCategory, _noteCtrl.text);
       await ref.read(transactionsProvider.notifier).updateTransaction(
             oldTx: widget.transaction,
             newWalletId: _selectedWalletId,
             newType: _selectedType,
             newAmount: cleanAmt,
-            newNote: _noteCtrl.text.trim(),
+            newNote: combinedNote,
             newCreatedAt: _selectedDateTime,
             walletMap: widget.walletMap,
           );
@@ -149,148 +166,202 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
     final dateFmt = DateFormat('dd MMM yyyy');
     final timeFmt = DateFormat('HH:mm');
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        20,
-        20,
-        MediaQuery.of(context).viewInsets.bottom + 24,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Edit Transaksi',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                ),
-                IconButton(
-                  onPressed: _saving ? null : _confirmDelete,
-                  tooltip: 'Hapus Transaksi',
-                  icon: const Icon(Icons.delete_outline_rounded,
-                      color: AppColors.danger),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                _typeChip('Keluar', 'expense', AppColors.danger),
-                const SizedBox(width: 8),
-                _typeChip('Masuk', 'income', AppColors.secondary),
-                const SizedBox(width: 8),
-                _typeChip('Ojol', 'side_income', AppColors.primary),
-              ],
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: _amountCtrl,
-              keyboardType: TextInputType.number,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-              decoration: const InputDecoration(
-                labelText: 'Nominal (Rp)',
-                prefixText: 'Rp ',
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          20,
+          20,
+          MediaQuery.of(context).viewInsets.bottom + 24,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Edit Transaksi',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                  ),
+                  IconButton(
+                    onPressed: _saving ? null : _confirmDelete,
+                    tooltip: 'Hapus Transaksi',
+                    icon: const Icon(Icons.delete_outline_rounded,
+                        color: AppColors.danger),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _noteCtrl,
-              decoration: const InputDecoration(labelText: 'Catatan / Kategori'),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: _selectedWalletId,
-              dropdownColor: AppColors.surface,
-              decoration: const InputDecoration(labelText: 'Dompet / Kartu'),
-              items: widget.wallets
-                  .map(
-                    (w) => DropdownMenuItem(
-                      value: w.id,
-                      child: Text(
-                        '${w.name} (${CurrencyFormatter.format(w.balance)})',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  )
-                  .toList(),
-              onChanged: (v) {
-                if (v != null) setState(() => _selectedWalletId = v);
-              },
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () async {
-                      final d = await showDatePicker(
-                        context: context,
-                        initialDate: _selectedDateTime,
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime.now().add(const Duration(days: 365)),
-                      );
-                      if (d != null) {
-                        setState(() {
-                          _selectedDateTime = DateTime(
-                            d.year,
-                            d.month,
-                            d.day,
-                            _selectedDateTime.hour,
-                            _selectedDateTime.minute,
-                          );
-                        });
-                      }
-                    },
-                    icon: const Icon(Icons.calendar_today_rounded, size: 15),
-                    label: Text(dateFmt.format(_selectedDateTime),
-                        style: const TextStyle(fontSize: 12)),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () async {
-                      final t = await showTimePicker(
-                        context: context,
-                        initialTime: TimeOfDay.fromDateTime(_selectedDateTime),
-                      );
-                      if (t != null) {
-                        setState(() {
-                          _selectedDateTime = DateTime(
-                            _selectedDateTime.year,
-                            _selectedDateTime.month,
-                            _selectedDateTime.day,
-                            t.hour,
-                            t.minute,
-                          );
-                        });
-                      }
-                    },
-                    icon: const Icon(Icons.access_time_rounded, size: 15),
-                    label: Text(timeFmt.format(_selectedDateTime),
-                        style: const TextStyle(fontSize: 12)),
-                  ),
-                ),
-              ],
-            ),
-            if (_errorMsg != null) ...[
               const SizedBox(height: 10),
-              Text(_errorMsg!,
-                  style: const TextStyle(color: AppColors.danger, fontSize: 12)),
-            ],
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _saving ? null : _save,
-                child: Text(_saving ? 'Menyimpan...' : 'Simpan Perubahan'),
+              Row(
+                children: [
+                  _typeChip('Keluar', 'expense', AppColors.danger),
+                  const SizedBox(width: 8),
+                  _typeChip('Masuk', 'income', AppColors.secondary),
+                  const SizedBox(width: 8),
+                  _typeChip('Ojol', 'side_income', AppColors.primary),
+                ],
               ),
-            ),
-          ],
+              const SizedBox(height: 14),
+              CategoryChipSelector(
+                transactionType: _selectedType,
+                selectedCategory: _selectedCategory,
+                onSelected: (cat) => setState(() => _selectedCategory = cat),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _amountCtrl,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  ThousandsSeparatorFormatter(),
+                ],
+                style:
+                    const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                decoration: InputDecoration(
+                  labelText: 'Nominal (Rp)',
+                  prefixText: 'Rp ',
+                  prefixStyle: const TextStyle(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 18,
+                  ),
+                  filled: true,
+                  fillColor: AppColors.surfaceLight,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: AppColors.border),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _noteCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Catatan Tambahan (opsional)',
+                  filled: true,
+                  fillColor: AppColors.surfaceLight,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: AppColors.border),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _selectedWalletId,
+                isExpanded: true,
+                dropdownColor: AppColors.surface,
+                decoration: InputDecoration(
+                  labelText: 'Dompet / Kartu',
+                  filled: true,
+                  fillColor: AppColors.surfaceLight,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: AppColors.border),
+                  ),
+                ),
+                items: widget.wallets
+                    .map(
+                      (w) => DropdownMenuItem(
+                        value: w.id,
+                        child: Text(
+                          '${w.name} (${CurrencyFormatter.format(w.balance)})',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setState(() => _selectedWalletId = v);
+                },
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        final d = await showDatePicker(
+                          context: context,
+                          initialDate: _selectedDateTime,
+                          firstDate: DateTime(2020),
+                          lastDate:
+                              DateTime.now().add(const Duration(days: 365)),
+                        );
+                        if (d != null) {
+                          setState(() {
+                            _selectedDateTime = DateTime(
+                              d.year,
+                              d.month,
+                              d.day,
+                              _selectedDateTime.hour,
+                              _selectedDateTime.minute,
+                            );
+                          });
+                        }
+                      },
+                      icon: const Icon(Icons.calendar_today_rounded, size: 15),
+                      label: Text(dateFmt.format(_selectedDateTime),
+                          style: const TextStyle(fontSize: 12)),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        final t = await showTimePicker(
+                          context: context,
+                          initialTime:
+                              TimeOfDay.fromDateTime(_selectedDateTime),
+                        );
+                        if (t != null) {
+                          setState(() {
+                            _selectedDateTime = DateTime(
+                              _selectedDateTime.year,
+                              _selectedDateTime.month,
+                              _selectedDateTime.day,
+                              t.hour,
+                              t.minute,
+                            );
+                          });
+                        }
+                      },
+                      icon: const Icon(Icons.access_time_rounded, size: 15),
+                      label: Text(timeFmt.format(_selectedDateTime),
+                          style: const TextStyle(fontSize: 12)),
+                    ),
+                  ),
+                ],
+              ),
+              if (_errorMsg != null) ...[
+                const SizedBox(height: 10),
+                Text(_errorMsg!,
+                    style:
+                        const TextStyle(color: AppColors.danger, fontSize: 12)),
+              ],
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: AppColors.background,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
+                  ),
+                  onPressed: _saving ? null : _save,
+                  child: Text(
+                    _saving ? 'Menyimpan...' : 'Simpan Perubahan',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -300,7 +371,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
     final active = _selectedType == value;
     return Expanded(
       child: InkWell(
-        onTap: () => setState(() => _selectedType = value),
+        onTap: () => _changeType(value),
         borderRadius: BorderRadius.circular(10),
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8),

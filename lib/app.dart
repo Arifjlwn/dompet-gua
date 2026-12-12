@@ -18,12 +18,15 @@ import 'features/auth/presentation/widgets/system_announcement_banner.dart';
 import 'features/auth/providers/auth_provider.dart';
 import 'features/dashboard/presentation/dashboard_screen.dart';
 import 'features/installments/presentation/installments_screen.dart';
+import 'features/installments/providers/installment_provider.dart';
 import 'features/nfc/presentation/nfc_scanner_screen.dart';
 import 'features/ojol/presentation/ojol_screen.dart';
 import 'features/settings/models/app_settings_model.dart';
 import 'features/settings/presentation/settings_screen.dart';
 import 'features/settings/providers/settings_provider.dart';
 import 'features/transactions/presentation/add_transaction_sheet.dart';
+import 'features/transactions/providers/transaction_provider.dart';
+import 'features/wallets/providers/wallet_provider.dart';
 
 class DompetGuaApp extends StatelessWidget {
   const DompetGuaApp({super.key});
@@ -57,11 +60,19 @@ class DompetGuaApp extends StatelessWidget {
   }
 }
 
-class _RootNavigationGate extends ConsumerWidget {
+class _RootNavigationGate extends ConsumerStatefulWidget {
   const _RootNavigationGate();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_RootNavigationGate> createState() =>
+      _RootNavigationGateState();
+}
+
+class _RootNavigationGateState extends ConsumerState<_RootNavigationGate> {
+  String? _lastSyncedUserId;
+
+  @override
+  Widget build(BuildContext context) {
     final prefs = ref.watch(userPrefsProvider);
     final sysStatus = ref.watch(systemStatusProvider).valueOrNull;
 
@@ -72,13 +83,27 @@ class _RootNavigationGate extends ConsumerWidget {
       );
     }
 
-    // Admin tetap bisa masuk untuk mematikan Mode Maintenance
     if (sysStatus != null && sysStatus.isMaintenance && !prefs.isAdmin) {
       return MaintenanceScreen(status: sysStatus);
     }
 
     final sessionAsync = ref.watch(authSessionProvider);
     final session = sessionAsync.valueOrNull;
+    final currentUserId = session?.user.id;
+
+    if (currentUserId != null && _lastSyncedUserId != currentUserId) {
+      _lastSyncedUserId = currentUserId;
+      Future.microtask(() async {
+        await ref.read(userPrefsProvider.notifier).syncCloudProfile();
+        ref.invalidate(walletsProvider);
+        ref.invalidate(transactionsProvider);
+        ref.invalidate(installmentsProvider);
+        ref.invalidate(settingsProvider);
+        ref.invalidate(systemStatusProvider);
+      });
+    } else if (currentUserId == null) {
+      _lastSyncedUserId = null;
+    }
 
     if (session == null && !prefs.isGuestMode) {
       if (sessionAsync.isLoading) {
@@ -88,11 +113,6 @@ class _RootNavigationGate extends ConsumerWidget {
         );
       }
       return const WelcomeAuthScreen();
-    }
-
-    if (session != null) {
-      Future.microtask(
-          () => ref.read(userPrefsProvider.notifier).syncCloudProfile());
     }
 
     if (!prefs.isSetupDone) {
@@ -225,7 +245,7 @@ class _MainShellState extends ConsumerState<MainShell> {
               data: (s) => _buildCycleHeader(s, fmt),
             ),
             Expanded(
-              child: IndexedStack(
+              child: _LazyIndexedStack(
                 index: safeIndex,
                 children: pages,
               ),
@@ -307,6 +327,48 @@ class _MainShellState extends ConsumerState<MainShell> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _LazyIndexedStack extends StatefulWidget {
+  final int index;
+  final List<Widget> children;
+
+  const _LazyIndexedStack({
+    required this.index,
+    required this.children,
+  });
+
+  @override
+  State<_LazyIndexedStack> createState() => _LazyIndexedStackState();
+}
+
+class _LazyIndexedStackState extends State<_LazyIndexedStack> {
+  final Set<int> _activated = {0};
+
+  @override
+  void didUpdateWidget(covariant _LazyIndexedStack oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.children.length != widget.children.length) {
+      _activated
+        ..clear()
+        ..add(0);
+    }
+    _activated.add(widget.index);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _activated.add(widget.index);
+    return IndexedStack(
+      index: widget.index,
+      children: List.generate(widget.children.length, (i) {
+        if (!_activated.contains(i)) {
+          return const SizedBox.shrink();
+        }
+        return widget.children[i];
+      }),
     );
   }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/offline_sync_provider.dart';
+import '../../../core/services/offline_sync_service.dart';
 import '../models/wallet_model.dart';
 import '../repositories/wallet_repository.dart';
 
@@ -12,8 +13,24 @@ final walletsProvider =
 
 class WalletsNotifier extends AsyncNotifier<List<WalletModel>> {
   @override
-  Future<List<WalletModel>> build() {
-    return ref.read(walletRepositoryProvider).fetchWallets();
+  Future<List<WalletModel>> build() async {
+    final repo = ref.read(walletRepositoryProvider);
+    if (await repo.hasLocalCache()) {
+      final cached = await repo.readCachedWallets();
+      if (!OfflineSyncService.isLocalOnly) {
+        _syncSilently();
+      }
+      return cached;
+    }
+    return repo.fetchWallets();
+  }
+
+  Future<void> _syncSilently() async {
+    try {
+      final fresh = await ref.read(walletRepositoryProvider).fetchWallets();
+      state = AsyncData(fresh);
+      ref.read(offlineSyncProvider.notifier).refreshCount();
+    } catch (_) {}
   }
 
   Future<String> addWallet({
@@ -23,21 +40,23 @@ class WalletsNotifier extends AsyncNotifier<List<WalletModel>> {
     int creditLimit = 0,
     int dueDay = 10,
   }) async {
-    final id = await ref.read(walletRepositoryProvider).createWallet(
-          name: name,
-          walletType: type,
-          balance: balance,
-          creditLimit: creditLimit,
-          dueDay: dueDay,
-        );
-    ref.invalidateSelf();
+    final repo = ref.read(walletRepositoryProvider);
+    final id = await repo.createWallet(
+      name: name,
+      walletType: type,
+      balance: balance,
+      creditLimit: creditLimit,
+      dueDay: dueDay,
+    );
+    state = AsyncData(await repo.readCachedWallets());
     ref.read(offlineSyncProvider.notifier).refreshCount();
     return id;
   }
 
   Future<void> adjustBalance(String id, int newBalance) async {
-    await ref.read(walletRepositoryProvider).updateBalance(id, newBalance);
-    ref.invalidateSelf();
+    final repo = ref.read(walletRepositoryProvider);
+    await repo.updateBalance(id, newBalance);
+    state = AsyncData(await repo.readCachedWallets());
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
@@ -49,21 +68,23 @@ class WalletsNotifier extends AsyncNotifier<List<WalletModel>> {
     int creditLimit = 0,
     int dueDay = 10,
   }) async {
-    await ref.read(walletRepositoryProvider).updateWallet(
-          id: id,
-          name: name,
-          walletType: type,
-          balance: balance,
-          creditLimit: creditLimit,
-          dueDay: dueDay,
-        );
-    ref.invalidateSelf();
+    final repo = ref.read(walletRepositoryProvider);
+    await repo.updateWallet(
+      id: id,
+      name: name,
+      walletType: type,
+      balance: balance,
+      creditLimit: creditLimit,
+      dueDay: dueDay,
+    );
+    state = AsyncData(await repo.readCachedWallets());
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
   Future<void> deleteWallet(String id) async {
-    await ref.read(walletRepositoryProvider).archiveWallet(id);
-    ref.invalidateSelf();
+    final repo = ref.read(walletRepositoryProvider);
+    await repo.archiveWallet(id);
+    state = AsyncData(await repo.readCachedWallets());
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 }

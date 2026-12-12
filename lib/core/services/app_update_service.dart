@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../constants/app_colors.dart';
 
@@ -34,6 +36,7 @@ class AppUpdateService {
       );
       final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
       final req = await client.getUrl(uri);
+      req.headers.set(HttpHeaders.cacheControlHeader, 'no-cache');
       final res = await req.close();
 
       if (res.statusCode != 200) {
@@ -66,32 +69,47 @@ class AppUpdateService {
   }
 }
 
-class AppUpdateBanner extends StatefulWidget {
+final appUpdateProvider = FutureProvider<AppUpdateInfo?>((_) {
+  return AppUpdateService.checkForUpdate();
+});
+
+class AppUpdateBanner extends ConsumerStatefulWidget {
   const AppUpdateBanner({super.key});
 
   @override
-  State<AppUpdateBanner> createState() => _AppUpdateBannerState();
+  ConsumerState<AppUpdateBanner> createState() => _AppUpdateBannerState();
 }
 
-class _AppUpdateBannerState extends State<AppUpdateBanner> {
-  AppUpdateInfo? _update;
+class _AppUpdateBannerState extends ConsumerState<AppUpdateBanner>
+    with WidgetsBindingObserver {
+  Timer? _pollTimer;
 
   @override
   void initState() {
     super.initState();
-    _check();
+    WidgetsBinding.instance.addObserver(this);
+    _pollTimer = Timer.periodic(const Duration(minutes: 2), (_) {
+      if (mounted) ref.invalidate(appUpdateProvider);
+    });
   }
 
-  Future<void> _check() async {
-    final info = await AppUpdateService.checkForUpdate();
-    if (mounted && info != null) {
-      setState(() => _update = info);
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      ref.invalidate(appUpdateProvider);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final info = _update;
+    final info = ref.watch(appUpdateProvider).valueOrNull;
     if (info == null) return const SizedBox.shrink();
 
     return Container(
@@ -104,11 +122,12 @@ class _AppUpdateBannerState extends State<AppUpdateBanner> {
       ),
       child: Row(
         children: [
-          const Icon(Icons.system_update_rounded, color: AppColors.primary, size: 20),
+          const Icon(Icons.system_update_rounded,
+              color: AppColors.primary, size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Update Build #${info.latestBuild} tersedia (versi saat ini #${info.currentBuild})',
+              'Update Build #\${info.latestBuild} tersedia (versi saat ini #\${info.currentBuild})',
               style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
