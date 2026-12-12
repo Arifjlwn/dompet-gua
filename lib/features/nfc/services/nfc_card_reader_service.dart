@@ -45,7 +45,7 @@ class NfcCardReaderService {
         } catch (_) {
           await NfcManager.instance.stopSession();
           onError(
-            'Kartu bergeser saat dibaca. Tahan kartu 2 detik di belakang HP.',
+            'Kartu bergeser saat dibaca. Tahan kartu 1-2 detik di belakang HP.',
           );
         }
       },
@@ -60,10 +60,9 @@ class NfcCardReaderService {
   }
 
   Future<NfcCardInfo?> _parseTag(NfcTag tag) async {
-    final techs = tag.data.keys.join(',');
     final isoDep = IsoDep.from(tag);
     if (isoDep != null) {
-      final emoney = await _tryMandiriEmoney(isoDep, techs);
+      final emoney = await _tryMandiriEmoney(isoDep);
       if (emoney != null) return emoney;
 
       final flazz = await _tryBcaFlazz(isoDep);
@@ -86,7 +85,7 @@ class NfcCardReaderService {
   }
 
   // 1. MANDIRI E-MONEY
-  Future<NfcCardInfo?> _tryMandiriEmoney(IsoDep isoDep, String techs) async {
+  Future<NfcCardInfo?> _tryMandiriEmoney(IsoDep isoDep) async {
     final aid8 = [
       0x00, 0xA4, 0x04, 0x00, 0x08,
       0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
@@ -111,121 +110,113 @@ class NfcCardReaderService {
         ? _bcdToCardNumber(infoRes.sublist(0, 8))
         : _bytesToUid(isoDep.identifier);
 
-    final logResult = await _discoverMandiriLogs(
-      isoDep: isoDep,
-      currentBalance: balance,
-      techs: techs,
-      infoRes: infoRes,
-      balRes: balRes,
-    );
+    final logs = await _readMandiriLogsD1(isoDep);
 
     return NfcCardInfo(
       cardNumber: cardNumber,
       provider: EWalletCardProvider.mandiriEmoney,
       balance: balance,
       lastScannedAt: DateTime.now(),
-      chipTransactions: logResult.items,
-      debugLog: logResult.debugLog,
+      chipTransactions: logs,
     );
   }
 
-  Future<({List<NfcTransactionItem> items, String debugLog})> _discoverMandiriLogs({
-    required IsoDep isoDep,
-    required int currentBalance,
-    required String techs,
-    required Uint8List infoRes,
-    required Uint8List balRes,
-  }) async {
-    final diag = StringBuffer();
-    diag.writeln('TECHS:$techs BAL:$currentBalance');
+  Future<List<NfcTransactionItem>> _readMandiriLogsD1(IsoDep isoDep) async {
+    final rawChunks = <Uint8List>[];
 
-    final rawRecords = <Uint8List>[];
-    final infoHex = _hex(infoRes);
-    final balHex = _hex(balRes);
+    // P1=0x00 mengembalikan 1 record terakhir (24 byte),
+    // P1=0x01..0x06 mengembalikan halaman berikutnya (masing-masing hingga 5 record x 24 byte)
+    for (int p1 = 0x00; p1 <= 0x06; p1++) {
+      final res = await _sendAuto(isoDep, [0x00, 0xD1, p1, 0x00, 0x00]);
+      if (!_isNonZeroOkData(res, minPayload: 24)) break;
 
-    // Byte saldo (LE & BE) untuk menandai jika ada respons yang memuat saldo akhir
-    final balLe3 = _hex(Uint8List.fromList([
-      currentBalance & 0xFF,
-      (currentBalance >> 8) & 0xFF,
-      (currentBalance >> 16) & 0xFF,
-    ]));
-    final balBe3 = _hex(Uint8List.fromList([
-      (currentBalance >> 16) & 0xFF,
-      (currentBalance >> 8) & 0xFF,
-      currentBalance & 0xFF,
-    ]));
+      final payload = res.sublist(0, res.length - 2);
+      for (int off = 0; off + 24 <= payload.length; off += 24) {
+        final slice = Uint8List.fromList(payload.sublist(off, off + 24));
+        if (slice.every((b) => b == 0x00 || b == 0xFF)) continue;
+        rawChunks.add(slice);
+      }
+    }
 
-    // 1. Cek perubahan data pada B3 / B5 / B8
-    final b3p1 = await _sendAuto(isoDep, [0x00, 0xB3, 0x01, 0x00, 0x3F]);
-    final b3p2 = await _sendAuto(isoDep, [0x00, 0xB3, 0x00, 0x01, 0x3F]);
-    final b5p1 = await _sendAuto(isoDep, [0x00, 0xB5, 0x01, 0x00, 0x0A]);
-    final b8p1 = await _sendAuto(isoDep, [0x00, 0xB8, 0x01, 0x00, 0x3F]);
-    diag.writeln(
-      'DIFF B3p1:${_hex(b3p1) != infoHex} B3p2:${_hex(b3p2) != infoHex} '
-      'B5p1:${_sw(b5p1)}(${_hex(b5p1) != balHex}) B8p1:${_sw(b8p1)}(L=${b8p1.length})',
+    final parsed = <NfcTransactionItem>[];
+    final seenKeys = <String>{};
+
+    for (int i = 0; i < rawChunks.length; i++) {
+      final item = _parseMandiri24ByteRecord(rawChunks[i], i + 1);
+      if (item == null) continue;
+
+      final dedupKey =
+          '${item.timestamp.millisecondsSinceEpoch}_${item.amount}_${item.balanceAfter}';
+      if (seenKeys.add(dedupKey)) {
+        parsed.add(item);
+      }
+    }
+
+    // Urutkan dari transaksi terbaru ke terlama
+    parsed.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    return parsed;
+  }
+
+  NfcTransactionItem? _parseMandiri24ByteRecord(Uint8List data, int index) {
+    if (data.length < 24) return null;
+
+    // Byte 0..5: DD MM YY HH MM SS (BCD)
+    final dd = _bcdByte(data[0]);
+    final mm = _bcdByte(data[1]);
+    final yy = _bcdByte(data[2]);
+    final hh = _bcdByte(data[3]);
+    final mi = _bcdByte(data[4]);
+    final ss = _bcdByte(data[5]);
+
+    if (dd < 1 ||
+        dd > 31 ||
+        mm < 1 ||
+        mm > 12 ||
+        yy < 15 ||
+        yy > 50 ||
+        hh < 0 ||
+        hh > 23 ||
+        mi < 0 ||
+        mi > 59 ||
+        ss < 0 ||
+        ss > 59) {
+      return null;
+    }
+
+    final timestamp = DateTime(2000 + yy, mm, dd, hh, mi, ss);
+
+    // Byte 6..13: Terminal / SAM ID (8 byte)
+    final terminalHex = data
+        .sublist(6, 14)
+        .map(_bHex)
+        .join();
+    final hasTerminal = terminalHex.replaceAll('0', '').isNotEmpty;
+    final terminalLabel = hasTerminal ? 'Terminal • $terminalHex' : null;
+
+    // Byte 14..15: Tipe transaksi (01 00 = Top Up, 01 20 = Pembayaran)
+    final isTopUp = data[14] == 0x01 && data[15] == 0x00;
+
+    // Byte 16..19: Nominal (LE uint32)
+    final amount = _leInt(data, 16);
+    // Byte 20..23: Saldo akhir (LE uint32)
+    final balanceAfter = _leInt(data, 20);
+
+    if (amount <= 0 || amount > 2000000 || balanceAfter < 0 || balanceAfter > 2000000) {
+      return null;
+    }
+
+    final signedAmount = isTopUp ? amount : -amount;
+
+    return NfcTransactionItem(
+      id: 'chip_${timestamp.millisecondsSinceEpoch}_$index',
+      title: isTopUp ? 'Top Up Saldo' : 'Pembayaran',
+      amount: signedAmount,
+      balanceAfter: balanceAfter,
+      timestamp: timestamp,
+      fromChip: true,
+      location: terminalLabel,
+      terminalId: terminalLabel,
     );
-
-    // 2. Sweep PENUH semua INS aman (0x00..0xFF) TANPA break dini
-    const skipIns = {
-      0x04, 0x20, 0x24, 0x2C, 0x44,
-      0x82, 0x84, 0x88, 0xA4, 0xB3, 0xB5,
-      0xD0, 0xD2, 0xD6, 0xDA, 0xDB, 0xDC, 0xDE,
-      0xE4, 0xE6, 0xE8,
-    };
-    final hits = <String>[];
-    final dumps = <String>[];
-    int scanned = 0;
-    int consecutiveEmpty = 0;
-
-    for (int ins = 0x00; ins <= 0xFF; ins++) {
-      if (skipIns.contains(ins)) continue;
-      final res = await _sendAuto(isoDep, [0x00, ins, 0x00, 0x00, 0x00]);
-      if (res.isEmpty) {
-        consecutiveEmpty++;
-        if (consecutiveEmpty >= 3) break;
-        continue;
-      }
-      consecutiveEmpty = 0;
-      scanned++;
-
-      final sw = _sw(res);
-      if (sw == '6D00' || sw == '6E00') continue;
-
-      hits.add('${_bHex(ins)}:$sw(L=${res.length})');
-
-      if (_isNonZeroOkData(res, minPayload: 4)) {
-        final body = res.sublist(0, res.length - 2);
-        final hexBody = _hex(body);
-        final hasBal = hexBody.contains(balLe3) || hexBody.contains(balBe3);
-        final preview = hexBody.length > 140 ? '${hexBody.substring(0, 140)}...' : hexBody;
-        dumps.add('INS_${_bHex(ins)}(${body.length}${hasBal ? ",BAL!" : ""}): $preview');
-
-        // Cek juga apakah P1=01 mengembalikan record berbeda
-        final resP1 = await _sendAuto(isoDep, [0x00, ins, 0x01, 0x00, 0x00]);
-        if (_isNonZeroOkData(resP1, minPayload: 4)) {
-          final body1 = resP1.sublist(0, resP1.length - 2);
-          final hex1 = _hex(body1);
-          if (hex1 != hexBody) {
-            final p1Preview = hex1.length > 140 ? '${hex1.substring(0, 140)}...' : hex1;
-            dumps.add('INS_${_bHex(ins)}_P1=01(${body1.length}): $p1Preview');
-          }
-        }
-
-        if (rawRecords.isEmpty && hasBal) {
-          rawRecords.add(body);
-        }
-      }
-    }
-
-    diag.writeln('SCAN:$scanned HITS:${hits.isEmpty ? "NONE" : hits.join(",")}');
-    for (final d in dumps.take(8)) {
-      diag.writeln(d);
-    }
-
-    final decodedItems = _decodeAllRecords(rawRecords, currentBalance);
-    diag.writeln('DECODED:${decodedItems.length}');
-
-    return (items: decodedItems, debugLog: diag.toString().trim());
   }
 
   Future<Uint8List> _sendAuto(IsoDep isoDep, List<int> apdu) async {
@@ -240,186 +231,6 @@ class NfcCardReaderService {
       res = await _send(isoDep, [0x00, 0xC0, 0x00, 0x00, len]);
     }
     return res;
-  }
-
-  List<NfcTransactionItem> _decodeAllRecords(
-    List<Uint8List> rawRecords,
-    int currentBalance,
-  ) {
-    if (rawRecords.isEmpty) return [];
-
-    final normalized = <Uint8List>[];
-    if (rawRecords.length == 1 && rawRecords.first.length >= 46) {
-      final blob = rawRecords.first;
-      final chunkLen = blob.length % 29 == 0
-          ? 29
-          : (blob.length % 23 == 0
-              ? 23
-              : (blob.length % 32 == 0
-                  ? 32
-                  : (blob.length % 16 == 0 ? 16 : 0)));
-      if (chunkLen > 0) {
-        for (int off = 0; off + chunkLen <= blob.length; off += chunkLen) {
-          final slice = blob.sublist(off, off + chunkLen);
-          if (!slice.every((b) => b == 0x00 || b == 0xFF)) {
-            normalized.add(slice);
-          }
-        }
-      }
-    }
-    final records = normalized.isNotEmpty ? normalized : rawRecords;
-
-    final items = <NfcTransactionItem>[];
-    final now = DateTime.now();
-    int runningBalance = currentBalance;
-
-    for (int i = 0; i < records.length; i++) {
-      final data = records[i];
-      final decoded = _decodeMandiriRecord(
-        data: data,
-        index: i + 1,
-        fallbackTime: now.subtract(Duration(hours: (i + 1) * 12)),
-        fallbackBalance: runningBalance,
-      );
-      if (decoded != null) {
-        items.add(decoded);
-        runningBalance = (decoded.balanceAfter - decoded.amount).clamp(0, 2000000);
-      }
-    }
-
-    return items;
-  }
-
-  NfcTransactionItem? _decodeMandiriRecord({
-    required Uint8List data,
-    required int index,
-    required DateTime fallbackTime,
-    required int fallbackBalance,
-  }) {
-    if (data.length < 10) return null;
-
-    // Batas maksimal saldo uang elektronik BI = Rp 2.000.000
-    final type1 = data[0];
-    final amt1 = _leInt(data, 1);
-    final bal1 = data.length >= 9 ? _leInt(data, 5) : 0;
-
-    if (amt1 >= 100 && amt1 <= 2000000 && bal1 >= 0 && bal1 <= 2000000) {
-      final isTopUp = type1 == 0x01 || type1 == 0x04;
-      final signed = isTopUp ? amt1 : -amt1;
-      final parsedTime = _tryParseTimestamp(data, 9) ?? fallbackTime;
-      final terminal = _extractTerminalLabel(data, 15);
-
-      return NfcTransactionItem(
-        id: 'chip_$index',
-        title: isTopUp ? 'Top Up Saldo' : 'Pembayaran',
-        amount: signed,
-        balanceAfter: bal1 > 0 ? bal1 : fallbackBalance,
-        timestamp: parsedTime,
-        fromChip: true,
-        location: terminal,
-        terminalId: terminal,
-      );
-    }
-
-    if (data.length >= 13) {
-      final type2 = data[4];
-      final amt2 = _leInt(data, 5);
-      final bal2 = _leInt(data, 9);
-
-      if (amt2 >= 100 && amt2 <= 2000000 && bal2 >= 0 && bal2 <= 2000000) {
-        final isTopUp = type2 == 0x01 || type2 == 0x04;
-        final signed = isTopUp ? amt2 : -amt2;
-        final parsedTime = _tryParseTimestamp(data, 0) ?? fallbackTime;
-        final terminal = _extractTerminalLabel(data, 13);
-
-        return NfcTransactionItem(
-          id: 'chip_$index',
-          title: isTopUp ? 'Top Up Saldo' : 'Pembayaran',
-          amount: signed,
-          balanceAfter: bal2 > 0 ? bal2 : fallbackBalance,
-          timestamp: parsedTime,
-          fromChip: true,
-          location: terminal,
-          terminalId: terminal,
-        );
-      }
-    }
-
-    return null;
-  }
-
-  DateTime? _tryParseTimestamp(Uint8List data, int offset) {
-    if (offset + 6 <= data.length) {
-      final yy = _bcdByte(data[offset]);
-      final mm = _bcdByte(data[offset + 1]);
-      final dd = _bcdByte(data[offset + 2]);
-      final hh = _bcdByte(data[offset + 3]);
-      final mi = _bcdByte(data[offset + 4]);
-      final ss = _bcdByte(data[offset + 5]);
-
-      if (_validDate(2000 + yy, mm, dd, hh, mi, ss)) {
-        return DateTime(2000 + yy, mm, dd, hh, mi, ss);
-      }
-
-      if (_validDate(
-        2000 + data[offset],
-        data[offset + 1],
-        data[offset + 2],
-        data[offset + 3],
-        data[offset + 4],
-        data[offset + 5],
-      )) {
-        return DateTime(
-          2000 + data[offset],
-          data[offset + 1],
-          data[offset + 2],
-          data[offset + 3],
-          data[offset + 4],
-          data[offset + 5],
-        );
-      }
-    }
-
-    if (offset + 4 <= data.length) {
-      final leSec = _leInt(data, offset);
-      if (leSec >= 1577836800 && leSec <= 2051222400) {
-        return DateTime.fromMillisecondsSinceEpoch(leSec * 1000);
-      }
-      final beSec = _beInt(data, offset);
-      if (beSec >= 1577836800 && beSec <= 2051222400) {
-        return DateTime.fromMillisecondsSinceEpoch(beSec * 1000);
-      }
-    }
-
-    return null;
-  }
-
-  bool _validDate(int year, int month, int day, int hour, int min, int sec) {
-    return year >= 2020 &&
-        year <= 2040 &&
-        month >= 1 &&
-        month <= 12 &&
-        day >= 1 &&
-        day <= 31 &&
-        hour >= 0 &&
-        hour <= 23 &&
-        min >= 0 &&
-        min <= 59 &&
-        sec >= 0 &&
-        sec <= 59;
-  }
-
-  String? _extractTerminalLabel(Uint8List data, int startOffset) {
-    if (startOffset >= data.length) return null;
-    final tail = data.sublist(startOffset);
-    if (tail.every((b) => b == 0x00 || b == 0xFF)) return null;
-
-    final samHex = tail
-        .take(8)
-        .map((b) => b.toRadixString(16).padLeft(2, '0').toUpperCase())
-        .join();
-    if (samHex.replaceAll('0', '').isEmpty) return null;
-    return 'Terminal • $samHex';
   }
 
   int _bcdByte(int b) {
@@ -543,7 +354,7 @@ class NfcCardReaderService {
           timestamp: now.subtract(const Duration(hours: 3)),
           fromChip: true,
           location: 'Street Foos',
-          terminalId: 'SAM-3545E51C',
+          terminalId: 'Terminal • 18300900FC750000',
         ),
         NfcTransactionItem(
           id: 'sim_2',
@@ -553,17 +364,17 @@ class NfcCardReaderService {
           timestamp: now.subtract(const Duration(days: 4, hours: 2)),
           fromChip: true,
           location: 'Sumarecon Kelapa Gading',
-          terminalId: 'SAM-7812A09B',
+          terminalId: 'Terminal • 64210100B08F0000',
         ),
         NfcTransactionItem(
           id: 'sim_3',
           title: 'Top Up Saldo',
-          amount: 20000,
-          balanceAfter: 25500,
+          amount: 50000,
+          balanceAfter: 112000,
           timestamp: now.subtract(const Duration(days: 6)),
           fromChip: true,
           location: 'Livin by Mandiri',
-          terminalId: 'SAM-00112233',
+          terminalId: 'Terminal • 29010100277B1F00',
         ),
       ],
     );
@@ -588,14 +399,7 @@ class NfcCardReaderService {
     return !body.every((b) => b == 0x00 || b == 0xFF);
   }
 
-  String _sw(Uint8List res) {
-    if (res.length < 2) return 'EMPTY';
-    return '${_bHex(res[res.length - 2])}${_bHex(res[res.length - 1])}';
-  }
-
   String _bHex(int v) => v.toRadixString(16).padLeft(2, '0').toUpperCase();
-
-  String _hex(Uint8List bytes) => bytes.map(_bHex).join();
 
   int _leInt(Uint8List b, int offset) =>
       b[offset] |
