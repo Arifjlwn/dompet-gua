@@ -23,27 +23,59 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Cache Gradle Dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
       - name: Setup Flutter SDK
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
           cache: true
 
-      - name: Patch Gradle Repositories
+      - name: Patch Gradle Repositories (Google Mirror)
         run: |
           python3 - << 'EOF'
           import os, shutil
+
+          MIRROR = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }'
           root = os.path.dirname(os.path.dirname(shutil.which("flutter")))
-          for rel in [
-              "packages/flutter_tools/gradle/build.gradle.kts",
-              "packages/flutter_tools/gradle/settings.gradle.kts",
-          ]:
-              p = os.path.join(root, rel)
-              if os.path.exists(p):
-                  s = open(p).read()
-                  if "mavenCentral()\n        gradlePluginPortal()" not in s:
-                      s = s.replace("gradlePluginPortal()", "mavenCentral()\n        gradlePluginPortal()")
-                      open(p, "w").write(s)
+
+          settings_p = os.path.join(root, "packages/flutter_tools/gradle/settings.gradle.kts")
+          if os.path.exists(settings_p):
+              s = open(settings_p).read()
+              if "maven-central.storage-download.googleapis.com" not in s:
+                  if "pluginManagement" in s:
+                      s = s.replace("mavenCentral()", MIRROR)
+                      s = s.replace("gradlePluginPortal()", f"{MIRROR}\n        gradlePluginPortal()")
+                  else:
+                      s = (
+                          "pluginManagement {\n"
+                          "    repositories {\n"
+                          f"        {MIRROR}\n"
+                          "        google()\n"
+                          "        gradlePluginPortal()\n"
+                          "    }\n"
+                          "}\n\n"
+                          + s
+                      )
+                  open(settings_p, "w").write(s)
+                  print("Patched:", settings_p)
+
+          build_p = os.path.join(root, "packages/flutter_tools/gradle/build.gradle.kts")
+          if os.path.exists(build_p):
+              s = open(build_p).read()
+              if "maven-central.storage-download.googleapis.com" not in s:
+                  s = s.replace("mavenCentral()", MIRROR)
+                  s = s.replace("gradlePluginPortal()", f"{MIRROR}\n    gradlePluginPortal()")
+                  open(build_p, "w").write(s)
+                  print("Patched:", build_p)
           EOF
 
       - name: Create .env from Secrets
@@ -75,6 +107,8 @@ jobs:
           import os, re
           from PIL import Image
 
+          MIRROR = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }'
+
           manifest = "android/app/src/main/AndroidManifest.xml"
           if os.path.exists(manifest):
               s = open(manifest).read()
@@ -87,9 +121,18 @@ jobs:
                       s = s.replace("<application", f"{perm}\n    <application", 1)
               open(manifest, "w").write(s)
 
+          settings_kts = "android/settings.gradle.kts"
+          if os.path.exists(settings_kts):
+              s = open(settings_kts).read()
+              if "maven-central.storage-download.googleapis.com" not in s:
+                  s = s.replace("mavenCentral()", MIRROR)
+                  open(settings_kts, "w").write(s)
+
           gradle_kts = "android/build.gradle.kts"
           if os.path.exists(gradle_kts):
               s = open(gradle_kts).read()
+              if "maven-central.storage-download.googleapis.com" not in s:
+                  s = s.replace("mavenCentral()", MIRROR)
               patch = (
                   'subprojects {\n'
                   '    afterEvaluate {\n'
@@ -108,7 +151,7 @@ jobs:
                       s,
                       count=1,
                   )
-                  open(gradle_kts, "w").write(s)
+              open(gradle_kts, "w").write(s)
 
           icon_path = "assets/icon/app_icon.png"
           if os.path.exists(icon_path):
