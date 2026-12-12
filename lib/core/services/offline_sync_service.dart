@@ -12,10 +12,7 @@ class OfflineSyncService {
   static const transactionsCacheKey = 'dompetgua_cache_transactions_v1';
   static const installmentsCacheKey = 'dompetgua_cache_installments_v1';
   static const settingsCacheKey = 'dompetgua_cache_settings_v1';
-  static const systemStatusCacheKey = 'dompetgua_cache_system_status_v1';
-  static bool get isLocalOnly =>
-      Supabase.instance.client.auth.currentSession == null;
-  
+  static const systemStatusCacheKey = 'dompetgua_cache_system_status_v1';  
 
   static final _rng = Random.secure();
 
@@ -43,6 +40,9 @@ class OfflineSyncService {
         msg.contains('xmlhttprequest') ||
         msg.contains('fetch');
   }
+
+  static bool get isLocalOnly =>
+      Supabase.instance.client.auth.currentSession == null;
 
   static Future<void> clearAllUserCaches() async {
     try {
@@ -116,6 +116,7 @@ class OfflineSyncService {
   }
 
   static Future<int> flushQueue() async {
+    if (isLocalOnly) return 0;
     final q = await getQueue();
     if (q.isEmpty) return 0;
 

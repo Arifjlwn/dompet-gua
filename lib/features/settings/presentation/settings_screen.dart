@@ -6,9 +6,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/providers/offline_sync_provider.dart';
 import '../../../core/providers/user_prefs_provider.dart';
-import '../../admin/presentation/admin_dashboard_screen.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/cycle_date_helper.dart';
+import '../../admin/presentation/admin_dashboard_screen.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../installments/providers/installment_provider.dart';
 import '../../transactions/providers/transaction_provider.dart';
@@ -26,12 +26,14 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  final _nameCtrl = TextEditingController();
   final _paydayCtrl = TextEditingController();
   final _ojolPctCtrl = TextEditingController();
   final _reminderCtrl = TextEditingController();
   final _emailsCtrl = TextEditingController();
 
   int _divider = 4;
+  bool _isOjolMode = true;
   bool _initialized = false;
   bool _saving = false;
   String? _statusMsg;
@@ -39,6 +41,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   void dispose() {
+    _nameCtrl.dispose();
     _paydayCtrl.dispose();
     _ojolPctCtrl.dispose();
     _reminderCtrl.dispose();
@@ -69,6 +72,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     });
 
     try {
+      await ref.read(userPrefsProvider.notifier).updateProfile(
+            fullName: _nameCtrl.text.trim().isEmpty
+                ? 'Pengguna DompetGua'
+                : _nameCtrl.text.trim(),
+            isOjol: _isOjolMode,
+          );
+
       final updated = AppSettingsModel(
         id: current.id,
         paydayDate: payday,
@@ -81,13 +91,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       await ref.read(settingsProvider.notifier).save(updated);
 
       if (!mounted) return;
+      final isGuest = ref.read(userPrefsProvider).isGuestMode;
       final pending = ref.read(offlineSyncProvider).pendingCount;
       setState(() {
         _saving = false;
         _isError = false;
-        _statusMsg = pending > 0
-            ? 'Tersimpan offline! Akan otomatis disinkronkan saat internet aktif.'
-            : 'Semua pengaturan berhasil disimpan ke Cloud!';
+        _statusMsg = isGuest
+            ? 'Pengaturan tersimpan di memori HP!'
+            : (pending > 0
+                ? 'Tersimpan offline! Akan otomatis disinkronkan saat internet aktif.'
+                : 'Semua pengaturan berhasil disimpan ke Cloud!');
       });
     } catch (e) {
       if (!mounted) return;
@@ -99,17 +112,35 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
+  Future<void> _connectGoogleFromGuest() async {
+    try {
+      await ref.read(userPrefsProvider.notifier).exitGuestForLogin();
+      await ref.read(authRepositoryProvider).signInWithGoogle();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isError = true;
+        _statusMsg = 'Gagal menghubungkan Google: $e';
+      });
+    }
+  }
+
   Future<void> _confirmSignOut() async {
+    final isGuest = ref.read(userPrefsProvider).isGuestMode;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Keluar dari Akun Google?',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-        content: const Text(
-          'Cache lokal di perangkat ini akan dibersihkan. Data yang sudah tersinkron tetap aman di akun Google kamu.',
-          style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+        title: Text(
+          isGuest ? 'Keluar ke Layar Awal?' : 'Keluar dari Akun Google?',
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+        ),
+        content: Text(
+          isGuest
+              ? 'Kamu akan kembali ke layar pilihan masuk dan pengaturan profil awal.'
+              : 'Cache lokal di perangkat ini akan dibersihkan. Data yang sudah tersinkron tetap aman di akun Google kamu.',
+          style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
         ),
         actions: [
           TextButton(
@@ -119,7 +150,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Keluar Akun',
+            child: const Text('Keluar',
                 style: TextStyle(fontWeight: FontWeight.w800)),
           ),
         ],
@@ -129,6 +160,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (confirmed != true) return;
 
     await ref.read(authRepositoryProvider).signOut();
+    await ref.read(userPrefsProvider.notifier).resetOnSignOut();
     ref.invalidate(walletsProvider);
     ref.invalidate(transactionsProvider);
     ref.invalidate(installmentsProvider);
@@ -239,10 +271,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         dlgError = null;
                       });
                       try {
-                        await Supabase.instance.client
-                            .from('transactions')
-                            .delete()
-                            .neq('id', '00000000-0000-0000-0000-000000000000');
+                        if (!ref.read(userPrefsProvider).isGuestMode) {
+                          await Supabase.instance.client
+                              .from('transactions')
+                              .delete()
+                              .neq(
+                                  'id', '00000000-0000-0000-0000-000000000000');
+                        }
                         ref.invalidate(transactionsProvider);
                         if (ctx.mounted) Navigator.pop(ctx);
                         if (mounted) {
@@ -275,10 +310,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final txs = ref.watch(transactionsProvider).valueOrNull ?? [];
     final installments = ref.watch(installmentsProvider).valueOrNull ?? [];
     final syncState = ref.watch(offlineSyncProvider);
+    final prefs = ref.watch(userPrefsProvider);
 
     final s = asyncSettings.valueOrNull ?? AppSettingsModel.fallback();
 
     if (!_initialized) {
+      _nameCtrl.text = prefs.fullName;
+      _isOjolMode = prefs.isOjolEnabled;
       _paydayCtrl.text = '${s.paydayDate}';
       _ojolPctCtrl.text = s.sideIncomeTargetPct.toStringAsFixed(0);
       _reminderCtrl.text = '${s.reminderDaysBefore}';
@@ -308,8 +346,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final authUser = ref.read(authRepositoryProvider).currentUser;
     final userEmail = authUser?.email ??
         (s.reportEmails.isNotEmpty ? s.reportEmails.first : '');
-    final userName =
-        (authUser?.userMetadata?['full_name'] as String?) ?? '';
+    final userName = prefs.fullName.isNotEmpty
+        ? prefs.fullName
+        : ((authUser?.userMetadata?['full_name'] as String?) ?? '');
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -326,6 +365,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 40),
             children: [
               AccountSyncCard(
+                isGuestMode: prefs.isGuestMode,
                 primaryEmail: userEmail,
                 displayName: userName,
                 pendingSyncCount: syncState.pendingCount,
@@ -337,11 +377,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   await ref.read(offlineSyncProvider.notifier).syncNow();
                   ref.invalidate(settingsProvider);
                 },
+                onGoogleConnectTap: _connectGoogleFromGuest,
                 onSignOutTap: _confirmSignOut,
               ),
-              
-              if (ref.watch(userPrefsProvider).isAdmin) ...[
-                const SizedBox(height: 14),
+
+              if (prefs.isAdmin) ...[
+                const SizedBox(height: 16),
                 SettingsSectionCard(
                   title: 'KONTROL PEMBUAT APLIKASI',
                   icon: Icons.admin_panel_settings_rounded,
@@ -361,7 +402,47 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ],
                 ),
               ],
-              
+
+              const SizedBox(height: 16),
+
+              // Profil & Mode Tampilan Ojol
+              SettingsSectionCard(
+                title: 'PROFIL & PREFERENSI MENU',
+                icon: Icons.person_outline_rounded,
+                children: [
+                  TextField(
+                    controller: _nameCtrl,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: _dec('Nama Lengkap / Panggilan'),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Aktifkan Menu Ojol & Shift Narik',
+                                style: TextStyle(
+                                    fontSize: 13, fontWeight: FontWeight.w700)),
+                            Text(
+                                'Tampilkan tab Ojol & kalkulator target setoran',
+                                style: TextStyle(
+                                    color: AppColors.textSecondary,
+                                    fontSize: 11)),
+                          ],
+                        ),
+                      ),
+                      Switch(
+                        activeThumbColor: AppColors.primary,
+                        value: _isOjolMode,
+                        onChanged: (v) => setState(() => _isOjolMode = v),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
               const SizedBox(height: 16),
 
               SettingsSectionCard(
@@ -440,63 +521,65 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               const SizedBox(height: 16),
 
               SettingsSectionCard(
-                title: 'TARGET OJOL & PENGINGAT',
-                icon: Icons.two_wheeler_rounded,
+                title: 'TARGET & PENGINGAT',
+                icon: Icons.notifications_active_outlined,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Subsidi Cicilan dari Ojol',
-                          style: TextStyle(
-                              fontSize: 13, fontWeight: FontWeight.w700)),
-                      Row(
-                        children: [25, 50, 100].map((p) {
-                          return Padding(
-                            padding: const EdgeInsets.only(left: 6),
-                            child: _miniChip(
-                              label: '$p%',
-                              active: _ojolPctCtrl.text.trim() == '$p',
-                              onTap: () =>
-                                  setState(() => _ojolPctCtrl.text = '$p'),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _ojolPctCtrl,
-                    onChanged: (_) => setState(() {}),
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                      LengthLimitingTextInputFormatter(5),
-                    ],
-                    decoration: _dec('Persentase dari Cicilan 30 Hari (%)'),
-                  ),
-                  const SizedBox(height: 8),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: AppColors.background,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppColors.border),
+                  if (_isOjolMode) ...[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('Subsidi Cicilan dari Ojol',
+                            style: TextStyle(
+                                fontSize: 13, fontWeight: FontWeight.w700)),
+                        Row(
+                          children: [25, 50, 100].map((p) {
+                            return Padding(
+                              padding: const EdgeInsets.only(left: 6),
+                              child: _miniChip(
+                                label: '$p%',
+                                active: _ojolPctCtrl.text.trim() == '$p',
+                                onTap: () =>
+                                    setState(() => _ojolPctCtrl.text = '$p'),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ],
                     ),
-                    child: Text(
-                      monthlyInstallment > 0
-                          ? 'Cicilan 30 hari: ${CurrencyFormatter.format(monthlyInstallment)} × ${previewPct.toStringAsFixed(0)}% = Target Ojol ${CurrencyFormatter.format(estimatedOjolTarget)}/bln'
-                          : 'Target otomatis dihitung dari persentase tagihan cicilan 30 hari ke depan.',
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 11,
-                        height: 1.4,
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _ojolPctCtrl,
+                      onChanged: (_) => setState(() {}),
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                        LengthLimitingTextInputFormatter(5),
+                      ],
+                      decoration: _dec('Persentase dari Cicilan 30 Hari (%)'),
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.background,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Text(
+                        monthlyInstallment > 0
+                            ? 'Cicilan 30 hari: ${CurrencyFormatter.format(monthlyInstallment)} × ${previewPct.toStringAsFixed(0)}% = Target Ojol ${CurrencyFormatter.format(estimatedOjolTarget)}/bln'
+                            : 'Target otomatis dihitung dari persentase tagihan cicilan 30 hari ke depan.',
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 11,
+                          height: 1.4,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
+                    const SizedBox(height: 16),
+                  ],
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [

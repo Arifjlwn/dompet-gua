@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/app_colors.dart';
 
 class AccountSyncCard extends StatelessWidget {
+  final bool isGuestMode;
   final String primaryEmail;
   final String displayName;
   final int pendingSyncCount;
@@ -10,10 +11,12 @@ class AccountSyncCard extends StatelessWidget {
   final int txCount;
   final int installmentCount;
   final VoidCallback onSyncTap;
+  final VoidCallback onGoogleConnectTap;
   final VoidCallback onSignOutTap;
 
   const AccountSyncCard({
     super.key,
+    required this.isGuestMode,
     required this.primaryEmail,
     this.displayName = '',
     required this.pendingSyncCount,
@@ -22,34 +25,40 @@ class AccountSyncCard extends StatelessWidget {
     required this.txCount,
     required this.installmentCount,
     required this.onSyncTap,
+    required this.onGoogleConnectTap,
     required this.onSignOutTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final hasPending = pendingSyncCount > 0;
-    final titleText =
-        displayName.isNotEmpty ? displayName : 'Akun Google Terverifikasi';
-    final emailText =
-        primaryEmail.isNotEmpty ? primaryEmail : 'Terproteksi RLS';
-    final initial = primaryEmail.isNotEmpty
-        ? primaryEmail[0].toUpperCase()
-        : (displayName.isNotEmpty ? displayName[0].toUpperCase() : 'G');
+    final hasPending = !isGuestMode && pendingSyncCount > 0;
+    final titleText = isGuestMode
+        ? (displayName.isNotEmpty ? displayName : 'Mode Lokal (HP Saja)')
+        : (displayName.isNotEmpty ? displayName : 'Akun Google Terverifikasi');
+    final subtitleText = isGuestMode
+        ? 'Data tersimpan lokal di perangkat ini'
+        : (primaryEmail.isNotEmpty ? primaryEmail : 'Terproteksi RLS');
+    final badgeText = isGuestMode ? 'LOKAL HP' : 'RLS AKTIF';
+    final badgeColor = isGuestMode ? AppColors.warning : AppColors.primary;
+    final initial = displayName.isNotEmpty
+        ? displayName[0].toUpperCase()
+        : (primaryEmail.isNotEmpty ? primaryEmail[0].toUpperCase() : 'D');
 
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: hasPending
-              ? [const Color(0xFF3B240C), const Color(0xFF1A1412)]
-              : [const Color(0xFF0F292E), const Color(0xFF131D36)],
+          colors: isGuestMode
+              ? [const Color(0xFF1E293B), const Color(0xFF0F172A)]
+              : (hasPending
+                  ? [const Color(0xFF3B240C), const Color(0xFF1A1412)]
+                  : [const Color(0xFF0F292E), const Color(0xFF131D36)]),
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: (hasPending ? AppColors.warning : AppColors.primary)
-              .withValues(alpha: 0.4),
+          color: badgeColor.withValues(alpha: 0.4),
         ),
       ),
       child: Column(
@@ -59,11 +68,11 @@ class AccountSyncCard extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 22,
-                backgroundColor: AppColors.primary.withValues(alpha: 0.2),
+                backgroundColor: badgeColor.withValues(alpha: 0.2),
                 child: Text(
                   initial,
-                  style: const TextStyle(
-                    color: AppColors.primary,
+                  style: TextStyle(
+                    color: badgeColor,
                     fontSize: 18,
                     fontWeight: FontWeight.w900,
                   ),
@@ -93,13 +102,13 @@ class AccountSyncCard extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
-                            color: AppColors.primary.withValues(alpha: 0.18),
+                            color: badgeColor.withValues(alpha: 0.18),
                             borderRadius: BorderRadius.circular(6),
                           ),
-                          child: const Text(
-                            'RLS AKTIF',
+                          child: Text(
+                            badgeText,
                             style: TextStyle(
-                              color: AppColors.primary,
+                              color: badgeColor,
                               fontSize: 8,
                               fontWeight: FontWeight.w900,
                             ),
@@ -109,7 +118,7 @@ class AccountSyncCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      emailText,
+                      subtitleText,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -120,46 +129,52 @@ class AccountSyncCard extends StatelessWidget {
                   ],
                 ),
               ),
-              InkWell(
-                onTap: isSyncing ? null : onSyncTap,
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: (hasPending ? AppColors.warning : AppColors.primary)
-                          .withValues(alpha: 0.45),
+              if (!isGuestMode)
+                InkWell(
+                  onTap: isSyncing ? null : onSyncTap,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color:
+                            (hasPending ? AppColors.warning : AppColors.primary)
+                                .withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          hasPending
+                              ? Icons.cloud_upload_rounded
+                              : Icons.sync_rounded,
+                          size: 14,
+                          color: hasPending
+                              ? AppColors.warning
+                              : AppColors.primary,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          isSyncing
+                              ? 'Sync...'
+                              : (hasPending
+                                  ? 'Sync ($pendingSyncCount)'
+                                  : 'Sync'),
+                          style: TextStyle(
+                            color:
+                                hasPending ? AppColors.warning : Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        hasPending
-                            ? Icons.cloud_upload_rounded
-                            : Icons.sync_rounded,
-                        size: 14,
-                        color:
-                            hasPending ? AppColors.warning : AppColors.primary,
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        isSyncing
-                            ? 'Sync...'
-                            : (hasPending ? 'Sync ($pendingSyncCount)' : 'Sync'),
-                        style: TextStyle(
-                          color: hasPending ? AppColors.warning : Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
-              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -173,6 +188,28 @@ class AccountSyncCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
+          if (isGuestMode) ...[
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: AppColors.background,
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: onGoogleConnectTap,
+                icon: const Icon(Icons.g_mobiledata_rounded, size: 24),
+                label: const Text(
+                  'Masuk / Tautkan Akun Google',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
@@ -187,9 +224,12 @@ class AccountSyncCard extends StatelessWidget {
               ),
               onPressed: onSignOutTap,
               icon: const Icon(Icons.logout_rounded, size: 16),
-              label: const Text(
-                'Keluar dari Akun Google',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              label: Text(
+                isGuestMode
+                    ? 'Keluar & Ulangi Setup Awal'
+                    : 'Keluar dari Akun Google',
+                style:
+                    const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
               ),
             ),
           ),

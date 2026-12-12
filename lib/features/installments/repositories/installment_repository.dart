@@ -6,6 +6,15 @@ class InstallmentRepository {
   final _client = Supabase.instance.client;
 
   Future<List<InstallmentScheduleModel>> fetchSchedules() async {
+    if (OfflineSyncService.isLocalOnly) {
+      final cached = await OfflineSyncService.readCacheList(
+        OfflineSyncService.installmentsCacheKey,
+      );
+      cached.sort((a, b) =>
+          (a['due_date'] as String).compareTo(b['due_date'] as String));
+      return cached.map(InstallmentScheduleModel.fromJson).toList();
+    }
+
     await OfflineSyncService.flushQueue();
     try {
       final res = await _client
@@ -94,25 +103,27 @@ class InstallmentRepository {
       });
     }
 
-    try {
-      await _client.from('installment_contracts').insert({
-        'id': contractId,
-        'title': title,
-        'monthly_amount': monthlyAmounts.first,
-        'total_tenor': monthlyAmounts.length,
-        'due_day': dueDay,
-      });
-      await _client.from('installment_schedules').insert(remoteSchedules);
-    } catch (e) {
-      if (!OfflineSyncService.isNetworkError(e)) rethrow;
-      await OfflineSyncService.enqueue('inst_create_contract', {
-        'contract_id': contractId,
-        'title': title,
-        'monthly_amount': monthlyAmounts.first,
-        'total_tenor': monthlyAmounts.length,
-        'due_day': dueDay,
-        'schedules': remoteSchedules,
-      });
+    if (!OfflineSyncService.isLocalOnly) {
+      try {
+        await _client.from('installment_contracts').insert({
+          'id': contractId,
+          'title': title,
+          'monthly_amount': monthlyAmounts.first,
+          'total_tenor': monthlyAmounts.length,
+          'due_day': dueDay,
+        });
+        await _client.from('installment_schedules').insert(remoteSchedules);
+      } catch (e) {
+        if (!OfflineSyncService.isNetworkError(e)) rethrow;
+        await OfflineSyncService.enqueue('inst_create_contract', {
+          'contract_id': contractId,
+          'title': title,
+          'monthly_amount': monthlyAmounts.first,
+          'total_tenor': monthlyAmounts.length,
+          'due_day': dueDay,
+          'schedules': remoteSchedules,
+        });
+      }
     }
 
     final cached = await OfflineSyncService.readCacheList(
@@ -127,17 +138,19 @@ class InstallmentRepository {
 
   Future<void> markAsPaid(String scheduleId) async {
     final paidIso = DateTime.now().toUtc().toIso8601String();
-    try {
-      await _client.from('installment_schedules').update({
-        'status': 'paid',
-        'paid_at': paidIso,
-      }).eq('id', scheduleId);
-    } catch (e) {
-      if (!OfflineSyncService.isNetworkError(e)) rethrow;
-      await OfflineSyncService.enqueue('inst_mark_paid', {
-        'id': scheduleId,
-        'paid_at': paidIso,
-      });
+    if (!OfflineSyncService.isLocalOnly) {
+      try {
+        await _client.from('installment_schedules').update({
+          'status': 'paid',
+          'paid_at': paidIso,
+        }).eq('id', scheduleId);
+      } catch (e) {
+        if (!OfflineSyncService.isNetworkError(e)) rethrow;
+        await OfflineSyncService.enqueue('inst_mark_paid', {
+          'id': scheduleId,
+          'paid_at': paidIso,
+        });
+      }
     }
 
     final cached = await OfflineSyncService.readCacheList(
@@ -156,21 +169,23 @@ class InstallmentRepository {
   }
 
   Future<void> deleteContract(String contractId) async {
-    try {
-      await _client
-          .from('installment_schedules')
-          .delete()
-          .eq('contract_id', contractId);
-      await _client
-          .from('installment_contracts')
-          .delete()
-          .eq('id', contractId);
-    } catch (e) {
-      if (!OfflineSyncService.isNetworkError(e)) rethrow;
-      await OfflineSyncService.enqueue(
-        'inst_delete_contract',
-        {'contract_id': contractId},
-      );
+    if (!OfflineSyncService.isLocalOnly) {
+      try {
+        await _client
+            .from('installment_schedules')
+            .delete()
+            .eq('contract_id', contractId);
+        await _client
+            .from('installment_contracts')
+            .delete()
+            .eq('id', contractId);
+      } catch (e) {
+        if (!OfflineSyncService.isNetworkError(e)) rethrow;
+        await OfflineSyncService.enqueue(
+          'inst_delete_contract',
+          {'contract_id': contractId},
+        );
+      }
     }
 
     final cached = await OfflineSyncService.readCacheList(

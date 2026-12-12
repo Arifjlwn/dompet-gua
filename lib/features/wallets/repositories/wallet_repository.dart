@@ -6,6 +6,16 @@ class WalletRepository {
   final _client = Supabase.instance.client;
 
   Future<List<WalletModel>> fetchWallets() async {
+    if (OfflineSyncService.isLocalOnly) {
+      final cached = await OfflineSyncService.readCacheList(
+        OfflineSyncService.walletsCacheKey,
+      );
+      return cached
+          .where((w) => w['is_archived'] != true)
+          .map(WalletModel.fromJson)
+          .toList();
+    }
+
     await OfflineSyncService.flushQueue();
     try {
       final res = await _client
@@ -55,18 +65,20 @@ class WalletRepository {
       'updated_at': nowIso,
     };
 
-    try {
-      await _client.from('wallets').insert({
-        'id': id,
-        'name': name,
-        'wallet_type': walletType,
-        'balance': balance,
-        'credit_limit': creditLimit,
-        'due_day': dueDay,
-      });
-    } catch (e) {
-      if (!OfflineSyncService.isNetworkError(e)) rethrow;
-      await OfflineSyncService.enqueue('wallet_create', row);
+    if (!OfflineSyncService.isLocalOnly) {
+      try {
+        await _client.from('wallets').insert({
+          'id': id,
+          'name': name,
+          'wallet_type': walletType,
+          'balance': balance,
+          'credit_limit': creditLimit,
+          'due_day': dueDay,
+        });
+      } catch (e) {
+        if (!OfflineSyncService.isNetworkError(e)) rethrow;
+        await OfflineSyncService.enqueue('wallet_create', row);
+      }
     }
 
     final cached = await OfflineSyncService.readCacheList(
@@ -82,17 +94,19 @@ class WalletRepository {
 
   Future<void> updateBalance(String id, int newBalance) async {
     final nowIso = DateTime.now().toUtc().toIso8601String();
-    try {
-      await _client.from('wallets').update({
-        'balance': newBalance,
-        'updated_at': nowIso,
-      }).eq('id', id);
-    } catch (e) {
-      if (!OfflineSyncService.isNetworkError(e)) rethrow;
-      await OfflineSyncService.enqueue('wallet_adjust_balance', {
-        'id': id,
-        'balance': newBalance,
-      });
+    if (!OfflineSyncService.isLocalOnly) {
+      try {
+        await _client.from('wallets').update({
+          'balance': newBalance,
+          'updated_at': nowIso,
+        }).eq('id', id);
+      } catch (e) {
+        if (!OfflineSyncService.isNetworkError(e)) rethrow;
+        await OfflineSyncService.enqueue('wallet_adjust_balance', {
+          'id': id,
+          'balance': newBalance,
+        });
+      }
     }
 
     final cached = await OfflineSyncService.readCacheList(
@@ -119,25 +133,27 @@ class WalletRepository {
     int dueDay = 10,
   }) async {
     final nowIso = DateTime.now().toUtc().toIso8601String();
-    try {
-      await _client.from('wallets').update({
-        'name': name,
-        'wallet_type': walletType,
-        'balance': balance,
-        'credit_limit': creditLimit,
-        'due_day': dueDay,
-        'updated_at': nowIso,
-      }).eq('id', id);
-    } catch (e) {
-      if (!OfflineSyncService.isNetworkError(e)) rethrow;
-      await OfflineSyncService.enqueue('wallet_update', {
-        'id': id,
-        'name': name,
-        'wallet_type': walletType,
-        'balance': balance,
-        'credit_limit': creditLimit,
-        'due_day': dueDay,
-      });
+    if (!OfflineSyncService.isLocalOnly) {
+      try {
+        await _client.from('wallets').update({
+          'name': name,
+          'wallet_type': walletType,
+          'balance': balance,
+          'credit_limit': creditLimit,
+          'due_day': dueDay,
+          'updated_at': nowIso,
+        }).eq('id', id);
+      } catch (e) {
+        if (!OfflineSyncService.isNetworkError(e)) rethrow;
+        await OfflineSyncService.enqueue('wallet_update', {
+          'id': id,
+          'name': name,
+          'wallet_type': walletType,
+          'balance': balance,
+          'credit_limit': creditLimit,
+          'due_day': dueDay,
+        });
+      }
     }
 
     final cached = await OfflineSyncService.readCacheList(
@@ -161,14 +177,16 @@ class WalletRepository {
 
   Future<void> archiveWallet(String id) async {
     final nowIso = DateTime.now().toUtc().toIso8601String();
-    try {
-      await _client.from('wallets').update({
-        'is_archived': true,
-        'updated_at': nowIso,
-      }).eq('id', id);
-    } catch (e) {
-      if (!OfflineSyncService.isNetworkError(e)) rethrow;
-      await OfflineSyncService.enqueue('wallet_archive', {'id': id});
+    if (!OfflineSyncService.isLocalOnly) {
+      try {
+        await _client.from('wallets').update({
+          'is_archived': true,
+          'updated_at': nowIso,
+        }).eq('id', id);
+      } catch (e) {
+        if (!OfflineSyncService.isNetworkError(e)) rethrow;
+        await OfflineSyncService.enqueue('wallet_archive', {'id': id});
+      }
     }
 
     final cached = await OfflineSyncService.readCacheList(

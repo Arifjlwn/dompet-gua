@@ -65,27 +65,32 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
   Future<void> enterGuestMode() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_kGuest, true);
-    if (mounted) state = state.copyWith(isGuestMode: true);
+    if (mounted) {
+      state = state.copyWith(isGuestMode: true);
+    }
   }
 
   Future<void> exitGuestForLogin() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_kGuest, false);
-    if (mounted) state = state.copyWith(isGuestMode: false);
+    if (mounted) {
+      state = state.copyWith(isGuestMode: false);
+    }
   }
 
   Future<void> completeSetup({
     required String fullName,
     required bool isOjol,
   }) async {
+    final cleanName = fullName.trim();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_kSetup, true);
-    await prefs.setString(_kName, fullName.trim());
+    await prefs.setString(_kName, cleanName);
     await prefs.setBool(_kOjol, isOjol);
     if (mounted) {
       state = state.copyWith(
         isSetupDone: true,
-        fullName: fullName.trim(),
+        fullName: cleanName,
         isOjolEnabled: isOjol,
       );
     }
@@ -96,12 +101,13 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
     required String fullName,
     required bool isOjol,
   }) async {
+    final cleanName = fullName.trim();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kName, fullName.trim());
+    await prefs.setString(_kName, cleanName);
     await prefs.setBool(_kOjol, isOjol);
     if (mounted) {
       state = state.copyWith(
-        fullName: fullName.trim(),
+        fullName: cleanName,
         isOjolEnabled: isOjol,
       );
     }
@@ -120,55 +126,57 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
           .eq('user_id', user.id)
           .maybeSingle();
 
-      final googleName =
-          (user.userMetadata?['full_name'] as String?)?.trim() ?? '';
-      final resolvedName = state.fullName.isNotEmpty
-          ? state.fullName
-          : ((existing?['full_name'] as String?)?.isNotEmpty == true
-              ? existing!['full_name'] as String
-              : googleName);
+      final existingName = (existing?['full_name'] as String?)?.trim() ?? '';
+      final isAdmin = existing?['is_admin'] == true;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_kGuest, false);
+      await prefs.setBool(_kAdmin, isAdmin);
 
-      final resolvedOjol = existing != null && !state.isSetupDone
-          ? (existing['is_ojol'] as bool? ?? true)
-          : state.isOjolEnabled;
+      // Jika user belum pernah menyelesaikan Setup di HP maupun Cloud, tahan di Setup Screen
+      final hasCompletedOnboarding = state.isSetupDone || existingName.isNotEmpty;
+      if (!hasCompletedOnboarding) {
+        if (mounted) {
+          state = state.copyWith(
+            isGuestMode: false,
+            isAdmin: isAdmin,
+            isSetupDone: false,
+          );
+        }
+        return;
+      }
+
+      final resolvedName =
+          state.fullName.isNotEmpty ? state.fullName : existingName;
+      final resolvedOjol = state.isSetupDone
+          ? state.isOjolEnabled
+          : (existing?['is_ojol'] as bool? ?? true);
 
       final tzName = DateTime.now().timeZoneName;
       final cityGuess = tzName.contains('WITA')
           ? 'Makassar / Bali'
           : (tzName.contains('WIT') ? 'Jayapura / Ambon' : 'Jakarta / Jawa');
 
-      final upserted = await client
-          .from('user_profiles')
-          .upsert({
-            'user_id': user.id,
-            'email': user.email ?? '',
-            'full_name': resolvedName,
-            'is_ojol': resolvedOjol,
-            'city': existing?['city'] ?? cityGuess,
-            'country': existing?['country'] ?? 'Indonesia',
-            'timezone': tzName,
-            'app_version': '1.0.0',
-            'last_active_at': DateTime.now().toUtc().toIso8601String(),
-          })
-          .select()
-          .single();
+      await client.from('user_profiles').upsert({
+        'user_id': user.id,
+        'email': user.email ?? '',
+        'full_name': resolvedName,
+        'is_ojol': resolvedOjol,
+        'city': existing?['city'] ?? cityGuess,
+        'country': existing?['country'] ?? 'Indonesia',
+        'timezone': tzName,
+        'app_version': '1.0.0',
+        'last_active_at': DateTime.now().toUtc().toIso8601String(),
+      });
 
-      final isAdmin = upserted['is_admin'] == true;
-      final hasName = resolvedName.isNotEmpty;
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_kGuest, false);
-      await prefs.setBool(_kAdmin, isAdmin);
-      if (hasName) {
-        await prefs.setBool(_kSetup, true);
-        await prefs.setString(_kName, resolvedName);
-        await prefs.setBool(_kOjol, resolvedOjol);
-      }
+      await prefs.setBool(_kSetup, true);
+      await prefs.setString(_kName, resolvedName);
+      await prefs.setBool(_kOjol, resolvedOjol);
 
       if (mounted) {
         state = state.copyWith(
           isGuestMode: false,
           isAdmin: isAdmin,
-          isSetupDone: hasName ? true : state.isSetupDone,
+          isSetupDone: true,
           fullName: resolvedName,
           isOjolEnabled: resolvedOjol,
         );
@@ -178,10 +186,11 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
 
   Future<void> resetOnSignOut() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_kGuest, false);
-    await prefs.setBool(_kSetup, false);
-    await prefs.setBool(_kAdmin, false);
+    await prefs.remove(_kGuest);
+    await prefs.remove(_kSetup);
     await prefs.remove(_kName);
+    await prefs.remove(_kOjol);
+    await prefs.remove(_kAdmin);
     if (mounted) {
       state = const UserPrefsState(loaded: true);
     }
