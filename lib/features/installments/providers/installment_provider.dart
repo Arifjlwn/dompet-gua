@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/providers/offline_sync_provider.dart';
 import '../../transactions/providers/transaction_provider.dart';
 import '../../wallets/models/wallet_model.dart';
 import '../../wallets/providers/wallet_provider.dart';
@@ -34,6 +35,7 @@ class InstallmentsNotifier
           startNextMonth: startNextMonth,
         );
     ref.invalidateSelf();
+    ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
   Future<void> addCustomInstallment({
@@ -49,6 +51,7 @@ class InstallmentsNotifier
           startNextMonth: startNextMonth,
         );
     ref.invalidateSelf();
+    ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
   Future<void> disburseLoan({
@@ -84,6 +87,7 @@ class InstallmentsNotifier
           startNextMonth: startNextMonth,
         );
     ref.invalidateSelf();
+    ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
   Future<void> markPaid(
@@ -93,12 +97,16 @@ class InstallmentsNotifier
   }) async {
     await ref.read(installmentRepositoryProvider).markAsPaid(scheduleId);
     if (restoreCreditWallet != null && restoreAmount != null) {
-      await ref.read(walletsProvider.notifier).adjustBalance(
-            restoreCreditWallet.id,
-            restoreCreditWallet.balance + restoreAmount,
-          );
+      final maxLim = restoreCreditWallet.effectiveMaxLimit;
+      final nextLimit = maxLim > 0
+          ? (restoreCreditWallet.balance + restoreAmount).clamp(0, maxLim)
+          : (restoreCreditWallet.balance + restoreAmount);
+      await ref
+          .read(walletsProvider.notifier)
+          .adjustBalance(restoreCreditWallet.id, nextLimit);
     }
     ref.invalidateSelf();
+    ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
   Future<void> payWithWallet({
@@ -116,16 +124,62 @@ class InstallmentsNotifier
               'Cicilan ${schedule.contractTitle} (${schedule.installmentNo}/${schedule.totalTenor})',
         );
     if (restoreCreditWallet != null) {
-      await ref.read(walletsProvider.notifier).adjustBalance(
-            restoreCreditWallet.id,
-            restoreCreditWallet.balance + schedule.amountDue,
-          );
+      final maxLim = restoreCreditWallet.effectiveMaxLimit;
+      final nextLimit = maxLim > 0
+          ? (restoreCreditWallet.balance + schedule.amountDue).clamp(0, maxLim)
+          : (restoreCreditWallet.balance + schedule.amountDue);
+      await ref
+          .read(walletsProvider.notifier)
+          .adjustBalance(restoreCreditWallet.id, nextLimit);
     }
     ref.invalidateSelf();
+    ref.read(offlineSyncProvider.notifier).refreshCount();
+  }
+
+  /// Bayar gabungan seluruh sub-kontrak dalam satu periode tagihan penyedia
+  Future<void> payConsolidatedSchedules({
+    required String providerTitle,
+    required List<InstallmentScheduleModel> schedules,
+    WalletModel? sourceWallet,
+    WalletModel? restoreCreditWallet,
+  }) async {
+    if (schedules.isEmpty) return;
+    final totalAmount = schedules.fold<int>(0, (s, e) => s + e.amountDue);
+    final repo = ref.read(installmentRepositoryProvider);
+
+    for (final item in schedules) {
+      await repo.markAsPaid(item.id);
+    }
+
+    if (sourceWallet != null) {
+      await ref.read(transactionsProvider.notifier).addTransaction(
+            walletId: sourceWallet.id,
+            currentWalletBalance: sourceWallet.balance,
+            type: 'expense',
+            amount: totalAmount,
+            note: schedules.length == 1
+                ? 'Cicilan ${schedules.first.contractTitle} (${schedules.first.installmentNo}/${schedules.first.totalTenor})'
+                : 'Tagihan $providerTitle (${schedules.length} cicilan gabungan)',
+          );
+    }
+
+    if (restoreCreditWallet != null) {
+      final maxLim = restoreCreditWallet.effectiveMaxLimit;
+      final nextLimit = maxLim > 0
+          ? (restoreCreditWallet.balance + totalAmount).clamp(0, maxLim)
+          : (restoreCreditWallet.balance + totalAmount);
+      await ref
+          .read(walletsProvider.notifier)
+          .adjustBalance(restoreCreditWallet.id, nextLimit);
+    }
+
+    ref.invalidateSelf();
+    ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
   Future<void> removeContract(String contractId) async {
     await ref.read(installmentRepositoryProvider).deleteContract(contractId);
     ref.invalidateSelf();
+    ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 }

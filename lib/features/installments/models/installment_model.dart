@@ -21,6 +21,31 @@ class InstallmentScheduleModel {
 
   String get contractTitle => title;
 
+  /// Mengambil nama penyedia utama (misal "SeaBank Pinjam - Cair 08 Des" -> "SeaBank Pinjam")
+  String get providerName {
+    final cleaned = title.trim();
+    final idxDash = cleaned.indexOf(' - ');
+    if (idxDash > 0) return cleaned.substring(0, idxDash).trim();
+    final idxParen = cleaned.indexOf(' (');
+    if (idxParen > 0) return cleaned.substring(0, idxParen).trim();
+    return cleaned;
+  }
+
+  /// Mengambil keterangan sub-kontrak jika ada (misal "Cair 08 Des")
+  String? get subLabel {
+    final cleaned = title.trim();
+    final idxDash = cleaned.indexOf(' - ');
+    if (idxDash > 0) return cleaned.substring(idxDash + 3).trim();
+    final idxParen = cleaned.indexOf(' (');
+    if (idxParen > 0) {
+      return cleaned
+          .substring(idxParen + 2)
+          .replaceAll(RegExp(r'\)$'), '')
+          .trim();
+    }
+    return null;
+  }
+
   factory InstallmentScheduleModel.fromJson(Map<String, dynamic> json) {
     final contract = json['installment_contracts'] as Map<String, dynamic>?;
     return InstallmentScheduleModel(
