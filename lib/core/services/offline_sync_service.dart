@@ -12,6 +12,8 @@ class OfflineSyncService {
   static const transactionsCacheKey = 'dompetgua_cache_transactions_v1';
   static const installmentsCacheKey = 'dompetgua_cache_installments_v1';
   static const settingsCacheKey = 'dompetgua_cache_settings_v1';
+  static const systemStatusCacheKey = 'dompetgua_cache_system_status_v1';
+  
 
   static final _rng = Random.secure();
 
@@ -38,6 +40,17 @@ class OfflineSyncService {
         msg.contains('timeout') ||
         msg.contains('xmlhttprequest') ||
         msg.contains('fetch');
+  }
+
+  static Future<void> clearAllUserCaches() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_queueKey);
+      await prefs.remove(walletsCacheKey);
+      await prefs.remove(transactionsCacheKey);
+      await prefs.remove(installmentsCacheKey);
+      await prefs.remove(settingsCacheKey);
+    } catch (_) {}
   }
 
   static Future<JsonList> readCacheList(String key) async {

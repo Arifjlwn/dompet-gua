@@ -3,33 +3,38 @@ import '../../../../core/constants/app_colors.dart';
 
 class AccountSyncCard extends StatelessWidget {
   final String primaryEmail;
+  final String displayName;
   final int pendingSyncCount;
   final bool isSyncing;
   final int walletCount;
   final int txCount;
   final int installmentCount;
   final VoidCallback onSyncTap;
-  final VoidCallback onGoogleConnectTap;
+  final VoidCallback onSignOutTap;
 
   const AccountSyncCard({
     super.key,
     required this.primaryEmail,
+    this.displayName = '',
     required this.pendingSyncCount,
     required this.isSyncing,
     required this.walletCount,
     required this.txCount,
     required this.installmentCount,
     required this.onSyncTap,
-    required this.onGoogleConnectTap,
+    required this.onSignOutTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final hasPending = pendingSyncCount > 0;
-    final displayEmail =
-        primaryEmail.isNotEmpty ? primaryEmail : 'Mode Lokal (Belum Tertaut)';
-    final initial =
-        primaryEmail.isNotEmpty ? primaryEmail[0].toUpperCase() : 'D';
+    final titleText =
+        displayName.isNotEmpty ? displayName : 'Akun Google Terverifikasi';
+    final emailText =
+        primaryEmail.isNotEmpty ? primaryEmail : 'Terproteksi RLS';
+    final initial = primaryEmail.isNotEmpty
+        ? primaryEmail[0].toUpperCase()
+        : (displayName.isNotEmpty ? displayName[0].toUpperCase() : 'G');
 
     return Container(
       padding: const EdgeInsets.all(18),
@@ -71,14 +76,14 @@ class AccountSyncCard extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        const Flexible(
+                        Flexible(
                           child: Text(
-                            'DompetGua Cloud',
+                            titleText,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
+                            style: const TextStyle(
                               color: Colors.white,
-                              fontSize: 15,
+                              fontSize: 14,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
@@ -92,10 +97,10 @@ class AccountSyncCard extends StatelessWidget {
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: const Text(
-                            'PRO',
+                            'RLS AKTIF',
                             style: TextStyle(
                               color: AppColors.primary,
-                              fontSize: 9,
+                              fontSize: 8,
                               fontWeight: FontWeight.w900,
                             ),
                           ),
@@ -104,7 +109,7 @@ class AccountSyncCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      displayEmail,
+                      emailText,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -157,28 +162,6 @@ class AccountSyncCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.white,
-                backgroundColor: Colors.white.withValues(alpha: 0.06),
-                side: BorderSide(color: Colors.white.withValues(alpha: 0.16)),
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              onPressed: onGoogleConnectTap,
-              icon: const Icon(Icons.g_mobiledata_rounded,
-                  size: 22, color: AppColors.primary),
-              label: const Text(
-                'Tautkan Akun Google (Multi-Device Backup)',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-              ),
-            ),
-          ),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -188,6 +171,27 @@ class AccountSyncCard extends StatelessWidget {
               const SizedBox(width: 8),
               _statBadge('$installmentCount Cicilan'),
             ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.danger,
+                side:
+                    BorderSide(color: AppColors.danger.withValues(alpha: 0.45)),
+                padding: const EdgeInsets.symmetric(vertical: 9),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: onSignOutTap,
+              icon: const Icon(Icons.logout_rounded, size: 16),
+              label: const Text(
+                'Keluar dari Akun Google',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+            ),
           ),
         ],
       ),

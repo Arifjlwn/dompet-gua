@@ -125,6 +125,17 @@ jobs:
               ]:
                   if perm not in s:
                       s = s.replace("<application", f"{perm}\n    <application", 1)
+              deeplink = (
+                  '            <intent-filter>\n'
+                  '                <action android:name="android.intent.action.VIEW"/>\n'
+                  '                <category android:name="android.intent.category.DEFAULT"/>\n'
+                  '                <category android:name="android.intent.category.BROWSABLE"/>\n'
+                  '                <data android:scheme="id.dompetgua" android:host="login-callback"/>\n'
+                  '            </intent-filter>\n'
+                  '        </activity>'
+              )
+              if 'android:scheme="id.dompetgua"' not in s:
+                  s = s.replace("        </activity>", deeplink, 1)
               open(manifest, "w").write(s)
 
           settings_kts = "android/settings.gradle.kts"

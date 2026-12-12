@@ -8,8 +8,32 @@ class SettingsRepository {
   Future<AppSettingsModel> fetchSettings() async {
     await OfflineSyncService.flushQueue();
     try {
-      final res = await _client.from('app_settings').select().limit(1).single();
-      final map = JsonMap.from(res as Map);
+      final res = await _client.from('app_settings').select().limit(1).maybeSingle();
+      if (res != null) {
+        final map = JsonMap.from(res);
+        await OfflineSyncService.writeCacheMap(
+          OfflineSyncService.settingsCacheKey,
+          map,
+        );
+        return AppSettingsModel.fromJson(map);
+      }
+
+      // Buat pengaturan awal otomatis untuk pengguna baru Play Store
+      final user = _client.auth.currentUser;
+      final defaultEmails =
+          (user?.email != null && user!.email!.isNotEmpty) ? [user.email!] : <String>[];
+      final inserted = await _client
+          .from('app_settings')
+          .insert({
+            'payday_date': 28,
+            'side_income_target_pct': 30,
+            'weekly_divider': 4,
+            'reminder_days_before': 3,
+            'report_emails': defaultEmails,
+          })
+          .select()
+          .single();
+      final map = JsonMap.from(inserted);
       await OfflineSyncService.writeCacheMap(
         OfflineSyncService.settingsCacheKey,
         map,
@@ -34,20 +58,22 @@ class SettingsRepository {
     try {
       if (model.id == 'offline-default') {
         final existing =
-            await _client.from('app_settings').select('id').limit(1).single();
-        final realId = existing['id'] as String;
-        final res = await _client
-            .from('app_settings')
-            .update(updatePayload)
-            .eq('id', realId)
-            .select()
-            .single();
-        final map = JsonMap.from(res as Map);
-        await OfflineSyncService.writeCacheMap(
-          OfflineSyncService.settingsCacheKey,
-          map,
-        );
-        return AppSettingsModel.fromJson(map);
+            await _client.from('app_settings').select('id').limit(1).maybeSingle();
+        if (existing != null) {
+          final realId = existing['id'] as String;
+          final res = await _client
+              .from('app_settings')
+              .update(updatePayload)
+              .eq('id', realId)
+              .select()
+              .single();
+          final map = JsonMap.from(res);
+          await OfflineSyncService.writeCacheMap(
+            OfflineSyncService.settingsCacheKey,
+            map,
+          );
+          return AppSettingsModel.fromJson(map);
+        }
       }
 
       final res = await _client
@@ -56,7 +82,7 @@ class SettingsRepository {
           .eq('id', model.id)
           .select()
           .single();
-      final map = JsonMap.from(res as Map);
+      final map = JsonMap.from(res);
       await OfflineSyncService.writeCacheMap(
         OfflineSyncService.settingsCacheKey,
         map,

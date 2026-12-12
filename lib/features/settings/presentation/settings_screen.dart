@@ -7,6 +7,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/providers/offline_sync_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/cycle_date_helper.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../installments/providers/installment_provider.dart';
 import '../../transactions/providers/transaction_provider.dart';
 import '../../wallets/providers/wallet_provider.dart';
@@ -96,62 +97,44 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
-  void _showGoogleAuthRoadmapSheet() {
-    showModalBottomSheet<void>(
+  Future<void> _confirmSignOut() async {
+    final confirmed = await showDialog<bool>(
       context: context,
-      backgroundColor: AppColors.surface,
-      constraints: const BoxConstraints(maxWidth: 430),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(22),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Row(
-                children: [
-                  Icon(Icons.verified_user_rounded,
-                      color: AppColors.primary, size: 22),
-                  SizedBox(width: 8),
-                  Text(
-                    'Google Sign-In & Keamanan RLS',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              const Text(
-                'Persiapan rilis publik ke Google Play Store mencakup 3 lapisan keamanan utama:',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-              ),
-              const SizedBox(height: 12),
-              _bulletItem('Login 1-ketuk via Google OAuth 2.0 (Supabase Auth)'),
-              _bulletItem(
-                  'Isolasi data per pengguna via Row Level Security (user_id)'),
-              _bulletItem('Kunci PIN 6-Digit / Sidik Jari sebelum membuka saldo'),
-              const SizedBox(height: 18),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: AppColors.background,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                  ),
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Mengerti',
-                      style: TextStyle(fontWeight: FontWeight.w800)),
-                ),
-              ),
-            ],
-          ),
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Keluar dari Akun Google?',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        content: const Text(
+          'Cache lokal di perangkat ini akan dibersihkan. Data yang sudah tersinkron tetap aman di akun Google kamu.',
+          style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Keluar Akun',
+                style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ],
       ),
     );
+
+    if (confirmed != true) return;
+
+    await ref.read(authRepositoryProvider).signOut();
+    ref.invalidate(walletsProvider);
+    ref.invalidate(transactionsProvider);
+    ref.invalidate(installmentsProvider);
+    ref.invalidate(settingsProvider);
+
+    if (mounted) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    }
   }
 
   void _showLegalDialog(String title, String body) {
@@ -313,7 +296,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final daysLeft = CycleDateHelper.daysLeft(payday: previewPayday);
     final dateFmt = DateFormat('dd MMM');
 
-    // Sesuai rumus di OjolScreen: target Ojol = persentase dari cicilan 30 hari ke depan
     final limitDate = DateTime.now().add(const Duration(days: 30));
     final monthlyInstallment = installments
         .where((e) => e.status == 'unpaid' && e.dueDate.isBefore(limitDate))
@@ -321,7 +303,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final estimatedOjolTarget =
         ((monthlyInstallment * previewPct) / 100).round();
 
-    final primaryEmail = s.reportEmails.isNotEmpty ? s.reportEmails.first : '';
+    final authUser = ref.read(authRepositoryProvider).currentUser;
+    final userEmail = authUser?.email ??
+        (s.reportEmails.isNotEmpty ? s.reportEmails.first : '');
+    final userName =
+        (authUser?.userMetadata?['full_name'] as String?) ?? '';
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -338,7 +324,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 40),
             children: [
               AccountSyncCard(
-                primaryEmail: primaryEmail,
+                primaryEmail: userEmail,
+                displayName: userName,
                 pendingSyncCount: syncState.pendingCount,
                 isSyncing: syncState.isSyncing,
                 walletCount: wallets.length,
@@ -348,7 +335,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   await ref.read(offlineSyncProvider.notifier).syncNow();
                   ref.invalidate(settingsProvider);
                 },
-                onGoogleConnectTap: _showGoogleAuthRoadmapSheet,
+                onSignOutTap: _confirmSignOut,
               ),
               const SizedBox(height: 16),
 
@@ -635,24 +622,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _bulletItem(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('• ',
-              style: TextStyle(
-                  color: AppColors.primary, fontWeight: FontWeight.w800)),
-          Expanded(
-            child: Text(text,
-                style: const TextStyle(fontSize: 12, color: Colors.white)),
-          ),
-        ],
       ),
     );
   }

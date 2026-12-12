@@ -4,20 +4,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'core/constants/app_colors.dart';
 import 'core/constants/app_icons.dart';
+import 'core/services/app_update_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/utils/cycle_date_helper.dart';
 import 'core/widgets/app_svg_icon.dart';
 import 'core/widgets/dompet_gua_logo.dart';
-import 'core/services/app_update_service.dart';
 import 'features/analytics/presentation/analytics_screen.dart';
+import 'features/auth/presentation/maintenance_screen.dart';
+import 'features/auth/presentation/welcome_auth_screen.dart';
+import 'features/auth/presentation/widgets/system_announcement_banner.dart';
+import 'features/auth/providers/auth_provider.dart';
 import 'features/dashboard/presentation/dashboard_screen.dart';
 import 'features/installments/presentation/installments_screen.dart';
+import 'features/nfc/presentation/nfc_scanner_screen.dart';
 import 'features/ojol/presentation/ojol_screen.dart';
 import 'features/settings/models/app_settings_model.dart';
 import 'features/settings/presentation/settings_screen.dart';
 import 'features/settings/providers/settings_provider.dart';
 import 'features/transactions/presentation/add_transaction_sheet.dart';
-import 'features/nfc/presentation/nfc_scanner_screen.dart';
 
 class DompetGuaApp extends StatelessWidget {
   const DompetGuaApp({super.key});
@@ -46,7 +50,34 @@ class DompetGuaApp extends StatelessWidget {
           ),
         );
       },
-      home: const MainShell(),
+      home: const _AuthAndMaintenanceGate(),
+    );
+  }
+}
+
+class _AuthAndMaintenanceGate extends ConsumerWidget {
+  const _AuthAndMaintenanceGate();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sysStatus = ref.watch(systemStatusProvider).valueOrNull;
+    if (sysStatus != null && sysStatus.isMaintenance) {
+      return MaintenanceScreen(status: sysStatus);
+    }
+
+    final sessionAsync = ref.watch(authSessionProvider);
+    return sessionAsync.when(
+      loading: () => const Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(child: CircularProgressIndicator()),
+      ),
+      error: (_, __) => const WelcomeAuthScreen(),
+      data: (session) {
+        if (session == null) {
+          return const WelcomeAuthScreen();
+        }
+        return const MainShell();
+      },
     );
   }
 }
@@ -61,7 +92,8 @@ class MainShell extends ConsumerStatefulWidget {
 class _MainShellState extends ConsumerState<MainShell> {
   int _index = 0;
 
-  Widget _buildCycleHeader(AppSettingsModel s, DateFormat fmt, {bool isOfflineFallback = false}) {
+  Widget _buildCycleHeader(AppSettingsModel s, DateFormat fmt,
+      {bool isOfflineFallback = false}) {
     final c = CycleDateHelper.getCycle(payday: s.paydayDate);
     final left = CycleDateHelper.daysLeft(payday: s.paydayDate);
 
@@ -83,7 +115,8 @@ class _MainShellState extends ConsumerState<MainShell> {
               'Periode: ${fmt.format(c.start)} - ${fmt.format(c.end)}  •  $left hari gajian',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              style:
+                  const TextStyle(fontSize: 12, color: AppColors.textSecondary),
             ),
           ),
           if (isOfflineFallback) ...[
@@ -126,14 +159,16 @@ class _MainShellState extends ConsumerState<MainShell> {
               context,
               MaterialPageRoute(builder: (_) => const NfcScannerScreen()),
             ),
-            icon: const Icon(Icons.contactless_rounded, color: AppColors.primary),
+            icon:
+                const Icon(Icons.contactless_rounded, color: AppColors.primary),
           ),
           IconButton(
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => const SettingsScreen()),
             ),
-            icon: const AppSvgIcon(AppIcons.settings, color: AppColors.textPrimary),
+            icon: const AppSvgIcon(AppIcons.settings,
+                color: AppColors.textPrimary),
           ),
         ],
       ),
@@ -141,6 +176,7 @@ class _MainShellState extends ConsumerState<MainShell> {
         bottom: false,
         child: Column(
           children: [
+            const SystemAnnouncementBanner(),
             const AppUpdateBanner(),
             settingsAsync.when(
               loading: () => const LinearProgressIndicator(minHeight: 2),
@@ -179,7 +215,8 @@ class _MainShellState extends ConsumerState<MainShell> {
         backgroundColor: AppColors.primary,
         foregroundColor: AppColors.background,
         shape: const CircleBorder(),
-        child: const AppSvgIcon(AppIcons.plus, size: 26, color: AppColors.background),
+        child:
+            const AppSvgIcon(AppIcons.plus, size: 26, color: AppColors.background),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       bottomNavigationBar: BottomAppBar(
