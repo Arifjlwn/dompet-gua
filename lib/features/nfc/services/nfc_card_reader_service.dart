@@ -140,137 +140,109 @@ class NfcCardReaderService {
     String? matchedSource;
     final notes = <String>[];
 
-    // A. Uji READ RECORD (00 B2) dengan panjang Le spesifik sebelum Le=00 (mengatasi 6985)
-    const b2Targets = <({int p1, int p2, int le})>[
-      (p1: 0x01, p2: 0x04, le: 0x1D),
-      (p1: 0x01, p2: 0x04, le: 0x17),
-      (p1: 0x01, p2: 0x04, le: 0x10),
-      (p1: 0x01, p2: 0x04, le: 0x20),
-      (p1: 0x01, p2: 0x00, le: 0x1D),
-      (p1: 0x01, p2: 0x02, le: 0x1D),
-      (p1: 0x01, p2: 0x05, le: 0x1D),
-      (p1: 0x01, p2: 0x0C, le: 0x1D),
-      (p1: 0x01, p2: 0x14, le: 0x1D),
-      (p1: 0x01, p2: 0x1C, le: 0x1D),
-      (p1: 0x01, p2: 0x24, le: 0x1D),
+    // 1. Probe SELECT FILE (00 A4 dengan P1=0x02, 0x00, 0x01) sebelum READ RECORD (00 B2)
+    final candidateFids = <List<int>>[
+      for (int i = 0; i <= 0x10; i++) [0x00, i],
+      [0x01, 0x00], [0x01, 0x01], [0x01, 0x02], [0x01, 0x03],
+      [0x10, 0x00], [0x10, 0x01], [0x10, 0x02], [0x10, 0x03],
+      [0xEF, 0x01], [0xEF, 0x02], [0xEF, 0x03], [0xEF, 0x04],
     ];
 
-    for (final t in b2Targets) {
-      final res = await _sendAuto(isoDep, [0x00, 0xB2, t.p1, t.p2, t.le]);
-      final sw = _sw(res);
-      if (_isNonZeroOkData(res, minPayload: 10)) {
-        matchedSource = 'B2 P1=${_bHex(t.p1)} P2=${_bHex(t.p2)} Le=${_bHex(t.le)}';
-        rawRecords.add(res.sublist(0, res.length - 2));
-        for (int rec = 2; rec <= 20; rec++) {
-          final rn = await _sendAuto(isoDep, [0x00, 0xB2, rec, t.p2, t.le]);
-          if (!_isNonZeroOkData(rn, minPayload: 10)) break;
-          rawRecords.add(rn.sublist(0, rn.length - 2));
-        }
-        break;
-      } else if (sw != '6985' && sw != '6D00' && sw != 'EMPTY') {
-        notes.add('B2_${_bHex(t.p2)}_${_bHex(t.le)}:$sw');
-      }
-    }
+    for (final p1Sel in [0x02, 0x00, 0x01]) {
+      for (final fid in candidateFids) {
+        final s = await _sendAuto(isoDep, [0x00, 0xA4, p1Sel, 0x00, 0x02, fid[0], fid[1]]);
+        final swSel = _sw(s);
+        if (_isOk(s)) {
+          final fidHex = '${_bHex(fid[0])}${_bHex(fid[1])}';
+          notes.add('SEL_${_bHex(p1Sel)}_$fidHex:OK');
 
-    // B. Uji seluruh INS blok 0xB0..0xBF (termasuk odd INS seperti B1, B4, B6, B7, B9, BA..BF)
-    if (rawRecords.isEmpty) {
-      const candidateIns = [
-        0xB6, 0xB7, 0xB9, 0xB4, 0xB1, 0xB0, 0xBA, 0xBB, 0xBC, 0xBD, 0xBE, 0xBF,
-      ];
-      for (final ins in candidateIns) {
-        for (final p1 in [0x00, 0x01]) {
-          for (final le in [0x1D, 0x00, 0x10, 0x20, 0x3F]) {
-            final res = await _sendAuto(isoDep, [0x00, ins, p1, 0x00, le]);
-            final sw = _sw(res);
-            if (_isNonZeroOkData(res, minPayload: 10)) {
-              final firstBody = res.sublist(0, res.length - 2);
-              matchedSource = '00 ${_bHex(ins)} ${_bHex(p1)} 00 ${_bHex(le)}';
-              rawRecords.add(firstBody);
-              for (int rec = p1 + 1; rec <= 20; rec++) {
-                final rn = await _sendAuto(isoDep, [0x00, ins, rec, 0x00, le]);
+          // Coba baca record dari EF yang baru dipilih
+          for (final le in [0x00, 0x1D, 0x17, 0x10]) {
+            final r1 = await _sendAuto(isoDep, [0x00, 0xB2, 0x01, 0x04, le]);
+            if (_isNonZeroOkData(r1, minPayload: 10)) {
+              matchedSource = 'SEL($p1Sel,$fidHex) B2 Le=${_bHex(le)}';
+              rawRecords.add(r1.sublist(0, r1.length - 2));
+              for (int rec = 2; rec <= 20; rec++) {
+                final rn = await _sendAuto(isoDep, [0x00, 0xB2, rec, 0x04, le]);
                 if (!_isNonZeroOkData(rn, minPayload: 10)) break;
-                final body = rn.sublist(0, rn.length - 2);
-                if (_hex(body) == _hex(firstBody)) break;
-                rawRecords.add(body);
+                rawRecords.add(rn.sublist(0, rn.length - 2));
               }
               break;
             }
-            if (sw == '6D00' || sw == 'EMPTY') break;
-            notes.add('${_bHex(ins)}_${_bHex(p1)}_${_bHex(le)}:$sw');
-            if (sw != '6700' && sw != '6985' && sw != '6A86') break;
           }
           if (rawRecords.isNotEmpty) break;
-        }
-        if (rawRecords.isNotEmpty) break;
-      }
-    }
 
-    // C. Uji CLA = 0x80 & 0x90 (beberapa applet memakai CLA proprietary untuk log)
-    if (rawRecords.isEmpty) {
-      const claTargets = <({int cla, int ins, int p1, int p2, int le})>[
-        (cla: 0x80, ins: 0xB2, p1: 0x01, p2: 0x04, le: 0x00),
-        (cla: 0x80, ins: 0xB6, p1: 0x00, p2: 0x00, le: 0x00),
-        (cla: 0x80, ins: 0xB8, p1: 0x00, p2: 0x00, le: 0x00),
-        (cla: 0x80, ins: 0xCA, p1: 0x00, p2: 0x00, le: 0x00),
-        (cla: 0x90, ins: 0x32, p1: 0x03, p2: 0x00, le: 0x00),
-        (cla: 0x00, ins: 0xCA, p1: 0x00, p2: 0x00, le: 0x00),
-        (cla: 0x00, ins: 0xCA, p1: 0x9F, p2: 0x4F, le: 0x00),
-      ];
-      for (final t in claTargets) {
-        final res = await _sendAuto(isoDep, [t.cla, t.ins, t.p1, t.p2, t.le]);
-        final sw = _sw(res);
-        if (_isNonZeroOkData(res, minPayload: 10)) {
-          matchedSource = '${_bHex(t.cla)} ${_bHex(t.ins)} ${_bHex(t.p1)}${_bHex(t.p2)}';
-          rawRecords.add(res.sublist(0, res.length - 2));
-          break;
-        } else if (sw != '6D00' && sw != '6E00' && sw != 'EMPTY') {
-          notes.add('${_bHex(t.cla)}_${_bHex(t.ins)}:$sw');
-        }
-      }
-    }
-
-    // D. Cek 2PAY.SYS.DDF01 & AID sekunder di kartu
-    if (rawRecords.isEmpty) {
-      const extraAids = <({String name, List<int> aid})>[
-        (
-          name: '2PAY',
-          aid: [0x32, 0x50, 0x41, 0x59, 0x2E, 0x53, 0x59, 0x53, 0x2E, 0x44, 0x44, 0x46, 0x30, 0x31],
-        ),
-        (
-          name: 'AID2',
-          aid: [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02],
-        ),
-        (
-          name: 'AID3',
-          aid: [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03],
-        ),
-        (
-          name: 'NSICCS',
-          aid: [0xA0, 0x00, 0x00, 0x06, 0x02, 0x10, 0x10],
-        ),
-      ];
-      for (final item in extraAids) {
-        final sel = await _sendAuto(
-          isoDep,
-          [0x00, 0xA4, 0x04, 0x00, item.aid.length, ...item.aid],
-        );
-        if (_isOk(sel)) {
-          notes.add('${item.name}:OK(${_hex(sel)})');
-          final r1 = await _sendAuto(isoDep, [0x00, 0xB2, 0x01, 0x04, 0x00]);
-          if (_isNonZeroOkData(r1, minPayload: 10)) {
-            matchedSource = '${item.name} B2';
-            rawRecords.add(r1.sublist(0, r1.length - 2));
-            for (int rec = 2; rec <= 20; rec++) {
-              final rn = await _sendAuto(isoDep, [0x00, 0xB2, rec, 0x04, 0x00]);
-              if (!_isNonZeroOkData(rn, minPayload: 10)) break;
-              rawRecords.add(rn.sublist(0, rn.length - 2));
-            }
+          // Coba READ BINARY pada EF tersebut
+          final rb = await _sendAuto(isoDep, [0x00, 0xB0, 0x00, 0x00, 0x00]);
+          if (_isNonZeroOkData(rb, minPayload: 10)) {
+            matchedSource = 'SEL($p1Sel,$fidHex) B0';
+            rawRecords.add(rb.sublist(0, rb.length - 2));
             break;
           }
+        } else if (swSel != '6A82' && swSel != '6A86' && swSel != '6D00' && swSel != 'EMPTY') {
+          notes.add('SEL_${_bHex(p1Sel)}_${_bHex(fid[0])}${_bHex(fid[1])}:$swSel');
         }
       }
-      // Kembalikan state ke mainAid
-      await _sendAuto(isoDep, mainAid);
+      if (rawRecords.isNotEmpty) break;
+    }
+
+    // Kembalikan konteks ke AID utama
+    await _sendAuto(isoDep, mainAid);
+
+    // 2. Uji mode P2 berbeda pada 00 B2 (0x00..0x07)
+    if (rawRecords.isEmpty) {
+      for (int p2 = 0x00; p2 <= 0x07; p2++) {
+        final r = await _sendAuto(isoDep, [0x00, 0xB2, 0x01, p2, 0x00]);
+        final sw = _sw(r);
+        if (_isNonZeroOkData(r, minPayload: 10)) {
+          matchedSource = 'B2 01 ${_bHex(p2)}';
+          rawRecords.add(r.sublist(0, r.length - 2));
+          for (int rec = 2; rec <= 20; rec++) {
+            final rn = await _sendAuto(isoDep, [0x00, 0xB2, rec, p2, 0x00]);
+            if (!_isNonZeroOkData(rn, minPayload: 10)) break;
+            rawRecords.add(rn.sublist(0, rn.length - 2));
+          }
+          break;
+        } else if (sw != '6985' && sw != 'EMPTY') {
+          notes.add('B2_01_${_bHex(p2)}:$sw');
+        }
+      }
+    }
+
+    // 3. Uji READ BINARY berbasis SFI (00 B0 81..9E)
+    if (rawRecords.isEmpty) {
+      for (int sfi = 1; sfi <= 30; sfi++) {
+        final p1 = 0x80 | sfi;
+        final r = await _sendAuto(isoDep, [0x00, 0xB0, p1, 0x00, 0x00]);
+        final sw = _sw(r);
+        if (_isNonZeroOkData(r, minPayload: 10)) {
+          matchedSource = 'B0 SFI=$sfi';
+          rawRecords.add(r.sublist(0, r.length - 2));
+          break;
+        } else if (sw != '6985' && sw != '6A82' && sw != '6D00' && sw != 'EMPTY') {
+          notes.add('B0_${_bHex(p1)}:$sw');
+        }
+      }
+    }
+
+    // 4. Uji variasi P1/P2 pada B3 dan B8 (karena B3 & B8 terbukti aktif)
+    if (rawRecords.isEmpty) {
+      for (final p1 in [0x01, 0x02, 0x03]) {
+        final r3 = await _sendAuto(isoDep, [0x00, 0xB3, p1, 0x00, 0x00]);
+        if (_sw(r3) != '6A86' && _sw(r3) != 'EMPTY') {
+          notes.add('B3_${_bHex(p1)}00:${_sw(r3)}(L=${r3.length})');
+        }
+      }
+      for (final p2 in [0x03, 0x05, 0x08, 0x10]) {
+        final r8 = await _sendAuto(isoDep, [0x00, 0xB8, 0x00, p2, 0x00]);
+        if (_isNonZeroOkData(r8, minPayload: 10)) {
+          matchedSource = 'B8 00 ${_bHex(p2)}';
+          rawRecords.add(r8.sublist(0, r8.length - 2));
+          break;
+        } else if (_sw(r8) != '9000' && _sw(r8) != 'EMPTY') {
+          notes.add('B8_00_${_bHex(p2)}:${_sw(r8)}');
+        }
+      }
     }
 
     if (notes.isNotEmpty) {
@@ -312,7 +284,6 @@ class NfcCardReaderService {
   ) {
     if (rawRecords.isEmpty) return [];
 
-    // Pecah jika 1 respons berisi banyak record sekaligus (kelipatan 16/23/29/32 byte)
     final normalized = <Uint8List>[];
     if (rawRecords.length == 1 && rawRecords.first.length >= 46) {
       final blob = rawRecords.first;
@@ -363,7 +334,6 @@ class NfcCardReaderService {
   }) {
     if (data.length < 10) return null;
 
-    // Layout 1: [0]=type, [1..4]=LE amount, [5..8]=LE balanceAfter, [9..14]=ts, [15..]=terminal
     final type1 = data[0];
     final amt1 = _leInt(data, 1);
     final bal1 = data.length >= 9 ? _leInt(data, 5) : 0;
@@ -386,7 +356,6 @@ class NfcCardReaderService {
       );
     }
 
-    // Layout 2: [0..3]=ts, [4]=type, [5..8]=LE amount, [9..12]=LE balanceAfter, [13..]=terminal
     if (data.length >= 13) {
       final type2 = data[4];
       final amt2 = _leInt(data, 5);

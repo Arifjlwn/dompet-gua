@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
@@ -43,9 +46,11 @@ jobs:
 
       - name: Create .env from Secrets
         run: |
-          echo "SUPABASE_URL=${{ secrets.SUPABASE_URL }}" > .env
-          echo "SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}" >> .env
-          if [ -z "${{ secrets.SUPABASE_URL }}" ] || [ -z "${{ secrets.SUPABASE_ANON_KEY }}" ]; then
+          echo "SUPABASE_URL=\${{ secrets.SUPABASE_URL }}" > .env
+          echo "SUPABASE_ANON_KEY=\${{ secrets.SUPABASE_ANON_KEY }}" >> .env
+          echo "APP_BUILD_NUMBER=\${{ github.run_number }}" >> .env
+          echo "GITHUB_REPO=\${{ github.repository }}" >> .env
+          if [ -z "${{ secrets.SUPABASE_URL }}" ] \vert{}\vert{} [ -z "${{ secrets.SUPABASE_ANON_KEY }}" ]; then
             echo "::error::GitHub Secrets SUPABASE_URL atau SUPABASE_ANON_KEY masih kosong!"
             exit 1
           fi
@@ -68,7 +73,6 @@ jobs:
           import os, re
           from PIL import Image
 
-          # 1. Patch AndroidManifest.xml
           manifest = "android/app/src/main/AndroidManifest.xml"
           if os.path.exists(manifest):
               s = open(manifest).read()
@@ -81,7 +85,6 @@ jobs:
                       s = s.replace("<application", f"{perm}\n    <application", 1)
               open(manifest, "w").write(s)
 
-          # 2. Patch compileSdk >= 36 untuk semua plugin
           gradle_kts = "android/build.gradle.kts"
           if os.path.exists(gradle_kts):
               s = open(gradle_kts).read()
@@ -105,66 +108,73 @@ jobs:
                   )
                   open(gradle_kts, "w").write(s)
 
-          # 3. Generate Launcher Icon & Adaptive Icon langsung dari assets/icon/app_icon.png
           icon_path = "assets/icon/app_icon.png"
-          if not os.path.exists(icon_path):
-              raise FileNotFoundError("File assets/icon/app_icon.png tidak ditemukan di repo!")
+          if os.path.exists(icon_path):
+              src = Image.open(icon_path).convert("RGBA")
+              res_dir = "android/app/src/main/res"
 
-          src = Image.open(icon_path).convert("RGBA")
-          res_dir = "android/app/src/main/res"
+              legacy_sizes = {
+                  "mipmap-mdpi": 48,
+                  "mipmap-hdpi": 72,
+                  "mipmap-xhdpi": 96,
+                  "mipmap-xxhdpi": 144,
+                  "mipmap-xxxhdpi": 192,
+              }
+              for folder, sz in legacy_sizes.items():
+                  out_dir = os.path.join(res_dir, folder)
+                  os.makedirs(out_dir, exist_ok=True)
+                  src.resize((sz, sz), Image.LANCZOS).save(os.path.join(out_dir, "ic_launcher.png"))
 
-          legacy_sizes = {
-              "mipmap-mdpi": 48,
-              "mipmap-hdpi": 72,
-              "mipmap-xhdpi": 96,
-              "mipmap-xxhdpi": 144,
-              "mipmap-xxxhdpi": 192,
-          }
-          for folder, sz in legacy_sizes.items():
-              out_dir = os.path.join(res_dir, folder)
-              os.makedirs(out_dir, exist_ok=True)
-              src.resize((sz, sz), Image.LANCZOS).save(os.path.join(out_dir, "ic_launcher.png"))
+              fg_sizes = {
+                  "mipmap-mdpi": 108,
+                  "mipmap-hdpi": 162,
+                  "mipmap-xhdpi": 216,
+                  "mipmap-xxhdpi": 324,
+                  "mipmap-xxxhdpi": 432,
+              }
+              for folder, sz in fg_sizes.items():
+                  out_dir = os.path.join(res_dir, folder)
+                  os.makedirs(out_dir, exist_ok=True)
+                  canvas = Image.new("RGBA", (sz, sz), (9, 13, 22, 255))
+                  inner = int(sz * 0.72)
+                  resized = src.resize((inner, inner), Image.LANCZOS)
+                  offset = (sz - inner) // 2
+                  canvas.paste(resized, (offset, offset), resized)
+                  canvas.save(os.path.join(out_dir, "ic_launcher_foreground.png"))
 
-          fg_sizes = {
-              "mipmap-mdpi": 108,
-              "mipmap-hdpi": 162,
-              "mipmap-xhdpi": 216,
-              "mipmap-xxhdpi": 324,
-              "mipmap-xxxhdpi": 432,
-          }
-          for folder, sz in fg_sizes.items():
-              out_dir = os.path.join(res_dir, folder)
-              os.makedirs(out_dir, exist_ok=True)
-              canvas = Image.new("RGBA", (sz, sz), (9, 13, 22, 255))
-              inner = int(sz * 0.72)
-              resized = src.resize((inner, inner), Image.LANCZOS)
-              offset = (sz - inner) // 2
-              canvas.paste(resized, (offset, offset), resized)
-              canvas.save(os.path.join(out_dir, "ic_launcher_foreground.png"))
+              anydpi = os.path.join(res_dir, "mipmap-anydpi-v26")
+              os.makedirs(anydpi, exist_ok=True)
+              open(os.path.join(anydpi, "ic_launcher.xml"), "w").write(
+                  '<?xml version="1.0" encoding="utf-8"?>\n'
+                  '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+                  '    <background android:drawable="@color/ic_launcher_background"/>\n'
+                  '    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n'
+                  '</adaptive-icon>\n'
+              )
 
-          anydpi = os.path.join(res_dir, "mipmap-anydpi-v26")
-          os.makedirs(anydpi, exist_ok=True)
-          open(os.path.join(anydpi, "ic_launcher.xml"), "w").write(
-              '<?xml version="1.0" encoding="utf-8"?>\n'
-              '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
-              '    <background android:drawable="@color/ic_launcher_background"/>\n'
-              '    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n'
-              '</adaptive-icon>\n'
-          )
-
-          values_dir = os.path.join(res_dir, "values")
-          os.makedirs(values_dir, exist_ok=True)
-          open(os.path.join(values_dir, "ic_launcher_colors.xml"), "w").write(
-              '<?xml version="1.0" encoding="utf-8"?>\n'
-              '<resources>\n'
-              '    <color name="ic_launcher_background">#090D16</color>\n'
-              '</resources>\n'
-          )
-          print("Launcher icons & adaptive icons berhasil di-generate!")
+              values_dir = os.path.join(res_dir, "values")
+              os.makedirs(values_dir, exist_ok=True)
+              open(os.path.join(values_dir, "ic_launcher_colors.xml"), "w").write(
+                  '<?xml version="1.0" encoding="utf-8"?>\n'
+                  '<resources>\n'
+                  '    <color name="ic_launcher_background">#090D16</color>\n'
+                  '</resources>\n'
+              )
           EOF
 
       - name: Build Release APK
         run: flutter build apk --release
+
+      - name: Publish Direct OTA APK to GitHub Release
+        env:
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk DompetGua-latest.apk
+          printf '{"build":%s,"apk_url":"https://github.com/%s/releases/download/latest/DompetGua-latest.apk"}\n' \
+            "${{ github.run_number }}" "${{ github.repository }}" > version.json
+          gh release view latest >/dev/null 2>&1 || \
+            gh release create latest --title "DompetGua Latest Build" --notes "Auto-build dari branch main"
+          gh release upload latest DompetGua-latest.apk version.json --clobber
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v5

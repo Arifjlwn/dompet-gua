@@ -8,6 +8,7 @@ import 'core/theme/app_theme.dart';
 import 'core/utils/cycle_date_helper.dart';
 import 'core/widgets/app_svg_icon.dart';
 import 'core/widgets/dompet_gua_logo.dart';
+import 'core/services/app_update_service.dart';
 import 'features/analytics/presentation/analytics_screen.dart';
 import 'features/dashboard/presentation/dashboard_screen.dart';
 import 'features/installments/presentation/installments_screen.dart';
