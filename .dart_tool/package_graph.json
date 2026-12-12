@@ -14,6 +14,7 @@
         "flutter_svg",
         "google_fonts",
         "intl",
+        "material_ui",
         "nfc_manager",
         "shared_preferences",
         "supabase_flutter"
@@ -30,6 +31,13 @@
         "image",
         "path",
         "yaml"
+      ]
+    },
+    {
+      "name": "material_ui",
+      "version": "0.0.1",
+      "dependencies": [
+        "flutter"
       ]
     },
     {
@@ -152,6 +160,15 @@
       "name": "path",
       "version": "1.9.1",
       "dependencies": []
+    },
+    {
+      "name": "image",
+      "version": "3.3.0",
+      "dependencies": [
+        "archive",
+        "meta",
+        "xml"
+      ]
     },
     {
       "name": "args",
@@ -369,101 +386,6 @@
       ]
     },
     {
-      "name": "yet_another_json_isolate",
-      "version": "2.1.2",
-      "dependencies": [
-        "async"
-      ]
-    },
-    {
-      "name": "storage_client",
-      "version": "2.8.1",
-      "dependencies": [
-        "http",
-        "logging",
-        "meta",
-        "mime",
-        "supabase_common"
-      ]
-    },
-    {
-      "name": "realtime_client",
-      "version": "2.13.2",
-      "dependencies": [
-        "collection",
-        "http",
-        "logging",
-        "meta",
-        "supabase_common",
-        "web_socket_channel"
-      ]
-    },
-    {
-      "name": "postgrest",
-      "version": "2.9.2",
-      "dependencies": [
-        "http",
-        "logging",
-        "meta",
-        "supabase_common",
-        "yet_another_json_isolate"
-      ]
-    },
-    {
-      "name": "gotrue",
-      "version": "2.27.3",
-      "dependencies": [
-        "collection",
-        "crypto",
-        "dart_jsonwebtoken",
-        "http",
-        "logging",
-        "meta",
-        "supabase_common",
-        "web"
-      ]
-    },
-    {
-      "name": "functions_client",
-      "version": "2.7.2",
-      "dependencies": [
-        "http",
-        "logging",
-        "supabase_common",
-        "yet_another_json_isolate"
-      ]
-    },
-    {
-      "name": "mime",
-      "version": "2.1.0",
-      "dependencies": []
-    },
-    {
-      "name": "web_socket_channel",
-      "version": "3.0.3",
-      "dependencies": [
-        "async",
-        "crypto",
-        "stream_channel",
-        "web",
-        "web_socket"
-      ]
-    },
-    {
-      "name": "collection",
-      "version": "1.19.1",
-      "dependencies": []
-    },
-    {
-      "name": "dart_jsonwebtoken",
-      "version": "3.4.1",
-      "dependencies": [
-        "clock",
-        "convert",
-        "pointycastle"
-      ]
-    },
-    {
       "name": "state_notifier",
       "version": "1.0.0",
       "dependencies": [
@@ -481,11 +403,9 @@
       ]
     },
     {
-      "name": "stack_trace",
-      "version": "1.12.2",
-      "dependencies": [
-        "path"
-      ]
+      "name": "collection",
+      "version": "1.19.1",
+      "dependencies": []
     },
     {
       "name": "sky_engine",
@@ -530,6 +450,23 @@
         "collection",
         "path",
         "term_glyph"
+      ]
+    },
+    {
+      "name": "xml",
+      "version": "6.6.1",
+      "dependencies": [
+        "collection",
+        "meta",
+        "petitparser"
+      ]
+    },
+    {
+      "name": "archive",
+      "version": "3.6.1",
+      "dependencies": [
+        "crypto",
+        "path"
       ]
     },
     {
@@ -727,6 +664,71 @@
       ]
     },
     {
+      "name": "yet_another_json_isolate",
+      "version": "2.1.2",
+      "dependencies": [
+        "async"
+      ]
+    },
+    {
+      "name": "storage_client",
+      "version": "2.8.1",
+      "dependencies": [
+        "http",
+        "logging",
+        "meta",
+        "mime",
+        "supabase_common"
+      ]
+    },
+    {
+      "name": "realtime_client",
+      "version": "2.13.2",
+      "dependencies": [
+        "collection",
+        "http",
+        "logging",
+        "meta",
+        "supabase_common",
+        "web_socket_channel"
+      ]
+    },
+    {
+      "name": "postgrest",
+      "version": "2.9.2",
+      "dependencies": [
+        "http",
+        "logging",
+        "meta",
+        "supabase_common",
+        "yet_another_json_isolate"
+      ]
+    },
+    {
+      "name": "gotrue",
+      "version": "2.27.3",
+      "dependencies": [
+        "collection",
+        "crypto",
+        "dart_jsonwebtoken",
+        "http",
+        "logging",
+        "meta",
+        "supabase_common",
+        "web"
+      ]
+    },
+    {
+      "name": "functions_client",
+      "version": "2.7.2",
+      "dependencies": [
+        "http",
+        "logging",
+        "supabase_common",
+        "yet_another_json_isolate"
+      ]
+    },
+    {
       "name": "json_annotation",
       "version": "4.12.0",
       "dependencies": [
@@ -760,38 +762,24 @@
       ]
     },
     {
-      "name": "web_socket",
-      "version": "1.0.1",
+      "name": "stack_trace",
+      "version": "1.12.2",
       "dependencies": [
-        "web"
-      ]
-    },
-    {
-      "name": "stream_channel",
-      "version": "2.1.4",
-      "dependencies": [
-        "async"
-      ]
-    },
-    {
-      "name": "pointycastle",
-      "version": "4.0.0",
-      "dependencies": [
-        "collection",
-        "convert"
-      ]
-    },
-    {
-      "name": "convert",
-      "version": "3.1.2",
-      "dependencies": [
-        "typed_data"
+        "path"
       ]
     },
     {
       "name": "term_glyph",
       "version": "1.2.2",
       "dependencies": []
+    },
+    {
+      "name": "petitparser",
+      "version": "7.3.0",
+      "dependencies": [
+        "collection",
+        "meta"
+      ]
     },
     {
       "name": "platform",
@@ -866,6 +854,31 @@
       ]
     },
     {
+      "name": "mime",
+      "version": "2.1.0",
+      "dependencies": []
+    },
+    {
+      "name": "web_socket_channel",
+      "version": "3.0.3",
+      "dependencies": [
+        "async",
+        "crypto",
+        "stream_channel",
+        "web",
+        "web_socket"
+      ]
+    },
+    {
+      "name": "dart_jsonwebtoken",
+      "version": "3.4.1",
+      "dependencies": [
+        "clock",
+        "convert",
+        "pointycastle"
+      ]
+    },
+    {
       "name": "record_use",
       "version": "1.1.1",
       "dependencies": [
@@ -875,37 +888,32 @@
       ]
     },
     {
-      "name": "image",
-      "version": "3.3.0",
+      "name": "web_socket",
+      "version": "1.0.1",
       "dependencies": [
-        "archive",
-        "meta",
-        "xml"
+        "web"
       ]
     },
     {
-      "name": "xml",
-      "version": "6.6.1",
+      "name": "stream_channel",
+      "version": "2.1.4",
+      "dependencies": [
+        "async"
+      ]
+    },
+    {
+      "name": "pointycastle",
+      "version": "4.0.0",
       "dependencies": [
         "collection",
-        "meta",
-        "petitparser"
+        "convert"
       ]
     },
     {
-      "name": "petitparser",
-      "version": "7.3.0",
+      "name": "convert",
+      "version": "3.1.2",
       "dependencies": [
-        "collection",
-        "meta"
-      ]
-    },
-    {
-      "name": "archive",
-      "version": "3.6.1",
-      "dependencies": [
-        "crypto",
-        "path"
+        "typed_data"
       ]
     }
   ],

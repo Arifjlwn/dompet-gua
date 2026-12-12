@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
-import '../../../core/providers/credit_limit_provider.dart';
 import '../../../core/providers/custom_presets_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/widgets/amount_calculator_field.dart';
@@ -247,7 +246,6 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
             );
 
         if (fromWallet.isCredit && _type == 'expense') {
-          final meta = ref.read(creditLimitProvider)[fromWallet.id];
           final monthly = (amount / _creditTenor).ceil();
           final contractTitle = rawNote.isEmpty
               ? '${fromWallet.name} ($_selectedCategory)'
@@ -257,7 +255,7 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
                 title: contractTitle,
                 monthlyAmount: monthly,
                 tenor: _creditTenor,
-                dueDay: meta?.dueDay ?? 10,
+                dueDay: fromWallet.dueDay,
                 startNextMonth: true,
               );
         }

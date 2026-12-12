@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
-import '../../../core/providers/credit_limit_provider.dart';
 import '../../../core/utils/nfc_card_reader.dart';
 import '../models/wallet_model.dart';
 import '../providers/wallet_provider.dart';
@@ -62,14 +61,13 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
   void initState() {
     super.initState();
     if (widget.existing != null) {
-      _nameCtrl.text = widget.existing!.name;
-      _balanceCtrl.text =
-          _ThousandsSeparatorFormatter.formatNumber(widget.existing!.balance);
-      _type = widget.existing!.walletType;
-      final meta = ref.read(creditLimitProvider)[widget.existing!.id];
-      final maxLim = meta?.maxLimit ?? widget.existing!.balance;
-      _maxLimitCtrl.text = _ThousandsSeparatorFormatter.formatNumber(maxLim);
-      _dueDayCtrl.text = '${meta?.dueDay ?? 10}';
+      final w = widget.existing!;
+      _nameCtrl.text = w.name;
+      _balanceCtrl.text = _ThousandsSeparatorFormatter.formatNumber(w.balance);
+      _type = w.walletType;
+      _maxLimitCtrl.text =
+          _ThousandsSeparatorFormatter.formatNumber(w.effectiveMaxLimit);
+      _dueDayCtrl.text = '${w.dueDay}';
     }
   }
 
@@ -118,7 +116,9 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
     final name = _nameCtrl.text.trim();
     final balance = _ThousandsSeparatorFormatter.parseNumber(_balanceCtrl.text);
     final rawMax = _ThousandsSeparatorFormatter.parseNumber(_maxLimitCtrl.text);
-    final maxLimit = rawMax > 0 ? rawMax : balance;
+    final maxLimit = _type == 'credit'
+        ? ((rawMax < balance ? balance : rawMax))
+        : 0;
     final dueDay = (int.tryParse(_dueDayCtrl.text.trim()) ?? 10).clamp(1, 31);
 
     if (name.isEmpty) {
@@ -132,33 +132,24 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
     });
 
     try {
-      String walletId;
       if (widget.existing == null) {
-        walletId = await ref.read(walletsProvider.notifier).addWallet(
+        await ref.read(walletsProvider.notifier).addWallet(
               name: name,
               type: _type,
               balance: balance,
+              creditLimit: maxLimit,
+              dueDay: dueDay,
             );
       } else {
-        walletId = widget.existing!.id;
         await ref.read(walletsProvider.notifier).editWallet(
-              id: walletId,
+              id: widget.existing!.id,
               name: name,
               type: _type,
               balance: balance,
+              creditLimit: maxLimit,
+              dueDay: dueDay,
             );
       }
-
-      if (_type == 'credit') {
-        await ref.read(creditLimitProvider.notifier).setMeta(
-              walletId,
-              CreditCardMeta(
-                maxLimit: maxLimit < balance ? balance : maxLimit,
-                dueDay: dueDay,
-              ),
-            );
-      }
-
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
@@ -208,7 +199,7 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                     child: Text('Kartu NFC (e-Money, Flazz, TapCash, Brizzi)')),
                 DropdownMenuItem(
                     value: 'credit',
-                    child: Text('Kartu Kredit & PayLater (SPayLater, Kredivo, Visa)')),
+                    child: Text('Kartu Kredit & PayLater (SPayLater, SPinjam, Kredivo)')),
                 DropdownMenuItem(
                     value: 'cash', child: Text('Uang Tunai / Cash')),
               ],
@@ -266,7 +257,7 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
               controller: _nameCtrl,
               textCapitalization: TextCapitalization.words,
               decoration: _dec(isCredit
-                  ? 'Nama Kartu / PayLater (contoh: SPayLater, Kredivo, BCA Visa)'
+                  ? 'Nama Kartu / PayLater (contoh: SPayLater, SPinjam, BCA Visa)'
                   : 'Nama Dompet / Kartu (contoh: BCA Utama, e-Money)'),
             ),
             const SizedBox(height: 12),

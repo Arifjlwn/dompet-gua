@@ -1,0 +1,205 @@
+import 'dart:convert';
+import 'dart:math';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+typedef JsonMap = Map<String, dynamic>;
+typedef JsonList = List<JsonMap>;
+
+class OfflineSyncService {
+  static const _queueKey = 'dompetgua_offline_queue_v1';
+  static const walletsCacheKey = 'dompetgua_cache_wallets_v1';
+  static const transactionsCacheKey = 'dompetgua_cache_transactions_v1';
+  static const installmentsCacheKey = 'dompetgua_cache_installments_v1';
+
+  static final _rng = Random.secure();
+
+  static String generateUuid() {
+    String hex(int len) => List.generate(
+          len,
+          (_) => _rng.nextInt(16).toRadixString(16),
+        ).join();
+    final variant = (8 + _rng.nextInt(4)).toRadixString(16);
+    return '${hex(8)}-${hex(4)}-4${hex(3)}-$variant${hex(3)}-${hex(12)}';
+  }
+
+  static bool isNetworkError(Object e) {
+    if (e is PostgrestException) {
+      if (e.code != null && e.code!.isNotEmpty) return false;
+    }
+    final msg = e.toString().toLowerCase();
+    return msg.contains('socketexception') ||
+        msg.contains('failed host lookup') ||
+        msg.contains('clientexception') ||
+        msg.contains('connection refused') ||
+        msg.contains('connection reset') ||
+        msg.contains('network is unreachable') ||
+        msg.contains('timeout') ||
+        msg.contains('xmlhttprequest') ||
+        msg.contains('fetch');
+  }
+
+  static Future<JsonList> readCacheList(String key) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(key);
+      if (raw == null || raw.isEmpty) return [];
+      final decoded = jsonDecode(raw) as List;
+      return [
+        for (final item in decoded) JsonMap.from(item as Map),
+      ];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> writeCacheList(String key, JsonList rows) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(key, jsonEncode(rows));
+    } catch (_) {}
+  }
+
+  static Future<JsonList> getQueue() async {
+    return readCacheList(_queueKey);
+  }
+
+  static Future<int> getPendingCount() async {
+    final q = await getQueue();
+    return q.length;
+  }
+
+  static Future<void> enqueue(String action, JsonMap payload) async {
+    final q = await getQueue();
+    q.add({
+      'id': generateUuid(),
+      'action': action,
+      'payload': payload,
+      'queued_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    await writeCacheList(_queueKey, q);
+  }
+
+  static Future<int> flushQueue() async {
+    final q = await getQueue();
+    if (q.isEmpty) return 0;
+
+    final client = Supabase.instance.client;
+    final remaining = JsonList.from(q);
+    int syncedCount = 0;
+
+    for (final item in q) {
+      final action = item['action'] as String;
+      final payload = JsonMap.from(item['payload'] as Map);
+      try {
+        await _executeRemoteAction(client, action, payload);
+        remaining.removeWhere((e) => e['id'] == item['id']);
+        syncedCount++;
+      } catch (e) {
+        if (isNetworkError(e)) {
+          break; // Masih offline, hentikan sementara dan coba lagi nanti
+        }
+        // Jika konflik duplikat (sudah masuk server), buang dari antrean
+        remaining.removeWhere((e) => e['id'] == item['id']);
+      }
+    }
+
+    await writeCacheList(_queueKey, remaining);
+    return syncedCount;
+  }
+
+  static Future<void> _executeRemoteAction(
+    SupabaseClient client,
+    String action,
+    JsonMap p,
+  ) async {
+    switch (action) {
+      case 'wallet_create':
+        await client.from('wallets').upsert({
+          'id': p['id'],
+          'name': p['name'],
+          'wallet_type': p['wallet_type'],
+          'balance': p['balance'],
+          'credit_limit': p['credit_limit'] ?? 0,
+          'due_day': p['due_day'] ?? 10,
+        });
+        break;
+      case 'wallet_update':
+        await client.from('wallets').update({
+          'name': p['name'],
+          'wallet_type': p['wallet_type'],
+          'balance': p['balance'],
+          'credit_limit': p['credit_limit'] ?? 0,
+          'due_day': p['due_day'] ?? 10,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        }).eq('id', p['id']);
+        break;
+      case 'wallet_adjust_balance':
+        await client.from('wallets').update({
+          'balance': p['balance'],
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        }).eq('id', p['id']);
+        break;
+      case 'wallet_archive':
+        await client.from('wallets').update({
+          'is_archived': true,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        }).eq('id', p['id']);
+        break;
+      case 'tx_create':
+        await client.from('transactions').upsert({
+          'id': p['id'],
+          'wallet_id': p['wallet_id'],
+          'type': p['type'],
+          'amount': p['amount'],
+          'note': p['note'],
+          'created_at': p['created_at'],
+        });
+        break;
+      case 'tx_update':
+        await client.from('transactions').update({
+          'wallet_id': p['wallet_id'],
+          'type': p['type'],
+          'amount': p['amount'],
+          'note': p['note'],
+          'created_at': p['created_at'],
+        }).eq('id', p['id']);
+        break;
+      case 'tx_delete':
+        await client.from('transactions').delete().eq('id', p['id']);
+        break;
+      case 'inst_create_contract':
+        await client.from('installment_contracts').upsert({
+          'id': p['contract_id'],
+          'title': p['title'],
+          'monthly_amount': p['monthly_amount'],
+          'total_tenor': p['total_tenor'],
+          'due_day': p['due_day'],
+        });
+        final rawSchedules = p['schedules'] as List;
+        final schedules = [
+          for (final s in rawSchedules) JsonMap.from(s as Map),
+        ];
+        if (schedules.isNotEmpty) {
+          await client.from('installment_schedules').upsert(schedules);
+        }
+        break;
+      case 'inst_mark_paid':
+        await client.from('installment_schedules').update({
+          'status': 'paid',
+          'paid_at': p['paid_at'],
+        }).eq('id', p['id']);
+        break;
+      case 'inst_delete_contract':
+        await client
+            .from('installment_schedules')
+            .delete()
+            .eq('contract_id', p['contract_id']);
+        await client
+            .from('installment_contracts')
+            .delete()
+            .eq('id', p['contract_id']);
+        break;
+    }
+  }
+}

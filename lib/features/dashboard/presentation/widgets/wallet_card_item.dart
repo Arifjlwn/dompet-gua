@@ -1,12 +1,10 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/providers/credit_limit_provider.dart';
 import '../../../../core/theme/card_brand_theme.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../wallets/models/wallet_model.dart';
 
-class WalletCardItem extends ConsumerWidget {
+class WalletCardItem extends StatelessWidget {
   final WalletModel wallet;
   final bool isSelected;
   final VoidCallback onTap;
@@ -34,14 +32,12 @@ class WalletCardItem extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final config = CardBrandConfig.resolve(wallet.name, wallet.walletType);
     final showChip = wallet.walletType == 'bank' ||
         wallet.walletType == 'nfc_card' ||
         wallet.isCredit;
-    final meta =
-        wallet.isCredit ? ref.watch(creditLimitProvider)[wallet.id] : null;
-    final maxLimit = meta?.maxLimit ?? wallet.balance;
+    final maxLimit = wallet.effectiveMaxLimit;
     final ratio = (wallet.isCredit && maxLimit > 0)
         ? (wallet.balance / maxLimit).clamp(0.0, 1.0)
         : 1.0;
@@ -153,7 +149,7 @@ class WalletCardItem extends ConsumerWidget {
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
-                              'TEMPO TGL ${meta?.dueDay ?? 10}',
+                              'TEMPO TGL ${wallet.dueDay}',
                               style: const TextStyle(
                                 color: Color(0xFFFDE047),
                                 fontSize: 8,

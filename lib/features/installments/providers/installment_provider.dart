@@ -36,6 +36,56 @@ class InstallmentsNotifier
     ref.invalidateSelf();
   }
 
+  Future<void> addCustomInstallment({
+    required String title,
+    required List<int> monthlyAmounts,
+    required int dueDay,
+    bool startNextMonth = false,
+  }) async {
+    await ref.read(installmentRepositoryProvider).createCustomSchedulesContract(
+          title: title,
+          monthlyAmounts: monthlyAmounts,
+          dueDay: dueDay,
+          startNextMonth: startNextMonth,
+        );
+    ref.invalidateSelf();
+  }
+
+  Future<void> disburseLoan({
+    required String title,
+    required int disbursedAmount,
+    required WalletModel targetWallet,
+    required List<int> monthlyAmounts,
+    required int dueDay,
+    bool startNextMonth = true,
+    WalletModel? creditLimitWallet,
+    int? limitUsedAmount,
+  }) async {
+    await ref.read(transactionsProvider.notifier).addTransaction(
+          walletId: targetWallet.id,
+          currentWalletBalance: targetWallet.balance,
+          type: 'income',
+          amount: disbursedAmount,
+          note: '[Pinjaman Cair] $title',
+        );
+
+    if (creditLimitWallet != null && (limitUsedAmount ?? disbursedAmount) > 0) {
+      final used = limitUsedAmount ?? disbursedAmount;
+      final nextLimit = (creditLimitWallet.balance - used).clamp(0, 1 << 60);
+      await ref
+          .read(walletsProvider.notifier)
+          .adjustBalance(creditLimitWallet.id, nextLimit);
+    }
+
+    await ref.read(installmentRepositoryProvider).createCustomSchedulesContract(
+          title: title,
+          monthlyAmounts: monthlyAmounts,
+          dueDay: dueDay,
+          startNextMonth: startNextMonth,
+        );
+    ref.invalidateSelf();
+  }
+
   Future<void> markPaid(
     String scheduleId, {
     WalletModel? restoreCreditWallet,

@@ -1,5 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/providers/offline_sync_provider.dart';
 import '../../wallets/models/wallet_model.dart';
 import '../../wallets/providers/wallet_provider.dart';
 import '../models/transaction_model.dart';
@@ -40,6 +40,7 @@ class TransactionsNotifier extends AsyncNotifier<List<TransactionModel>> {
         .adjustBalance(walletId, currentWalletBalance + delta);
 
     ref.invalidateSelf();
+    ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
   Future<void> updateTransaction({
@@ -53,13 +54,14 @@ class TransactionsNotifier extends AsyncNotifier<List<TransactionModel>> {
   }) async {
     int signed(String type, int amt) => type == 'expense' ? -amt : amt;
 
-    await Supabase.instance.client.from('transactions').update({
-      'wallet_id': newWalletId,
-      'type': newType,
-      'amount': newAmount,
-      'note': newNote,
-      'created_at': newCreatedAt.toUtc().toIso8601String(),
-    }).eq('id', oldTx.id);
+    await ref.read(transactionRepositoryProvider).updateTransaction(
+          id: oldTx.id,
+          walletId: newWalletId,
+          type: newType,
+          amount: newAmount,
+          note: newNote,
+          createdAt: newCreatedAt,
+        );
 
     final walletNotifier = ref.read(walletsProvider.notifier);
 
@@ -89,6 +91,7 @@ class TransactionsNotifier extends AsyncNotifier<List<TransactionModel>> {
     }
 
     ref.invalidateSelf();
+    ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
   Future<void> transferBetweenWallets({
@@ -121,17 +124,19 @@ class TransactionsNotifier extends AsyncNotifier<List<TransactionModel>> {
     await walletNotifier.adjustBalance(toWallet.id, toWallet.balance + amount);
 
     ref.invalidateSelf();
+    ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
   Future<void> deleteTransaction(
     TransactionModel tx,
     int currentWalletBalance,
   ) async {
-    await Supabase.instance.client.from('transactions').delete().eq('id', tx.id);
+    await ref.read(transactionRepositoryProvider).deleteTransaction(tx.id);
     final refundDelta = tx.type == 'expense' ? tx.amount : -tx.amount;
     await ref
         .read(walletsProvider.notifier)
         .adjustBalance(tx.walletId, currentWalletBalance + refundDelta);
     ref.invalidateSelf();
+    ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 }

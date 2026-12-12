@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/providers/credit_limit_provider.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../wallets/models/wallet_model.dart';
 import '../../../wallets/presentation/add_wallet_sheet.dart';
@@ -85,7 +84,7 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
               const SizedBox(height: 4),
               Text(
                 w.isCredit
-                    ? 'Sisa Limit: ${CurrencyFormatter.format(w.balance)}'
+                    ? 'Sisa Limit: ${CurrencyFormatter.format(w.balance)} / ${CurrencyFormatter.format(w.effectiveMaxLimit)}'
                     : CurrencyFormatter.format(w.balance),
                 style: const TextStyle(
                     color: AppColors.textSecondary, fontSize: 12),
@@ -135,7 +134,6 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
                 onTap: () async {
                   Navigator.pop(ctx);
                   if (isSelected) widget.onWalletSelected?.call(null);
-                  await ref.read(creditLimitProvider.notifier).removeMeta(w.id);
                   await ref.read(walletsProvider.notifier).deleteWallet(w.id);
                 },
               ),

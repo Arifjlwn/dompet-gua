@@ -10,6 +10,8 @@ enum CardBrand {
   seabank,
   shopeepay,
   spaylater,
+  spinjam,
+  seabankPinjam,
   bni,
   tapcash,
   bri,
@@ -111,6 +113,25 @@ class CardBrandConfig {
         accentGlow: Color(0xFFFDBA74),
         displayTag: 'ShopeePay',
         svgAsset: 'assets/logos/shopeepay.svg',
+      );
+    }
+    if (lower.contains('spinjam') || lower.contains('shopee pinjam')) {
+      return const CardBrandConfig(
+        brand: CardBrand.spinjam,
+        gradient: [Color(0xFFF97316), Color(0xFFB45309), Color(0xFF1C130D)],
+        accentGlow: Color(0xFFFDE047),
+        displayTag: 'SPinjam',
+        svgAsset: 'assets/logos/spinjam.svg',
+      );
+    }
+    if (lower.contains('seabank pinjam') ||
+        (lower.contains('seabank') && lower.contains('pinjam'))) {
+      return const CardBrandConfig(
+        brand: CardBrand.seabankPinjam,
+        gradient: [Color(0xFFEA580C), Color(0xFF9A3412), Color(0xFF1E130C)],
+        accentGlow: Color(0xFFFDE047),
+        displayTag: 'SeaBank Pinjam',
+        svgAsset: 'assets/logos/seabank_pinjam.svg',
       );
     }
     if (lower.contains('seabank') || lower.contains('shopee')) {
@@ -408,6 +429,8 @@ class CardWatermarkPainter extends CustomPainter {
         break;
       case CardBrand.mandiri:
       case CardBrand.emoney:
+      case CardBrand.spinjam:
+      case CardBrand.seabankPinjam:
       case CardBrand.seabank:
       case CardBrand.shopeepay:
       case CardBrand.spaylater:

@@ -10849,6 +10849,7 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
 --------------------------------------------------------------------------------
 google_fonts
 listen
+material_ui
 path_provider
 path_provider_android
 path_provider_foundation
