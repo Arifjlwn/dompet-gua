@@ -5,6 +5,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/utils/cycle_date_helper.dart';
 import '../../settings/providers/settings_provider.dart';
+import '../../wallets/models/wallet_model.dart';
 import '../../wallets/providers/wallet_provider.dart';
 import '../providers/transaction_provider.dart';
 import 'widgets/mutation_cashflow_card.dart';
@@ -28,11 +29,29 @@ class MutationHistoryScreen extends ConsumerStatefulWidget {
 
 class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
   late String? _selectedWalletId = widget.initialWalletId;
+  late String _selectedCategory =
+      widget.initialWalletId == null ? widget.initialCategory : 'all';
   String _txFilter = 'all';
   String _datePreset = 'all';
   DateTimeRange? _customRange;
   String _searchQuery = '';
   bool _showSearch = false;
+
+  String _walletFilterLabel(WalletModel? selectedWallet, AppStrings tr) {
+    if (selectedWallet != null) return selectedWallet.name;
+    switch (_selectedCategory) {
+      case 'bank_cash':
+        return tr.catBankCash;
+      case 'ewallet':
+        return tr.catEwallet;
+      case 'nfc_card':
+        return tr.catNfc;
+      case 'credit':
+        return tr.catCredit;
+      default:
+        return tr.allAccountsLabel;
+    }
+  }
 
   String _datePresetTitle(AppStrings tr) {
     switch (_datePreset) {
@@ -74,15 +93,16 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
 
       if (_selectedWalletId != null) {
         if (t.walletId != _selectedWalletId) return false;
-      } else if (widget.initialCategory != 'all') {
+      } else if (_selectedCategory != 'all') {
         final matchCat = wallet != null &&
-            ((widget.initialCategory == 'bank_cash' &&
+            ((_selectedCategory == 'bank_cash' &&
                     (wallet.walletType == 'bank' ||
                         wallet.walletType == 'cash')) ||
-                (widget.initialCategory == 'ewallet' &&
+                (_selectedCategory == 'ewallet' &&
                     wallet.walletType == 'ewallet') ||
-                (widget.initialCategory == 'nfc_card' &&
-                    wallet.walletType == 'nfc_card'));
+                (_selectedCategory == 'nfc_card' &&
+                    wallet.walletType == 'nfc_card') ||
+                (_selectedCategory == 'credit' && wallet.isCredit));
         if (!matchCat) return false;
       }
 
@@ -188,15 +208,18 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                   Expanded(
                     child: MutationFilterSelectorButton(
                       icon: Icons.account_balance_wallet_outlined,
-                      label: selectedWallet?.name ?? tr.allAccountsLabel,
-                      active: selectedWallet != null,
+                      label: _walletFilterLabel(selectedWallet, tr),
+                      active:
+                          selectedWallet != null || _selectedCategory != 'all',
                       onTap: () => showMutationWalletPicker(
                         context: context,
                         wallets: wallets,
                         selectedWalletId: _selectedWalletId,
                         tr: tr,
-                        onSelected: (id) =>
-                            setState(() => _selectedWalletId = id),
+                        onSelected: (id) => setState(() {
+                          _selectedWalletId = id;
+                          _selectedCategory = 'all';
+                        }),
                       ),
                     ),
                   ),
