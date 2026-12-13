@@ -348,52 +348,113 @@ class _MainShellState extends ConsumerState<MainShell> {
     _exitToastTimer = Timer(const Duration(seconds: 2), _removeExitToast);
   }
 
-  Widget _buildCycleHeader(AppSettingsModel s, DateFormat fmt, AppStrings tr,
-      {bool isOfflineFallback = false}) {
+  void _openAddTransaction(AppPalette pal) {
+    HapticFeedback.mediumImpact();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: pal.surface,
+      constraints: const BoxConstraints(maxWidth: 430),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => const AddTransactionSheet(),
+    );
+  }
+
+  /// Header ringkas tanpa kotak berat: menyatukan sapaan personal & pil periode gajian.
+  Widget _buildStreamlinedHeader(
+    AppSettingsModel s,
+    DateFormat fmt,
+    AppStrings tr,
+    String fullName, {
+    bool isOfflineFallback = false,
+  }) {
     final c = CycleDateHelper.getCycle(payday: s.paydayDate);
     final left = CycleDateHelper.daysLeft(payday: s.paydayDate);
     final pal = context.colors;
+    final firstName = fullName.trim().split(RegExp(r'\s+')).first;
 
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: pal.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: pal.border),
-        boxShadow: pal.cardShadow,
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          AppSvgIcon(AppIcons.calendar, size: 15, color: pal.primary),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              '${tr.cycleLabel}: ${fmt.format(c.start)} - ${fmt.format(c.end)}  •  $left ${tr.daysToPayday}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: pal.textSecondary),
-            ),
-          ),
-          if (isOfflineFallback) ...[
-            const SizedBox(width: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: pal.warning.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(6),
-              ),
+          if (firstName.isNotEmpty) ...[
+            Expanded(
               child: Text(
-                'OFFLINE',
+                tr.isEn ? 'Hi, $firstName' : 'Halo, $firstName',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: pal.warning,
-                  fontSize: 9,
+                  color: pal.textPrimary,
+                  fontSize: 13,
                   fontWeight: FontWeight.w800,
                 ),
               ),
             ),
-          ],
+            const SizedBox(width: 8),
+          ] else
+            const Spacer(),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: pal.surface.withValues(alpha: 0.85),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: pal.border),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppSvgIcon(AppIcons.calendar, size: 12, color: pal.primary),
+                const SizedBox(width: 6),
+                Text(
+                  '${fmt.format(c.start)} - ${fmt.format(c.end)}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: pal.textSecondary,
+                  ),
+                ),
+                Container(
+                  width: 3,
+                  height: 3,
+                  margin: const EdgeInsets.symmetric(horizontal: 6),
+                  decoration: BoxDecoration(
+                    color: pal.textSecondary.withValues(alpha: 0.6),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                Text(
+                  '$left ${tr.daysToPayday}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: pal.primary,
+                  ),
+                ),
+                if (isOfflineFallback) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: pal.warning.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      'OFFLINE',
+                      style: TextStyle(
+                        color: pal.warning,
+                        fontSize: 8.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -402,7 +463,8 @@ class _MainShellState extends ConsumerState<MainShell> {
   @override
   Widget build(BuildContext context) {
     final settingsAsync = ref.watch(settingsProvider);
-    final isOjolEnabled = ref.watch(userPrefsProvider).isOjolEnabled;
+    final prefs = ref.watch(userPrefsProvider);
+    final isOjolEnabled = prefs.isOjolEnabled;
     final tr = ref.watch(appStringsProvider);
     final fmt = DateFormat('dd MMM');
     final pal = context.colors;
@@ -442,6 +504,7 @@ class _MainShellState extends ConsumerState<MainShell> {
         SystemNavigator.pop();
       },
       child: Scaffold(
+        extendBody: true,
         resizeToAvoidBottomInset: false,
         appBar: AppBar(
           centerTitle: false,
@@ -449,18 +512,53 @@ class _MainShellState extends ConsumerState<MainShell> {
           actions: [
             IconButton(
               tooltip: tr.nfcTooltip,
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const NfcScannerScreen()),
+              onPressed: () {
+                HapticFeedback.lightImpact();
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const NfcScannerScreen()),
+                );
+              },
+              icon: Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: pal.primary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: pal.primary.withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Icon(
+                  Icons.contactless_rounded,
+                  color: pal.primary,
+                  size: 18,
+                ),
               ),
-              icon: Icon(Icons.contactless_rounded, color: pal.primary),
             ),
-            IconButton(
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const SettingsScreen()),
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: IconButton(
+                onPressed: () {
+                  HapticFeedback.lightImpact();
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                  );
+                },
+                icon: Container(
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    color: pal.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: pal.border),
+                  ),
+                  child: AppSvgIcon(
+                    AppIcons.settings,
+                    color: pal.textPrimary,
+                    size: 18,
+                  ),
+                ),
               ),
-              icon: AppSvgIcon(AppIcons.settings, color: pal.textPrimary),
             ),
           ],
         ),
@@ -472,13 +570,19 @@ class _MainShellState extends ConsumerState<MainShell> {
               const AppUpdateBanner(),
               settingsAsync.when(
                 loading: () => const LinearProgressIndicator(minHeight: 2),
-                error: (_, __) => _buildCycleHeader(
+                error: (_, __) => _buildStreamlinedHeader(
                   AppSettingsModel.fallback(),
                   fmt,
                   tr,
+                  prefs.fullName,
                   isOfflineFallback: true,
                 ),
-                data: (s) => _buildCycleHeader(s, fmt, tr),
+                data: (s) => _buildStreamlinedHeader(
+                  s,
+                  fmt,
+                  tr,
+                  prefs.fullName,
+                ),
               ),
               Expanded(
                 child: _LazyIndexedStack(index: safeIndex, children: pages),
@@ -486,50 +590,86 @@ class _MainShellState extends ConsumerState<MainShell> {
             ],
           ),
         ),
-        floatingActionButton: FloatingActionButton(
-          onPressed: () => showModalBottomSheet(
-            context: context,
-            isScrollControlled: true,
-            useSafeArea: true,
-            backgroundColor: pal.surface,
-            constraints: const BoxConstraints(maxWidth: 430),
-            shape: const RoundedRectangleBorder(
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        bottomNavigationBar: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Container(
+              height: 66,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              decoration: BoxDecoration(
+                color: pal.surface.withValues(alpha: 0.96),
+                borderRadius: BorderRadius.circular(32),
+                border: Border.all(
+                  color: pal.isDark
+                      ? Colors.white.withValues(alpha: 0.12)
+                      : pal.border,
+                  width: 1.1,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: pal.isDark ? 0.42 : 0.12),
+                    blurRadius: 24,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: isOjolEnabled
+                    ? [
+                        _navItem(0, AppIcons.home, tr.navHome, safeIndex),
+                        _navItem(
+                            1, AppIcons.calendar, tr.navInstallments, safeIndex),
+                        _centerAddButton(pal),
+                        _navItem(2, AppIcons.bike, tr.navOjol, safeIndex),
+                        _navItem(3, AppIcons.chart, tr.navAnalytics, safeIndex),
+                      ]
+                    : [
+                        _navItem(0, AppIcons.home, tr.navHome, safeIndex),
+                        _navItem(
+                            1, AppIcons.calendar, tr.navInstallments, safeIndex),
+                        _navItem(2, AppIcons.chart, tr.navAnalytics, safeIndex),
+                        _centerAddButton(pal, compact: true),
+                      ],
+              ),
             ),
-            builder: (_) => const AddTransactionSheet(),
           ),
-          backgroundColor: pal.primary,
-          foregroundColor: const Color(0xFF090D16),
-          shape: const CircleBorder(),
-          child: const AppSvgIcon(AppIcons.plus,
-              size: 26, color: Color(0xFF090D16)),
         ),
-        floatingActionButtonLocation: isOjolEnabled
-            ? FloatingActionButtonLocation.centerDocked
-            : FloatingActionButtonLocation.endFloat,
-        bottomNavigationBar: BottomAppBar(
-          height: 66,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          color: pal.surface,
-          shape: isOjolEnabled ? const CircularNotchedRectangle() : null,
-          notchMargin: 8,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: isOjolEnabled
-                ? [
-                    _navItem(0, AppIcons.home, tr.navHome, safeIndex),
-                    _navItem(
-                        1, AppIcons.calendar, tr.navInstallments, safeIndex),
-                    const SizedBox(width: 52),
-                    _navItem(2, AppIcons.bike, tr.navOjol, safeIndex),
-                    _navItem(3, AppIcons.chart, tr.navAnalytics, safeIndex),
-                  ]
-                : [
-                    _navItem(0, AppIcons.home, tr.navHome, safeIndex),
-                    _navItem(
-                        1, AppIcons.calendar, tr.navInstallments, safeIndex),
-                    _navItem(2, AppIcons.chart, tr.navAnalytics, safeIndex),
-                  ],
+      ),
+    );
+  }
+
+  Widget _centerAddButton(AppPalette pal, {bool compact = false}) {
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 4),
+      child: GestureDetector(
+        onTap: () => _openAddTransaction(pal),
+        child: Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+              colors: [
+                pal.primary,
+                const Color(0xFF00B884),
+              ],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: pal.primary.withValues(alpha: 0.38),
+                blurRadius: 14,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          alignment: Alignment.center,
+          child: const AppSvgIcon(
+            AppIcons.plus,
+            size: 22,
+            color: Color(0xFF090D16),
           ),
         ),
       ),
@@ -542,22 +682,33 @@ class _MainShellState extends ConsumerState<MainShell> {
     final color = active ? pal.primary : pal.textSecondary;
     return Expanded(
       child: InkWell(
-        onTap: () => setState(() => _index = idx),
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
+        onTap: () {
+          if (_index == idx) return;
+          HapticFeedback.selectionClick();
+          setState(() => _index = idx);
+        },
+        borderRadius: BorderRadius.circular(24),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+          decoration: BoxDecoration(
+            color: active
+                ? pal.primary.withValues(alpha: 0.14)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(22),
+          ),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              AppSvgIcon(svg, size: 20, color: color),
+              AppSvgIcon(svg, size: 19, color: color),
               const SizedBox(height: 3),
               Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                  fontSize: 10.5,
+                  fontWeight: active ? FontWeight.w800 : FontWeight.w500,
                   color: color,
                 ),
               ),

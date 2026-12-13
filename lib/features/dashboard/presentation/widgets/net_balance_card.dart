@@ -38,152 +38,236 @@ class _NetBalanceCardState extends ConsumerState<NetBalanceCard> {
     final weeklySafe =
         safe > 0 ? (safe ~/ widget.weeklyDivider.clamp(1, 10)) : 0;
 
+    // 3D Bezel outer shell
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.all(1.3),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF0F292E), Color(0xFF132238), Color(0xFF0B1220)],
+        borderRadius: BorderRadius.circular(28),
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(
-          color: AppColors.primary.withValues(alpha: 0.35),
-          width: 1.2,
+          colors: [
+            AppColors.primary.withValues(alpha: 0.55),
+            Colors.white.withValues(alpha: 0.14),
+            AppColors.secondary.withValues(alpha: 0.25),
+          ],
         ),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.14),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
+            color: AppColors.primary.withValues(alpha: 0.16),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                tr.netWorth,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.2,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(26.7),
+        child: Stack(
+          children: [
+            // Base rich gradient
+            Positioned.fill(
+              child: Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Color(0xFF0F292E),
+                      Color(0xFF132238),
+                      Color(0xFF0A101D),
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
                 ),
               ),
-              InkWell(
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  setState(() => _hideBalance = !_hideBalance);
-                },
-                borderRadius: BorderRadius.circular(20),
+            ),
+            // Ambient light orb kanan atas
+            Positioned(
+              top: -45,
+              right: -35,
+              child: IgnorePointer(
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  width: 170,
+                  height: 170,
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(20),
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        AppColors.primary.withValues(alpha: 0.22),
+                        AppColors.primary.withValues(alpha: 0.0),
+                      ],
+                    ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(21),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Icon(
-                        _hideBalance
-                            ? Icons.visibility_off_rounded
-                            : Icons.visibility_rounded,
-                        size: 14,
-                        color: AppColors.primary,
+                      Row(
+                        children: [
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: const BoxDecoration(
+                              color: AppColors.primary,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 7),
+                          Text(
+                            tr.netWorth,
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.2,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 4),
-                      Text(
-                        _hideBalance ? tr.show : tr.hide,
-                        style: const TextStyle(
-                            fontSize: 11, color: AppColors.textSecondary),
+                      InkWell(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() => _hideBalance = !_hideBalance);
+                        },
+                        borderRadius: BorderRadius.circular(20),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.1),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                _hideBalance
+                                    ? Icons.visibility_off_rounded
+                                    : Icons.visibility_rounded,
+                                size: 13,
+                                color: AppColors.primary,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                _hideBalance ? tr.show : tr.hide,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white70,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ],
                   ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: RollingCurrencyText(
-              amount: widget.totalBalance,
-              hidden: _hideBalance,
-              hiddenMask: '${CurrencyFormatter.symbol}••••••••',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 32,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.5,
+                  const SizedBox(height: 10),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: RollingCurrencyText(
+                      amount: widget.totalBalance,
+                      hidden: _hideBalance,
+                      hiddenMask: '${CurrencyFormatter.symbol}••••••••',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 33,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.6,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _statBox(
+                          icon: AppSvgIcon(
+                            AppIcons.shield,
+                            size: 13,
+                            color:
+                                safe >= 0 ? AppColors.primary : AppColors.danger,
+                          ),
+                          label: tr.safeRemaining,
+                          amount: safe,
+                          hidden: _hideBalance,
+                          hiddenMask: '•••••',
+                          valueColor:
+                              safe >= 0 ? AppColors.primary : AppColors.danger,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _statBox(
+                          label: tr.dailyLimit,
+                          amount: dailySafe,
+                          hidden: _hideBalance,
+                          hiddenMask: '••••',
+                          valueColor: const Color(0xFF38BDF8),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _statBox(
+                          label: tr.weeklyLimit,
+                          amount: weeklySafe,
+                          hidden: _hideBalance,
+                          hiddenMask: '••••',
+                          valueColor: const Color(0xFFFBBF24),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        '${tr.bills30Days}: ${_hideBalance ? '••••' : CurrencyFormatter.format(widget.unpaidInstallments)}',
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          '$daysLeft ${tr.daysToPayday}',
+                          style: const TextStyle(
+                            color: AppColors.primary,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: _statBox(
-                  icon: AppSvgIcon(
-                    AppIcons.shield,
-                    size: 13,
-                    color: safe >= 0 ? AppColors.primary : AppColors.danger,
-                  ),
-                  label: tr.safeRemaining,
-                  amount: safe,
-                  hidden: _hideBalance,
-                  hiddenMask: '•••••',
-                  valueColor: safe >= 0 ? AppColors.primary : AppColors.danger,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _statBox(
-                  label: tr.dailyLimit,
-                  amount: dailySafe,
-                  hidden: _hideBalance,
-                  hiddenMask: '••••',
-                  valueColor: const Color(0xFF38BDF8),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _statBox(
-                  label: tr.weeklyLimit,
-                  amount: weeklySafe,
-                  hidden: _hideBalance,
-                  hiddenMask: '••••',
-                  valueColor: const Color(0xFFFBBF24),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                '${tr.bills30Days}: ${_hideBalance ? '••••' : CurrencyFormatter.format(widget.unpaidInstallments)}',
-                style: const TextStyle(
-                    color: AppColors.textSecondary, fontSize: 11),
-              ),
-              Text(
-                '$daysLeft ${tr.daysToPayday}',
-                style: const TextStyle(
-                    color: AppColors.primary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700),
-              ),
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -199,9 +283,9 @@ class _NetBalanceCardState extends ConsumerState<NetBalanceCard> {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.35),
+        color: Colors.black.withValues(alpha: 0.34),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -215,7 +299,9 @@ class _NetBalanceCardState extends ConsumerState<NetBalanceCard> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                      color: AppColors.textSecondary, fontSize: 10),
+                    color: AppColors.textSecondary,
+                    fontSize: 10,
+                  ),
                 ),
               ),
             ],
