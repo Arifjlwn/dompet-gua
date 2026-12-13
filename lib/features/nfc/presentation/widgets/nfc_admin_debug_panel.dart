@@ -1,0 +1,169 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import '../../../../core/constants/app_colors.dart';
+import '../../models/nfc_card_models.dart';
+
+class NfcAdminDebugPanel extends StatelessWidget {
+  final String? debugLog;
+  final ValueChanged<EWalletCardProvider> onSimulateCard;
+
+  const NfcAdminDebugPanel({
+    super.key,
+    required this.debugLog,
+    required this.onSimulateCard,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.colors;
+
+    return Container(
+      margin: const EdgeInsets.only(top: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: pal.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: pal.warning.withValues(alpha: 0.55)),
+        boxShadow: pal.cardShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.bug_report_rounded, color: pal.warning, size: 17),
+                  const SizedBox(width: 6),
+                  Text(
+                    'ADMIN NFC DEBUG & TESTER',
+                    style: TextStyle(
+                      color: pal.warning,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.9,
+                    ),
+                  ),
+                ],
+              ),
+              if (debugLog != null && debugLog!.isNotEmpty)
+                InkWell(
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: debugLog!));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content:
+                            Text('Log diagnostik APDU disalin ke clipboard!'),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: pal.primary.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.copy_rounded, size: 12, color: pal.primary),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Salin Log Bug',
+                          style: TextStyle(
+                            color: pal.primary,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'SIMULASI TAP KARTU (TESTING)',
+            style: TextStyle(
+              color: pal.textSecondary,
+              fontSize: 9,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.8,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              _simChip(pal, 'e-Money', EWalletCardProvider.mandiriEmoney),
+              _simChip(pal, 'Flazz', EWalletCardProvider.bcaFlazz),
+              _simChip(pal, 'TapCash', EWalletCardProvider.bniTapCash),
+              _simChip(pal, 'Brizzi', EWalletCardProvider.briBrizzi),
+              _simChip(pal, 'KMT KRL', EWalletCardProvider.kmtKrl),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            constraints: const BoxConstraints(maxHeight: 160),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: pal.surfaceLight,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: pal.border),
+            ),
+            child: SingleChildScrollView(
+              child: SelectableText(
+                (debugLog != null && debugLog!.isNotEmpty)
+                    ? debugLog!
+                    : 'Belum ada log scan. Tempelkan kartu NFC fisik untuk merekam hex APDU & Historical Bytes.',
+                style: TextStyle(
+                  color: pal.textPrimary,
+                  fontSize: 10,
+                  fontFamily: 'monospace',
+                  height: 1.4,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _simChip(
+    AppPalette pal,
+    String label,
+    EWalletCardProvider provider,
+  ) {
+    return InkWell(
+      onTap: () {
+        HapticFeedback.mediumImpact();
+        onSimulateCard(provider);
+      },
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(
+          color: pal.surfaceLight,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: pal.border),
+        ),
+        child: Text(
+          '+ $label',
+          style: TextStyle(
+            color: pal.textPrimary,
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -6,6 +6,7 @@ enum EWalletCardProvider {
   bniTapCash,
   briBrizzi,
   kmtKrl,
+  jakLingko,
   unknown,
 }
 
@@ -22,6 +23,8 @@ extension EWalletCardProviderX on EWalletCardProvider {
         return 'BRI Brizzi';
       case EWalletCardProvider.kmtKrl:
         return 'KMT KRL';
+      case EWalletCardProvider.jakLingko:
+        return 'JakLingko';
       case EWalletCardProvider.unknown:
         return 'Kartu Uang Elektronik';
     }
@@ -50,6 +53,8 @@ extension EWalletCardProviderX on EWalletCardProvider {
         return const Color(0xFF818CF8);
       case EWalletCardProvider.kmtKrl:
         return const Color(0xFFF87171);
+      case EWalletCardProvider.jakLingko:
+        return const Color(0xFF34D399);
       case EWalletCardProvider.unknown:
         return const Color(0xFF10B981);
     }
@@ -59,7 +64,7 @@ extension EWalletCardProviderX on EWalletCardProvider {
 class NfcTransactionItem {
   final String id;
   final String title;
-  final int amount; // negatif = pembayaran, positif = top up
+  final int amount;
   final int balanceAfter;
   final DateTime timestamp;
   final bool fromChip;
@@ -135,7 +140,7 @@ class NfcCardInfo {
   String get formattedCardNumber {
     final clean = cardNumber.replaceAll(' ', '');
     if (clean.length != 16) return cardNumber;
-    return '${clean.substring(0, 4)}${clean.substring(4, 8)} ${clean.substring(8, 12)}${clean.substring(12, 16)}';
+    return '${clean.substring(0, 4)} ${clean.substring(4, 8)} ${clean.substring(8, 12)} ${clean.substring(12, 16)}';
   }
 
   NfcCardInfo copyWith({
@@ -159,4 +164,18 @@ class NfcCardInfo {
       debugLog: debugLog ?? this.debugLog,
     );
   }
+}
+
+class NfcScanResult {
+  final NfcCardInfo? card;
+  final String? errorMessage;
+  final String debugLog;
+
+  const NfcScanResult({
+    this.card,
+    this.errorMessage,
+    required this.debugLog,
+  });
+
+  bool get isSuccess => card != null;
 }

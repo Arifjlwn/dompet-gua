@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/localization/app_strings.dart';
+import '../../../core/providers/user_prefs_provider.dart';
 import '../models/nfc_card_models.dart';
 import '../providers/nfc_provider.dart';
 import 'nfc_transaction_detail_screen.dart';
+import 'widgets/nfc_admin_debug_panel.dart';
 
 class NfcScannerScreen extends ConsumerStatefulWidget {
   const NfcScannerScreen({super.key});
@@ -102,6 +104,7 @@ class _NfcScannerScreenState extends ConsumerState<NfcScannerScreen> {
   Widget build(BuildContext context) {
     final pal = context.colors;
     final tr = ref.watch(appStringsProvider);
+    final isAdmin = ref.watch(userPrefsProvider.select((s) => s.isAdmin));
     final nfcState = ref.watch(nfcProvider);
     final notifier = ref.read(nfcProvider.notifier);
     final activeCard = nfcState.activeCard;
@@ -133,49 +136,9 @@ class _NfcScannerScreenState extends ConsumerState<NfcScannerScreen> {
           tr.nfcTitle,
           style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
         ),
-        actions: [
-          if (activeCard?.debugLog != null)
-            IconButton(
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: activeCard!.debugLog!));
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(tr.copiedToClipboard),
-                    duration: const Duration(seconds: 2),
-                  ),
-                );
-              },
-              icon: Icon(Icons.bug_report_outlined, color: pal.primary),
-            ),
-          PopupMenuButton<EWalletCardProvider>(
-            icon: Icon(Icons.add_card_rounded, color: pal.textSecondary),
-            color: pal.surface,
-            onSelected: (provider) {
-              HapticFeedback.mediumImpact();
-              notifier.simulateTap(provider);
-              if (_pageController.hasClients) {
-                _pageController.animateToPage(
-                  0,
-                  duration: const Duration(milliseconds: 250),
-                  curve: Curves.easeOut,
-                );
-              }
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(
-                value: EWalletCardProvider.mandiriEmoney,
-                child: Text('Simulasi Mandiri e-Money'),
-              ),
-              PopupMenuItem(
-                value: EWalletCardProvider.bcaFlazz,
-                child: Text('Simulasi BCA Flazz'),
-              ),
-            ],
-          ),
-        ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
         children: [
           if (nfcState.cards.isEmpty)
             _buildEmptyCardPlaceholder(pal, tr, nfcState.isScanning)
@@ -283,6 +246,20 @@ class _NfcScannerScreenState extends ConsumerState<NfcScannerScreen> {
               ),
             ),
           ],
+          if (isAdmin)
+            NfcAdminDebugPanel(
+              debugLog: nfcState.lastDebugLog ?? activeCard?.debugLog,
+              onSimulateCard: (provider) {
+                notifier.simulateTap(provider);
+                if (_pageController.hasClients) {
+                  _pageController.animateToPage(
+                    0,
+                    duration: const Duration(milliseconds: 250),
+                    curve: Curves.easeOut,
+                  );
+                }
+              },
+            ),
           const SizedBox(height: 18),
           if (activeCard != null) _buildHistorySection(pal, tr, activeCard, rp),
         ],
