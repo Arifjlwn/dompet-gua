@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -87,6 +87,7 @@ class SettingsBudgetCard extends ConsumerWidget {
             const SizedBox(height: 10),
             TextField(
               controller: paydayCtrl,
+              scrollPadding: const EdgeInsets.only(bottom: 140),
               onChanged: (_) => onChanged(),
               keyboardType: TextInputType.number,
               style: TextStyle(color: pal.textPrimary),
@@ -160,6 +161,7 @@ class SettingsBudgetCard extends ConsumerWidget {
               const SizedBox(height: 10),
               TextField(
                 controller: ojolPctCtrl,
+                scrollPadding: const EdgeInsets.only(bottom: 140),
                 onChanged: (_) => onChanged(),
                 style: TextStyle(color: pal.textPrimary),
                 keyboardType:
@@ -212,6 +214,7 @@ class SettingsBudgetCard extends ConsumerWidget {
             const SizedBox(height: 10),
             TextField(
               controller: reminderCtrl,
+              scrollPadding: const EdgeInsets.only(bottom: 140),
               onChanged: (_) => onChanged(),
               style: TextStyle(color: pal.textPrimary),
               keyboardType: TextInputType.number,
@@ -224,6 +227,7 @@ class SettingsBudgetCard extends ConsumerWidget {
             const SizedBox(height: 12),
             TextField(
               controller: emailsCtrl,
+              scrollPadding: const EdgeInsets.only(bottom: 160),
               style: TextStyle(color: pal.textPrimary),
               keyboardType: TextInputType.emailAddress,
               decoration: InputDecoration(labelText: tr.reportEmailsLabel),

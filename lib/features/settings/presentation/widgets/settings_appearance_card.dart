@@ -1,8 +1,9 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/providers/user_prefs_provider.dart';
+import '../../../../core/widgets/app_dropdown_field.dart';
 import 'settings_section_card.dart';
 
 class SettingsAppearanceCard extends ConsumerWidget {
@@ -17,6 +18,24 @@ class SettingsAppearanceCard extends ConsumerWidget {
     required this.onOjolChanged,
   });
 
+  Widget _badge(AppPalette pal, String code) => Container(
+        width: 32,
+        height: 26,
+        decoration: BoxDecoration(
+          color: pal.primary.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          code,
+          style: TextStyle(
+            color: pal.primary,
+            fontSize: 10,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pal = context.colors;
@@ -29,6 +48,7 @@ class SettingsAppearanceCard extends ConsumerWidget {
       children: [
         TextField(
           controller: nameController,
+          scrollPadding: const EdgeInsets.only(bottom: 140),
           textCapitalization: TextCapitalization.words,
           style: TextStyle(color: pal.textPrimary),
           decoration: InputDecoration(labelText: tr.fullNameLabel),
@@ -64,46 +84,62 @@ class SettingsAppearanceCard extends ConsumerWidget {
         Row(
           children: [
             Expanded(
-              child: DropdownButtonFormField<String>(
-                initialValue: prefs.languageCode,
-                isExpanded: true,
-                dropdownColor: pal.surface,
-                style: TextStyle(color: pal.textPrimary),
-                decoration: InputDecoration(labelText: tr.languageLabel),
-                items: const [
-                  DropdownMenuItem(value: 'id', child: Text('Indonesia (ID)')),
-                  DropdownMenuItem(value: 'en', child: Text('English (EN)')),
+              child: AppDropdownField<String>(
+                label: tr.languageLabel,
+                value: prefs.languageCode,
+                options: [
+                  AppDropdownOption(
+                    value: 'id',
+                    label: 'Indonesia',
+                    subtitle: 'Bahasa Indonesia (ID)',
+                    leading: _badge(pal, 'ID'),
+                  ),
+                  AppDropdownOption(
+                    value: 'en',
+                    label: 'English',
+                    subtitle: 'English (EN)',
+                    leading: _badge(pal, 'EN'),
+                  ),
                 ],
-                onChanged: (v) {
-                  if (v != null) {
-                    ref
-                        .read(userPrefsProvider.notifier)
-                        .setLanguageImmediate(v);
-                  }
-                },
+                onChanged: (v) => ref
+                    .read(userPrefsProvider.notifier)
+                    .setLanguageImmediate(v),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: DropdownButtonFormField<String>(
-                initialValue: prefs.currencyCode,
-                isExpanded: true,
-                dropdownColor: pal.surface,
-                style: TextStyle(color: pal.textPrimary),
-                decoration: InputDecoration(labelText: tr.currencyLabel),
-                items: const [
-                  DropdownMenuItem(value: 'IDR', child: Text('IDR (Rp)')),
-                  DropdownMenuItem(value: 'USD', child: Text('USD (\$)')),
-                  DropdownMenuItem(value: 'SGD', child: Text('SGD (S\$)')),
-                  DropdownMenuItem(value: 'MYR', child: Text('MYR (RM)')),
+              child: AppDropdownField<String>(
+                label: tr.currencyLabel,
+                value: prefs.currencyCode,
+                options: [
+                  AppDropdownOption(
+                    value: 'IDR',
+                    label: 'IDR (Rp)',
+                    subtitle: 'Rupiah Indonesia',
+                    leading: _badge(pal, 'Rp'),
+                  ),
+                  AppDropdownOption(
+                    value: 'USD',
+                    label: 'USD (\$)',
+                    subtitle: 'US Dollar',
+                    leading: _badge(pal, '\$'),
+                  ),
+                  AppDropdownOption(
+                    value: 'SGD',
+                    label: 'SGD (S\$)',
+                    subtitle: 'Singapore Dollar',
+                    leading: _badge(pal, 'S\$'),
+                  ),
+                  AppDropdownOption(
+                    value: 'MYR',
+                    label: 'MYR (RM)',
+                    subtitle: 'Malaysian Ringgit',
+                    leading: _badge(pal, 'RM'),
+                  ),
                 ],
-                onChanged: (v) {
-                  if (v != null) {
-                    ref
-                        .read(userPrefsProvider.notifier)
-                        .setCurrencyImmediate(v);
-                  }
-                },
+                onChanged: (v) => ref
+                    .read(userPrefsProvider.notifier)
+                    .setCurrencyImmediate(v),
               ),
             ),
           ],

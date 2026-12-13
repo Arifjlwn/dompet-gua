@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/localization/app_strings.dart';
@@ -135,6 +135,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final syncState = ref.watch(offlineSyncProvider);
     final prefs = ref.watch(userPrefsProvider);
     final tr = ref.watch(appStringsProvider);
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     if (!_initialized) {
       _nameCtrl.text = prefs.fullName;
@@ -169,7 +170,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 430),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 40),
+            padding: EdgeInsets.fromLTRB(16, 6, 16, 40 + bottomInset),
             children: [
               AccountSyncCard(
                 isGuestMode: prefs.isGuestMode,

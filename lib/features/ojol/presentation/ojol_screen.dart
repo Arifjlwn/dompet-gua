@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -105,6 +105,7 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
     final wallets = ref.watch(walletsProvider).valueOrNull ?? [];
     final walletMap = {for (final w in wallets) w.id: w};
     final dateFmt = DateFormat('dd MMM, HH:mm');
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     final cycle = CycleDateHelper.getCycle(payday: settings?.paydayDate ?? 28);
     final limitDate = DateTime.now().add(const Duration(days: 30));
@@ -150,7 +151,7 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
             ref.invalidate(installmentsProvider);
           },
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 96 + bottomInset),
             children: [
               Container(
                 padding: const EdgeInsets.all(20),
@@ -170,19 +171,29 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          children: [
-                            const AppSvgIcon(AppIcons.bike,
-                                size: 18, color: AppColors.primary),
-                            const SizedBox(width: 8),
-                            Text(tr.ojolHeroHeader,
-                                style: const TextStyle(
+                        Expanded(
+                          child: Row(
+                            children: [
+                              const AppSvgIcon(AppIcons.bike,
+                                  size: 18, color: AppColors.primary),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  tr.ojolHeroHeader,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
                                     color: AppColors.textSecondary,
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
-                                    letterSpacing: 1.1)),
-                          ],
+                                    letterSpacing: 1.1,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
+                        const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 8, vertical: 3),
@@ -193,9 +204,10 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                           child: Text(
                             '${(progress * 100).toStringAsFixed(0)}%',
                             style: const TextStyle(
-                                color: AppColors.primary,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800),
+                              color: AppColors.primary,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                       ],
@@ -294,6 +306,8 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                               Expanded(
                                 child: Text(
                                   '${_activePlatforms.join(' + ')} • ${DateFormat('dd MMM, HH:mm').format(_shiftStart!)}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     color: pal.primary,
                                     fontSize: 11,
@@ -301,6 +315,7 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                                   ),
                                 ),
                               ),
+                              const SizedBox(width: 8),
                               Text(
                                 CurrencyFormatter.format(_modalAwal),
                                 style: TextStyle(
@@ -436,6 +451,7 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                     const SizedBox(height: 10),
                     TextField(
                       controller: _avgOrderCtrl,
+                      scrollPadding: const EdgeInsets.only(bottom: 180),
                       keyboardType: TextInputType.number,
                       style: TextStyle(color: pal.textPrimary),
                       inputFormatters: [
@@ -461,8 +477,12 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                       ),
                       child: Text(
                         remaining == 0
-                            ? '100% Target!'
-                            : '${CurrencyFormatter.format(remaining)} -> ~$estOrdersNeeded orders',
+                            ? (tr.isEn
+                                ? 'Monthly target 100% reached!'
+                                : 'Target bulan ini sudah tercapai 100%!')
+                            : (tr.isEn
+                                ? '${CurrencyFormatter.format(remaining)} left (~$estOrdersNeeded more orders)'
+                                : 'Kurang ${CurrencyFormatter.format(remaining)} lagi (sekitar $estOrdersNeeded orderan)'),
                         style: TextStyle(
                           color: remaining == 0 ? pal.primary : pal.warning,
                           fontSize: 12,
@@ -477,12 +497,20 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('${tr.tripHistoryHeader} (${displayedList.length}x)',
+                  Expanded(
+                    child: Text(
+                      '${tr.tripHistoryHeader} (${displayedList.length}x)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                          color: pal.textSecondary,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.0)),
+                        color: pal.textSecondary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.0,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   Row(
                     children: [
                       _historyScopeChip(pal, tr.thisCycle, true),

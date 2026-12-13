@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/localization/app_strings.dart';
@@ -31,6 +31,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final wallets = ref.watch(walletsProvider).valueOrNull ?? [];
     final installments = ref.watch(installmentsProvider).valueOrNull ?? [];
     final isOjolEnabled = ref.watch(userPrefsProvider).isOjolEnabled;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return txAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -51,7 +52,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
             ref.invalidate(installmentsProvider);
           },
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 96 + bottomInset),
             children: [
               Row(
                 children: [

@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -89,6 +89,7 @@ class _FinancialSimulatorCardState
           const SizedBox(height: 12),
           TextField(
             controller: _extraSaveCtrl,
+            scrollPadding: const EdgeInsets.only(bottom: 180),
             keyboardType: TextInputType.number,
             inputFormatters: [
               FilteringTextInputFormatter.digitsOnly,

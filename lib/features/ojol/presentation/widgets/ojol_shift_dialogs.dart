@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -6,6 +6,8 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/thousands_formatter.dart';
+import '../../../../core/widgets/app_dropdown_field.dart';
+import '../../../transactions/presentation/widgets/tx_datetime_selector.dart';
 import '../../models/ojol_shift_model.dart';
 
 Future<StartShiftResult?> showStartShiftDialog(
@@ -203,9 +205,17 @@ Future<StartShiftResult?> showStartShiftDialog(
                                     const EdgeInsets.symmetric(vertical: 6),
                               ),
                               onPressed: () async {
-                                final picked = await showTimePicker(
-                                  context: ctx,
-                                  initialTime: selectedTime,
+                                final base = DateTime(
+                                  selectedDate.year,
+                                  selectedDate.month,
+                                  selectedDate.day,
+                                  selectedTime.hour,
+                                  selectedTime.minute,
+                                );
+                                final picked =
+                                    await TxDateTimeSelector.pickTime24h(
+                                  ctx,
+                                  base,
                                 );
                                 if (picked != null) {
                                   setDlgState(() => selectedTime = picked);
@@ -225,6 +235,7 @@ Future<StartShiftResult?> showStartShiftDialog(
                 const SizedBox(height: 12),
                 TextField(
                   controller: modalCtrl,
+                  scrollPadding: const EdgeInsets.only(bottom: 120),
                   keyboardType: TextInputType.number,
                   inputFormatters: [
                     FilteringTextInputFormatter.digitsOnly,
@@ -294,6 +305,16 @@ Future<ShiftExpense?> showAddExpenseDialog(
   String category = initialCategory;
   bool reimbursed = false;
 
+  Widget catIcon(AppPalette pal, IconData icon) => Container(
+        width: 30,
+        height: 30,
+        decoration: BoxDecoration(
+          color: pal.primary.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Icon(icon, size: 16, color: pal.primary),
+      );
+
   return showDialog<ShiftExpense>(
     context: context,
     builder: (ctx) => StatefulBuilder(
@@ -308,73 +329,92 @@ Future<ShiftExpense?> showAddExpenseDialog(
                   color: pal.textPrimary,
                   fontSize: 17,
                   fontWeight: FontWeight.w800)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              DropdownButtonFormField<String>(
-                initialValue: category,
-                isExpanded: true,
-                dropdownColor: pal.surface,
-                style: TextStyle(color: pal.textPrimary),
-                decoration: InputDecoration(labelText: tr.expenseTypeLabel),
-                items: const [
-                  DropdownMenuItem(value: 'Bensin', child: Text('Bensin / Fuel')),
-                  DropdownMenuItem(value: 'Tol', child: Text('Tol / Toll')),
-                  DropdownMenuItem(
-                      value: 'e-Money', child: Text('e-Money / Flazz')),
-                  DropdownMenuItem(value: 'Parkir', child: Text('Parkir / Parking')),
-                  DropdownMenuItem(value: 'Lainnya', child: Text('Lainnya / Other')),
-                ],
-                onChanged: (v) => setDlgState(() => category = v ?? 'Bensin'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: amountCtrl,
-                autofocus: true,
-                keyboardType: TextInputType.number,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  ThousandsSeparatorFormatter(),
-                ],
-                style: TextStyle(
-                    color: pal.textPrimary,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800),
-                decoration: InputDecoration(
-                  labelText: tr.amountLabel,
-                  prefixText: CurrencyFormatter.symbol,
-                  prefixStyle: TextStyle(
-                      color: pal.primary, fontWeight: FontWeight.w800),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(tr.reimbursedSwitchTitle,
-                            style: TextStyle(
-                                color: pal.textPrimary,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700)),
-                        Text(tr.reimbursedSwitchSub,
-                            style: TextStyle(
-                                fontSize: 10, color: pal.textSecondary)),
-                      ],
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppDropdownField<String>(
+                  label: tr.expenseTypeLabel,
+                  value: category,
+                  options: [
+                    AppDropdownOption(
+                      value: 'Bensin',
+                      label: 'Bensin / Fuel',
+                      leading: catIcon(pal, Icons.local_gas_station_rounded),
                     ),
+                    AppDropdownOption(
+                      value: 'Tol',
+                      label: 'Tol / Toll',
+                      leading: catIcon(pal, Icons.add_road_rounded),
+                    ),
+                    AppDropdownOption(
+                      value: 'e-Money',
+                      label: 'e-Money / Flazz',
+                      leading: catIcon(pal, Icons.contactless_rounded),
+                    ),
+                    AppDropdownOption(
+                      value: 'Parkir',
+                      label: 'Parkir / Parking',
+                      leading: catIcon(pal, Icons.local_parking_rounded),
+                    ),
+                    AppDropdownOption(
+                      value: 'Lainnya',
+                      label: 'Lainnya / Other',
+                      leading: catIcon(pal, Icons.receipt_long_rounded),
+                    ),
+                  ],
+                  onChanged: (v) => setDlgState(() => category = v),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: amountCtrl,
+                  autofocus: true,
+                  scrollPadding: const EdgeInsets.only(bottom: 120),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    ThousandsSeparatorFormatter(),
+                  ],
+                  style: TextStyle(
+                      color: pal.textPrimary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800),
+                  decoration: InputDecoration(
+                    labelText: tr.amountLabel,
+                    prefixText: CurrencyFormatter.symbol,
+                    prefixStyle: TextStyle(
+                        color: pal.primary, fontWeight: FontWeight.w800),
                   ),
-                  Switch(
-                    activeThumbColor: pal.primary,
-                    value: reimbursed,
-                    onChanged: (v) => setDlgState(() => reimbursed = v),
-                  ),
-                ],
-              ),
-            ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(tr.reimbursedSwitchTitle,
+                              style: TextStyle(
+                                  color: pal.textPrimary,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700)),
+                          Text(tr.reimbursedSwitchSub,
+                              style: TextStyle(
+                                  fontSize: 10, color: pal.textSecondary)),
+                        ],
+                      ),
+                    ),
+                    Switch(
+                      activeThumbColor: pal.primary,
+                      value: reimbursed,
+                      onChanged: (v) => setDlgState(() => reimbursed = v),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
           actions: [
             TextButton(
