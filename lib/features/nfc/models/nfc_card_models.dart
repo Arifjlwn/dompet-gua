@@ -36,6 +36,8 @@ extension EWalletCardProviderX on EWalletCardProvider {
         return 20;
       case EWalletCardProvider.kmtKrl:
         return 10;
+      case EWalletCardProvider.bcaFlazz:
+        return 42;
       default:
         return 0;
     }
