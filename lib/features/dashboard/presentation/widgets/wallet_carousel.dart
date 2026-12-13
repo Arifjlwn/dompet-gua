@@ -1,8 +1,10 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/widgets/motion_widgets.dart';
 import '../../../wallets/models/wallet_model.dart';
 import '../../../wallets/presentation/add_wallet_sheet.dart';
 import '../../../wallets/providers/wallet_provider.dart';
@@ -51,6 +53,7 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
   }
 
   void _openSheet([WalletModel? wallet]) {
+    HapticFeedback.lightImpact();
     final pal = context.colors;
     showModalBottomSheet(
       context: context,
@@ -66,6 +69,7 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
   }
 
   Future<void> _showCardActions(WalletModel w) async {
+    HapticFeedback.mediumImpact();
     final pal = context.colors;
     final tr = ref.read(appStringsProvider);
     final isSelected = widget.selectedWalletId == w.id;
@@ -235,15 +239,28 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
         ),
         if (_selectedTab != 'all' && filtered.isNotEmpty) ...[
           const SizedBox(height: 8),
-          Text(
-            _selectedTab == 'credit'
-                ? '${tr.totalCreditLimitRemaining}: ${CurrencyFormatter.format(tabSubtotal)}'
-                : '${tr.subtotalCategory}: ${CurrencyFormatter.format(tabSubtotal)}',
-            style: TextStyle(
-              color: pal.primary,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-            ),
+          Row(
+            children: [
+              Text(
+                _selectedTab == 'credit'
+                    ? '${tr.totalCreditLimitRemaining}: '
+                    : '${tr.subtotalCategory}: ',
+                style: TextStyle(
+                  color: pal.textSecondary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              RollingCurrencyText(
+                amount: tabSubtotal,
+                duration: const Duration(milliseconds: 380),
+                style: TextStyle(
+                  color: pal.primary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
           ),
         ],
         const SizedBox(height: 10),
@@ -280,8 +297,10 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
                 return WalletCardItem(
                   wallet: w,
                   isSelected: isSelected,
-                  onTap: () =>
-                      widget.onWalletSelected?.call(isSelected ? null : w.id),
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    widget.onWalletSelected?.call(isSelected ? null : w.id);
+                  },
                   onMoreTap: () => _showCardActions(w),
                 );
               },
@@ -296,12 +315,15 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
     final active = _selectedTab == key;
     return InkWell(
       onTap: () {
+        if (_selectedTab == key) return;
+        HapticFeedback.selectionClick();
         setState(() => _localTab = key);
         widget.onCategoryChanged?.call(key);
         widget.onWalletSelected?.call(null);
       },
       borderRadius: BorderRadius.circular(10),
-      child: Container(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
           color: active ? pal.primary.withValues(alpha: 0.16) : pal.surface,

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -6,6 +7,7 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/offline_sync_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/cycle_date_helper.dart';
+import '../../../core/widgets/motion_widgets.dart';
 import '../../installments/providers/installment_provider.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../../transactions/presentation/mutation_history_screen.dart';
@@ -49,6 +51,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
   }
 
   void _openFullMutations() {
+    HapticFeedback.lightImpact();
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => MutationHistoryScreen(
@@ -78,6 +81,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
 
     return RefreshIndicator(
       onRefresh: () async {
+        HapticFeedback.mediumImpact();
         await ref.read(offlineSyncProvider.notifier).syncNow();
         ref.invalidate(walletsProvider);
         ref.invalidate(settingsProvider);
@@ -85,7 +89,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
         ref.invalidate(transactionsProvider);
       },
       child: walletsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const DashboardSkeletonLoader(),
         error: (e, _) => Center(child: Text('Error: $e')),
         data: (wallets) {
           final total = wallets
@@ -114,12 +118,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
             return _txFilter == 'all' || t.type == _txFilter;
           }).toList();
 
+          final previewItems = filteredTx.take(6).toList();
+
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
             children: [
               if (syncState.pendingCount > 0) ...[
                 InkWell(
-                  onTap: () => ref.read(offlineSyncProvider.notifier).syncNow(),
+                  onTap: () {
+                    HapticFeedback.lightImpact();
+                    ref.read(offlineSyncProvider.notifier).syncNow();
+                  },
                   borderRadius: BorderRadius.circular(14),
                   child: Container(
                     margin: const EdgeInsets.only(bottom: 12),
@@ -193,8 +202,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                       if (selectedWallet != null) ...[
                         const SizedBox(width: 8),
                         InkWell(
-                          onTap: () =>
-                              setState(() => _selectedWalletId = null),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _selectedWalletId = null);
+                          },
                           borderRadius: BorderRadius.circular(8),
                           child: Container(
                             padding: const EdgeInsets.symmetric(
@@ -255,7 +266,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                 ],
               ),
               const SizedBox(height: 12),
-              if (filteredTx.isEmpty)
+              if (previewItems.isEmpty)
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
@@ -269,7 +280,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                   ),
                 )
               else
-                ...filteredTx.take(6).map((t) {
+                ...List.generate(previewItems.length, (idx) {
+                  final t = previewItems[idx];
                   final isExpense = t.type == 'expense';
                   final isOjol = t.type == 'side_income';
                   final color = isExpense
@@ -278,76 +290,94 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                   final sign = isExpense ? '-' : '+';
                   final wallet = walletMap[t.walletId];
 
-                  return InkWell(
-                    onTap: wallets.isEmpty
-                        ? null
-                        : () => EditTransactionSheet.show(
-                              context,
-                              transaction: t,
-                              wallets: wallets,
-                              walletMap: walletMap,
-                            ),
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: pal.surface,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: pal.border),
-                        boxShadow: pal.cardShadow,
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: color.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Icon(
-                              isExpense
-                                  ? Icons.north_east_rounded
-                                  : (isOjol
-                                      ? Icons.two_wheeler_rounded
-                                      : Icons.south_west_rounded),
-                              color: color,
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  t.note,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                      color: pal.textPrimary,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 14),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  '${wallet?.name ?? 'Wallet'} • ${dateFmt.format(t.createdAt.toLocal())}',
-                                  style: TextStyle(
-                                      color: pal.textSecondary, fontSize: 11),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            '$sign ${CurrencyFormatter.format(t.amount)}',
-                            style: TextStyle(
+                  return TweenAnimationBuilder<double>(
+                    key: ValueKey('dash_tx_${t.id}'),
+                    tween: Tween<double>(begin: 0.0, end: 1.0),
+                    duration: Duration(milliseconds: 220 + (idx * 45)),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, anim, child) {
+                      return Opacity(
+                        opacity: anim,
+                        child: Transform.translate(
+                          offset: Offset(0, 10 * (1 - anim)),
+                          child: child,
+                        ),
+                      );
+                    },
+                    child: InkWell(
+                      onTap: wallets.isEmpty
+                          ? null
+                          : () {
+                              HapticFeedback.lightImpact();
+                              EditTransactionSheet.show(
+                                context,
+                                transaction: t,
+                                wallets: wallets,
+                                walletMap: walletMap,
+                              );
+                            },
+                      borderRadius: BorderRadius.circular(16),
+                      child: Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: pal.surface,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: pal.border),
+                          boxShadow: pal.cardShadow,
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: color.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(
+                                isExpense
+                                    ? Icons.north_east_rounded
+                                    : (isOjol
+                                        ? Icons.two_wheeler_rounded
+                                        : Icons.south_west_rounded),
                                 color: color,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 13),
-                          ),
-                        ],
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    t.note,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        color: pal.textPrimary,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 14),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${wallet?.name ?? 'Wallet'} • ${dateFmt.format(t.createdAt.toLocal())}',
+                                    style: TextStyle(
+                                        color: pal.textSecondary, fontSize: 11),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '$sign ${CurrencyFormatter.format(t.amount)}',
+                              style: TextStyle(
+                                  color: color,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   );
@@ -364,9 +394,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     final active = _txFilter == key;
     return Expanded(
       child: InkWell(
-        onTap: () => setState(() => _txFilter = key),
+        onTap: () {
+          if (_txFilter == key) return;
+          HapticFeedback.selectionClick();
+          setState(() => _txFilter = key);
+        },
         borderRadius: BorderRadius.circular(10),
-        child: Container(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(vertical: 7),
           decoration: BoxDecoration(
             color: active ? pal.primary.withValues(alpha: 0.18) : pal.surface,

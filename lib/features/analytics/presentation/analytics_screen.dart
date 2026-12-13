@@ -1,8 +1,10 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/user_prefs_provider.dart';
+import '../../../core/widgets/motion_widgets.dart';
 import '../../installments/models/installment_model.dart';
 import '../../installments/providers/installment_provider.dart';
 import '../../settings/providers/settings_provider.dart';
@@ -65,7 +67,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final paydayDate = settings?.paydayDate ?? 28;
 
     return txAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () => const AnalyticsSkeletonLoader(),
       error: (e, _) => Center(child: Text('Error: $e')),
       data: (allTx) {
         _scheduleCompute(
@@ -77,11 +79,12 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
 
         final summary = _cachedSummary;
         if (summary == null) {
-          return const Center(child: CircularProgressIndicator());
+          return const AnalyticsSkeletonLoader();
         }
 
         return RefreshIndicator(
           onRefresh: () async {
+            HapticFeedback.mediumImpact();
             _lastComputeSignature = null;
             ref.invalidate(transactionsProvider);
             ref.invalidate(walletsProvider);
@@ -129,13 +132,15 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
       child: InkWell(
         onTap: () {
           if (_cycleOnly == isCycle) return;
+          HapticFeedback.selectionClick();
           setState(() {
             _cycleOnly = isCycle;
             _lastComputeSignature = null;
           });
         },
         borderRadius: BorderRadius.circular(12),
-        child: Container(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(vertical: 9),
           decoration: BoxDecoration(
             color: active ? pal.primary.withValues(alpha: 0.18) : pal.surface,

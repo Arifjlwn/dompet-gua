@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -5,6 +6,7 @@ import '../../../../core/constants/app_icons.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/app_svg_icon.dart';
+import '../../../../core/widgets/motion_widgets.dart';
 
 class NetBalanceCard extends ConsumerStatefulWidget {
   final int totalBalance;
@@ -74,7 +76,10 @@ class _NetBalanceCardState extends ConsumerState<NetBalanceCard> {
                 ),
               ),
               InkWell(
-                onTap: () => setState(() => _hideBalance = !_hideBalance),
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  setState(() => _hideBalance = !_hideBalance);
+                },
                 borderRadius: BorderRadius.circular(20),
                 child: Container(
                   padding:
@@ -109,10 +114,10 @@ class _NetBalanceCardState extends ConsumerState<NetBalanceCard> {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              _hideBalance
-                  ? '${CurrencyFormatter.symbol}••••••••'
-                  : CurrencyFormatter.format(widget.totalBalance),
+            child: RollingCurrencyText(
+              amount: widget.totalBalance,
+              hidden: _hideBalance,
+              hiddenMask: '${CurrencyFormatter.symbol}••••••••',
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 32,
@@ -132,9 +137,9 @@ class _NetBalanceCardState extends ConsumerState<NetBalanceCard> {
                     color: safe >= 0 ? AppColors.primary : AppColors.danger,
                   ),
                   label: tr.safeRemaining,
-                  value: _hideBalance
-                      ? '•••••'
-                      : CurrencyFormatter.format(safe),
+                  amount: safe,
+                  hidden: _hideBalance,
+                  hiddenMask: '•••••',
                   valueColor: safe >= 0 ? AppColors.primary : AppColors.danger,
                 ),
               ),
@@ -142,9 +147,9 @@ class _NetBalanceCardState extends ConsumerState<NetBalanceCard> {
               Expanded(
                 child: _statBox(
                   label: tr.dailyLimit,
-                  value: _hideBalance
-                      ? '••••'
-                      : CurrencyFormatter.format(dailySafe),
+                  amount: dailySafe,
+                  hidden: _hideBalance,
+                  hiddenMask: '••••',
                   valueColor: const Color(0xFF38BDF8),
                 ),
               ),
@@ -152,9 +157,9 @@ class _NetBalanceCardState extends ConsumerState<NetBalanceCard> {
               Expanded(
                 child: _statBox(
                   label: tr.weeklyLimit,
-                  value: _hideBalance
-                      ? '••••'
-                      : CurrencyFormatter.format(weeklySafe),
+                  amount: weeklySafe,
+                  hidden: _hideBalance,
+                  hiddenMask: '••••',
                   valueColor: const Color(0xFFFBBF24),
                 ),
               ),
@@ -186,7 +191,9 @@ class _NetBalanceCardState extends ConsumerState<NetBalanceCard> {
   Widget _statBox({
     Widget? icon,
     required String label,
-    required String value,
+    required int amount,
+    required bool hidden,
+    required String hiddenMask,
     required Color valueColor,
   }) {
     return Container(
@@ -217,8 +224,11 @@ class _NetBalanceCardState extends ConsumerState<NetBalanceCard> {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              value,
+            child: RollingCurrencyText(
+              amount: amount,
+              hidden: hidden,
+              hiddenMask: hiddenMask,
+              duration: const Duration(milliseconds: 460),
               style: TextStyle(
                 color: valueColor,
                 fontWeight: FontWeight.w800,

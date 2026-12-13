@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -28,6 +29,8 @@ class MutationHistoryScreen extends ConsumerStatefulWidget {
 }
 
 class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
+  static const int _pageSize = 40;
+
   late String? _selectedWalletId = widget.initialWalletId;
   late String _selectedCategory =
       widget.initialWalletId == null ? widget.initialCategory : 'all';
@@ -36,6 +39,37 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
   DateTimeRange? _customRange;
   String _searchQuery = '';
   bool _showSearch = false;
+  int _visibleLimit = _pageSize;
+
+  final ScrollController _scrollCtrl = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollCtrl.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scrollCtrl.removeListener(_onScroll);
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollCtrl.hasClients) return;
+    final pos = _scrollCtrl.position;
+    if (pos.pixels >= pos.maxScrollExtent - 280) {
+      setState(() => _visibleLimit += _pageSize);
+    }
+  }
+
+  void _resetPagination() {
+    _visibleLimit = _pageSize;
+    if (_scrollCtrl.hasClients && _scrollCtrl.offset > 0) {
+      _scrollCtrl.jumpTo(0);
+    }
+  }
 
   String _walletFilterLabel(WalletModel? selectedWallet, AppStrings tr) {
     if (selectedWallet != null) return selectedWallet.name;
@@ -160,6 +194,11 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
       dailyNetMap[key] = (dailyNetMap[key] ?? 0) + signed;
     }
 
+    final displayCount = filtered.length < _visibleLimit
+        ? filtered.length
+        : _visibleLimit;
+    final hasMore = displayCount < filtered.length;
+
     return Scaffold(
       appBar: AppBar(
         elevation: 0,
@@ -169,10 +208,14 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
         ),
         actions: [
           IconButton(
-            onPressed: () => setState(() {
-              _showSearch = !_showSearch;
-              if (!_showSearch) _searchQuery = '';
-            }),
+            onPressed: () {
+              HapticFeedback.selectionClick();
+              setState(() {
+                _showSearch = !_showSearch;
+                if (!_showSearch) _searchQuery = '';
+                _resetPagination();
+              });
+            },
             icon: Icon(
               _showSearch ? Icons.close_rounded : Icons.search_rounded,
               color: pal.primary,
@@ -184,13 +227,17 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 430),
           child: ListView(
+            controller: _scrollCtrl,
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
             children: [
               if (_showSearch) ...[
                 TextField(
                   autofocus: true,
                   style: TextStyle(color: pal.textPrimary),
-                  onChanged: (v) => setState(() => _searchQuery = v.trim()),
+                  onChanged: (v) => setState(() {
+                    _searchQuery = v.trim();
+                    _resetPagination();
+                  }),
                   decoration: InputDecoration(
                     hintText: tr.searchTxHint,
                     prefixIcon: Icon(
@@ -219,6 +266,7 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                         onSelected: (id) => setState(() {
                           _selectedWalletId = id;
                           _selectedCategory = 'all';
+                          _resetPagination();
                         }),
                       ),
                     ),
@@ -234,11 +282,14 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                         currentPreset: _datePreset,
                         customRange: _customRange,
                         tr: tr,
-                        onPresetSelected: (p) =>
-                            setState(() => _datePreset = p),
+                        onPresetSelected: (p) => setState(() {
+                          _datePreset = p;
+                          _resetPagination();
+                        }),
                         onCustomRangeSelected: (range) => setState(() {
                           _customRange = range;
                           _datePreset = 'custom';
+                          _resetPagination();
                         }),
                       ),
                     ),
@@ -254,7 +305,13 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
               const SizedBox(height: 12),
               MutationTypeSegmentBar(
                 selectedFilter: _txFilter,
-                onChanged: (val) => setState(() => _txFilter = val),
+                onChanged: (val) {
+                  HapticFeedback.selectionClick();
+                  setState(() {
+                    _txFilter = val;
+                    _resetPagination();
+                  });
+                },
               ),
               const SizedBox(height: 14),
               if (filtered.isEmpty)
@@ -285,8 +342,8 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                     ],
                   ),
                 )
-              else
-                ...List.generate(filtered.length, (i) {
+              else ...[
+                ...List.generate(displayCount, (i) {
                   final t = filtered[i];
                   final local = t.createdAt.toLocal();
                   final prevLocal =
@@ -314,6 +371,37 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                     ],
                   );
                 }),
+                if (hasMore)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: pal.primary,
+                        side: BorderSide(
+                          color: pal.primary.withValues(alpha: 0.4),
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _visibleLimit += _pageSize);
+                      },
+                      icon: const Icon(Icons.expand_more_rounded, size: 18),
+                      label: Text(
+                        tr.isEn
+                            ? 'Show more (${filtered.length - displayCount} remaining)'
+                            : 'Tampilkan lebih banyak (${filtered.length - displayCount} tersisa)',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ],
           ),
         ),
