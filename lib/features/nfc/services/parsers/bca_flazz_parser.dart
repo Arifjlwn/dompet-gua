@@ -60,7 +60,6 @@ class BcaFlazzParser implements NfcCardParser {
     List<String> trace,
     String tag,
   ) async {
-    // 1. Baca EF 01 (00 B0 81 00 00) yang berisi header "BCA" + Track 2 nomor kartu
     final ef01 = await NfcApduHelper.sendAuto(
       isoDep,
       [0x00, 0xB0, 0x81, 0x00, 0x00],
@@ -72,21 +71,24 @@ class BcaFlazzParser implements NfcCardParser {
         ef01[1] == 0x43 &&
         ef01[2] == 0x41;
 
-    int? balance;
+    final ef04 = await NfcApduHelper.sendAuto(
+      isoDep,
+      [0x00, 0xB0, 0x84, 0x00, 0x00],
+      trace: trace,
+      label: 'Flazz-$tag-EF04',
+    );
+    int? balance = _parseGemplusPurseBalance(ef04);
 
-    // 2. Probe READ PURSE (80 32) dengan variasi Le spesifik (0x04, 0x03, 0x08, 0x10, 0x20)
-    for (final le in [0x04, 0x03, 0x08, 0x10, 0x20]) {
-      final res32 = await NfcApduHelper.sendAuto(
+    if (balance == null) {
+      final ef05 = await NfcApduHelper.sendAuto(
         isoDep,
-        [0x80, 0x32, 0x00, 0x00, le],
+        [0x00, 0xB0, 0x85, 0x00, 0x00],
         trace: trace,
-        label: 'Flazz-$tag-32-Le${NfcApduHelper.bHex(le)}',
+        label: 'Flazz-$tag-EF05',
       );
-      balance = _extractFlazzBalance(res32);
-      if (balance != null) break;
+      balance = _parseGemplusPurseBalance(ef05);
     }
 
-    // 3. Fallback GET BALANCE (80 5C) untuk Flazz Gen 2
     if (balance == null) {
       for (final p2 in [0x02, 0x01, 0x00]) {
         final res5C = await NfcApduHelper.sendAuto(
@@ -95,26 +97,25 @@ class BcaFlazzParser implements NfcCardParser {
           trace: trace,
           label: 'Flazz-$tag-5C-0$p2',
         );
-        balance = _extractFlazzBalance(res5C);
-        if (balance != null) break;
-      }
-    }
-
-    // 4. Fallback baca SFI 3..6 atau record purse jika 80 32 belum mengembalikan saldo
-    if (balance == null) {
-      for (final sfi in [0x83, 0x84, 0x85, 0x86]) {
-        final bin = await NfcApduHelper.sendAuto(
-          isoDep,
-          [0x00, 0xB0, sfi, 0x00, 0x00],
-          trace: trace,
-          label: 'Flazz-$tag-B0-${NfcApduHelper.bHex(sfi)}',
-        );
-        balance = _extractFlazzBalance(bin);
-        if (balance != null) break;
+        if (NfcApduHelper.isAnyOk(res5C) && res5C.length >= 6) {
+          final be4 = NfcApduHelper.beInt4(res5C, 0);
+          if (be4 >= 0 && be4 <= 20000000) {
+            balance = be4;
+            break;
+          }
+        }
       }
     }
 
     if (balance == null && !isBcaHeader) return null;
+
+    final ef09 = await NfcApduHelper.sendAuto(
+      isoDep,
+      [0x00, 0xB0, 0x89, 0x00, 0x00],
+      trace: trace,
+      label: 'Flazz-$tag-EF09',
+    );
+    final chipLogs = _parseGemplusHistory(ef09, balance ?? 0);
 
     final cardNumber = _extractCardNumberFromEf01(ef01) ??
         NfcApduHelper.bytesToHex(isoDep.identifier);
@@ -124,30 +125,110 @@ class BcaFlazzParser implements NfcCardParser {
       provider: EWalletCardProvider.bcaFlazz,
       balance: balance ?? 0,
       lastScannedAt: DateTime.now(),
+      chipTransactions: chipLogs,
     );
   }
 
-  int? _extractFlazzBalance(Uint8List res) {
-    if (!NfcApduHelper.isAnyOk(res) || res.length < 5) return null;
-    final payloadLen = res.length - 2;
-    if (payloadLen >= 4) {
-      final be4 = NfcApduHelper.beInt4(res, 0);
-      if (be4 >= 0 && be4 <= 20000000) return be4;
-      final be3 = NfcApduHelper.beInt3(res, 0);
-      if (be3 >= 0 && be3 <= 16777215) return be3;
+  int? _parseGemplusPurseBalance(Uint8List res) {
+    if (!NfcApduHelper.isAnyOk(res) || res.length < 26) return null;
+    final body = res.sublist(0, res.length - 2);
+
+    int bestSeq = -1;
+    int? bestBalance;
+
+    for (int offset = 0; offset + 24 <= body.length; offset += 60) {
+      final hasIdrCurrency =
+          body[offset + 9] == 0x03 && body[offset + 10] == 0x60;
+      if (!hasIdrCurrency) continue;
+
+      final bal = NfcApduHelper.beInt3(body, offset + 6);
+      final seq = NfcApduHelper.beInt3(body, offset + 20);
+      if (bal >= 0 && bal <= 20000000 && seq >= bestSeq) {
+        bestSeq = seq;
+        bestBalance = bal;
+      }
     }
-    if (payloadLen == 3) {
-      final be3 = NfcApduHelper.beInt3(res, 0);
-      if (be3 >= 0 && be3 <= 16777215) return be3;
+
+    return bestBalance;
+  }
+
+  List<NfcTransactionItem> _parseGemplusHistory(
+    Uint8List res,
+    int currentBalance,
+  ) {
+    if (!NfcApduHelper.isAnyOk(res) || res.length < 34) return const [];
+    final body = res.sublist(0, res.length - 2);
+    final rawRecords = <({
+      bool isTopUp,
+      int amount,
+      DateTime timestamp,
+      String terminal,
+      int index,
+    })>[];
+
+    for (int off = 0; off + 32 <= body.length; off += 32) {
+      final slice = body.sublist(off, off + 32);
+      if (slice.every((b) => b == 0x00 || b == 0xFF)) continue;
+
+      final txType = slice[0];
+      final amount = NfcApduHelper.beInt3(slice, 1);
+      final unixSec = NfcApduHelper.beInt4(slice, 4);
+
+      if (amount <= 0 || amount > 20000000 || unixSec < 1262304000) continue;
+
+      final termChars = slice
+          .sublist(14, 22)
+          .where((b) => b >= 32 && b <= 126)
+          .toList();
+      final terminal = termChars.isNotEmpty
+          ? String.fromCharCodes(termChars).trim()
+          : 'FLAZZ-EDC';
+
+      final isTopUp = txType == 0x24;
+      final timestamp =
+          DateTime.fromMillisecondsSinceEpoch(unixSec * 1000, isUtc: true)
+              .toLocal();
+
+      rawRecords.add((
+        isTopUp: isTopUp,
+        amount: amount,
+        timestamp: timestamp,
+        terminal: terminal,
+        index: off ~/ 32,
+      ));
     }
-    return null;
+
+    rawRecords.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+
+    final items = <NfcTransactionItem>[];
+    int runningBal = currentBalance;
+
+    for (final r in rawRecords) {
+      final signedAmount = r.isTopUp ? r.amount : -r.amount;
+      items.add(
+        NfcTransactionItem(
+          id: 'flazz_${r.timestamp.millisecondsSinceEpoch}_${r.index}',
+          title: r.isTopUp ? 'Top Up Saldo' : 'Pembayaran',
+          amount: signedAmount,
+          balanceAfter: runningBal,
+          timestamp: r.timestamp,
+          fromChip: true,
+          location: r.isTopUp
+              ? 'Channel Top Up (${r.terminal})'
+              : 'Merchant Flazz (${r.terminal})',
+          terminalId: r.terminal,
+        ),
+      );
+      runningBal = (runningBal - signedAmount).clamp(0, 20000000);
+    }
+
+    return items;
   }
 
   String? _extractCardNumberFromEf01(Uint8List ef01) {
     if (!NfcApduHelper.isAnyOk(ef01) || ef01.length < 16) return null;
     final body = ef01.sublist(0, ef01.length - 2);
 
-    // Cari Track 2 ASCII ";0145201702913617=..."
     final ascii = String.fromCharCodes(
       body.map((b) => (b >= 32 && b <= 126) ? b : 32),
     );
