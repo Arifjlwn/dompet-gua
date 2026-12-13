@@ -169,23 +169,23 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                 DropdownMenuItem(
                     value: 'bank',
                     child: Text(tr.isEn
-                        ? 'Bank Account (BCA, Mandiri, Jago)'
-                        : 'Rekening Bank (BCA, Mandiri, Jago)')),
+                        ? 'Bank Account (BCA, Mandiri, Jago, etc.)'
+                        : 'Rekening Bank (BCA, Mandiri, Jago, dll.)')),
                 DropdownMenuItem(
                     value: 'ewallet',
                     child: Text(tr.isEn
-                        ? 'E-Wallet (GoPay, OVO, DANA)'
-                        : 'E-Wallet (GoPay, OVO, DANA)')),
+                        ? 'E-Wallet (GoPay, OVO, DANA, etc.)'
+                        : 'E-Wallet (GoPay, OVO, DANA, dll.)')),
                 DropdownMenuItem(
                     value: 'nfc_card',
                     child: Text(tr.isEn
-                        ? 'NFC Card (e-Money, Flazz, TapCash)'
-                        : 'Kartu NFC (e-Money, Flazz, TapCash)')),
+                        ? 'NFC Card (e-Money, Flazz, TapCash, etc.)'
+                        : 'Kartu NFC (e-Money, Flazz, TapCash, dll.)')),
                 DropdownMenuItem(
                     value: 'credit',
                     child: Text(tr.isEn
-                        ? 'Credit & PayLater (SPayLater, Kredivo)'
-                        : 'Kredit & PayLater (SPayLater, Kredivo)')),
+                        ? 'Credit, PayLater & Loans (SPayLater, SPinjam, etc.)'
+                        : 'Kredit, PayLater & Pinjaman (SPayLater, SPinjam, dll.)')),
                 DropdownMenuItem(
                     value: 'cash',
                     child: Text(tr.isEn ? 'Cash' : 'Uang Tunai / Cash')),
@@ -236,7 +236,13 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
               decoration: InputDecoration(
                 labelText:
                     isCredit ? tr.creditNameLabel : tr.walletNameLabel,
-                hintText: isCredit ? 'SPayLater, SPinjam' : 'BCA, GoPay',
+                hintText: isCredit
+                    ? (tr.isEn
+                        ? 'e.g. SPayLater, SPinjam, Kredivo'
+                        : 'Contoh: SPayLater, SPinjam, Kredivo')
+                    : (tr.isEn
+                        ? 'e.g. BCA, GoPay, SeaBank'
+                        : 'Contoh: BCA, GoPay, SeaBank'),
               ),
             ),
             const SizedBox(height: 12),

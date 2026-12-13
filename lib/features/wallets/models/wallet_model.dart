@@ -16,6 +16,22 @@ class WalletModel {
   });
 
   bool get isCredit => walletType == 'credit';
+
+  bool get isCashLoan {
+    if (!isCredit) return false;
+    final lower = name.toLowerCase();
+    return lower.contains('pinjam') ||
+        lower.contains('loan') ||
+        lower.contains('kta') ||
+        lower.contains('tunai') ||
+        lower.contains('adakami') ||
+        lower.contains('easycash') ||
+        lower.contains('julo') ||
+        lower.contains('rupiah cepat');
+  }
+
+  bool get isPayLater => isCredit && !isCashLoan;
+
   int get effectiveMaxLimit => creditLimit > 0 ? creditLimit : balance;
 
   factory WalletModel.fromJson(Map<String, dynamic> json) {

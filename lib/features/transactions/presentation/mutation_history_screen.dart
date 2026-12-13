@@ -1,15 +1,15 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/localization/app_strings.dart';
-import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/cycle_date_helper.dart';
 import '../../settings/providers/settings_provider.dart';
-import '../../wallets/models/wallet_model.dart';
 import '../../wallets/providers/wallet_provider.dart';
 import '../providers/transaction_provider.dart';
-import 'widgets/edit_transaction_sheet.dart';
+import 'widgets/mutation_cashflow_card.dart';
+import 'widgets/mutation_filter_pickers.dart';
+import 'widgets/mutation_tx_list_item.dart';
 
 class MutationHistoryScreen extends ConsumerStatefulWidget {
   final String? initialWalletId;
@@ -55,194 +55,6 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
     }
   }
 
-  Future<void> _openWalletPicker(List<WalletModel> wallets, AppStrings tr) async {
-    final pal = context.colors;
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: pal.surface,
-      constraints: const BoxConstraints(maxWidth: 430),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(tr.selectWalletLabel,
-                  style: TextStyle(
-                      color: pal.textPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800)),
-              const SizedBox(height: 12),
-              _pickerTile(
-                pal: pal,
-                title: tr.allAccountsLabel,
-                selected: _selectedWalletId == null,
-                onTap: () {
-                  setState(() => _selectedWalletId = null);
-                  Navigator.pop(ctx);
-                },
-              ),
-              ...wallets.map(
-                (w) => _pickerTile(
-                  pal: pal,
-                  title: w.name,
-                  subtitle: CurrencyFormatter.format(w.balance),
-                  selected: _selectedWalletId == w.id,
-                  onTap: () {
-                    setState(() => _selectedWalletId = w.id);
-                    Navigator.pop(ctx);
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _openPeriodPicker(AppStrings tr) async {
-    final pal = context.colors;
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: pal.surface,
-      constraints: const BoxConstraints(maxWidth: 430),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(tr.txTimeHeader,
-                  style: TextStyle(
-                      color: pal.textPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800)),
-              const SizedBox(height: 12),
-              _pickerTile(
-                pal: pal,
-                title: tr.allTimeLabel,
-                selected: _datePreset == 'all',
-                onTap: () {
-                  setState(() => _datePreset = 'all');
-                  Navigator.pop(ctx);
-                },
-              ),
-              _pickerTile(
-                pal: pal,
-                title: tr.cycleOnlyTab,
-                selected: _datePreset == 'cycle',
-                onTap: () {
-                  setState(() => _datePreset = 'cycle');
-                  Navigator.pop(ctx);
-                },
-              ),
-              _pickerTile(
-                pal: pal,
-                title: tr.todayLabel,
-                selected: _datePreset == 'today',
-                onTap: () {
-                  setState(() => _datePreset = 'today');
-                  Navigator.pop(ctx);
-                },
-              ),
-              _pickerTile(
-                pal: pal,
-                title: tr.last7DaysLabel,
-                selected: _datePreset == '7d',
-                onTap: () {
-                  setState(() => _datePreset = '7d');
-                  Navigator.pop(ctx);
-                },
-              ),
-              _pickerTile(
-                pal: pal,
-                title: tr.last30DaysLabel,
-                selected: _datePreset == '30d',
-                onTap: () {
-                  setState(() => _datePreset = '30d');
-                  Navigator.pop(ctx);
-                },
-              ),
-              _pickerTile(
-                pal: pal,
-                title: tr.customDateLabel,
-                selected: _datePreset == 'custom',
-                onTap: () async {
-                  Navigator.pop(ctx);
-                  final now = DateTime.now();
-                  final picked = await showDateRangePicker(
-                    context: context,
-                    firstDate: DateTime(2020),
-                    lastDate: now.add(const Duration(days: 365)),
-                    initialDateRange: _customRange ??
-                        DateTimeRange(
-                          start: now.subtract(const Duration(days: 7)),
-                          end: now,
-                        ),
-                  );
-                  if (picked != null && mounted) {
-                    setState(() {
-                      _customRange = picked;
-                      _datePreset = 'custom';
-                    });
-                  }
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _pickerTile({
-    required AppPalette pal,
-    required String title,
-    String? subtitle,
-    required bool selected,
-    required VoidCallback onTap,
-  }) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      dense: true,
-      title: Text(
-        title,
-        style: TextStyle(
-          fontWeight: FontWeight.w700,
-          color: selected ? pal.primary : pal.textPrimary,
-        ),
-      ),
-      subtitle: subtitle != null
-          ? Text(subtitle,
-              style: TextStyle(color: pal.textSecondary, fontSize: 11))
-          : null,
-      trailing: selected
-          ? Icon(Icons.check_circle_rounded, color: pal.primary, size: 20)
-          : null,
-      onTap: onTap,
-    );
-  }
-
-  String _groupDateLabel(DateTime dt, DateTime now, AppStrings tr) {
-    final today = DateTime(now.year, now.month, now.day);
-    final target = DateTime(dt.year, dt.month, dt.day);
-    final diff = today.difference(target).inDays;
-    if (diff == 0) return '${tr.todayLabel} • ${DateFormat('dd MMM').format(dt)}';
-    if (diff == 1) {
-      return '${tr.yesterdayLabel} • ${DateFormat('dd MMM').format(dt)}';
-    }
-    return DateFormat('EEEE, dd MMM yyyy').format(dt);
-  }
-
   @override
   Widget build(BuildContext context) {
     final pal = context.colors;
@@ -250,12 +62,12 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
     final wallets = ref.watch(walletsProvider).valueOrNull ?? [];
     final transactions = ref.watch(transactionsProvider).valueOrNull ?? [];
     final settings = ref.watch(settingsProvider).valueOrNull;
+
     final walletMap = {for (final w in wallets) w.id: w};
     final selectedWallet =
         _selectedWalletId != null ? walletMap[_selectedWalletId] : null;
     final cycle = CycleDateHelper.getCycle(payday: settings?.paydayDate ?? 28);
     final now = DateTime.now();
-    final timeFmt = DateFormat('HH:mm');
 
     final filtered = transactions.where((t) {
       final wallet = walletMap[t.walletId];
@@ -319,7 +131,6 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
     final totalOut = filtered
         .where((t) => t.type == 'expense')
         .fold<int>(0, (s, t) => s + t.amount);
-    final netFlow = totalIn - totalOut;
 
     final dailyNetMap = <String, int>{};
     for (final t in filtered) {
@@ -362,8 +173,11 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                   onChanged: (v) => setState(() => _searchQuery = v.trim()),
                   decoration: InputDecoration(
                     hintText: tr.searchTxHint,
-                    prefixIcon: Icon(Icons.search_rounded,
-                        size: 18, color: pal.textSecondary),
+                    prefixIcon: Icon(
+                      Icons.search_rounded,
+                      size: 18,
+                      color: pal.textSecondary,
+                    ),
                     isDense: true,
                   ),
                 ),
@@ -372,116 +186,52 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
               Row(
                 children: [
                   Expanded(
-                    child: _selectorButton(
-                      pal: pal,
+                    child: MutationFilterSelectorButton(
                       icon: Icons.account_balance_wallet_outlined,
                       label: selectedWallet?.name ?? tr.allAccountsLabel,
                       active: selectedWallet != null,
-                      onTap: () => _openWalletPicker(wallets, tr),
+                      onTap: () => showMutationWalletPicker(
+                        context: context,
+                        wallets: wallets,
+                        selectedWalletId: _selectedWalletId,
+                        tr: tr,
+                        onSelected: (id) =>
+                            setState(() => _selectedWalletId = id),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: _selectorButton(
-                      pal: pal,
+                    child: MutationFilterSelectorButton(
                       icon: Icons.calendar_today_rounded,
                       label: _datePresetTitle(tr),
                       active: _datePreset != 'all',
-                      onTap: () => _openPeriodPicker(tr),
+                      onTap: () => showMutationPeriodPicker(
+                        context: context,
+                        currentPreset: _datePreset,
+                        customRange: _customRange,
+                        tr: tr,
+                        onPresetSelected: (p) =>
+                            setState(() => _datePreset = p),
+                        onCustomRangeSelected: (range) => setState(() {
+                          _customRange = range;
+                          _datePreset = 'custom';
+                        }),
+                      ),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF132238), Color(0xFF0E1726)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                      color: AppColors.primary.withValues(alpha: 0.3)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          tr.netCashflowHeader,
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.0,
-                          ),
-                        ),
-                        Text(
-                          '${filtered.length} ${tr.txCountUnit}',
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${netFlow >= 0 ? '+' : '-'}${CurrencyFormatter.format(netFlow.abs())}',
-                      style: TextStyle(
-                        color: netFlow >= 0
-                            ? AppColors.primary
-                            : AppColors.danger,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _flowPill(
-                            icon: Icons.south_west_rounded,
-                            label: tr.filterIn,
-                            amount: '+${CurrencyFormatter.format(totalIn)}',
-                            color: const Color(0xFF38BDF8),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _flowPill(
-                            icon: Icons.north_east_rounded,
-                            label: tr.filterOut,
-                            amount: '-${CurrencyFormatter.format(totalOut)}',
-                            color: AppColors.danger,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+              MutationCashflowCard(
+                txCount: filtered.length,
+                totalIn: totalIn,
+                totalOut: totalOut,
               ),
               const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: pal.surface,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: pal.border),
-                ),
-                child: Row(
-                  children: [
-                    _segmentItem(pal, 'all', tr.filterAll),
-                    _segmentItem(pal, 'expense', tr.filterOut),
-                    _segmentItem(pal, 'income', tr.filterIn),
-                    _segmentItem(pal, 'side_income', tr.filterOjol),
-                  ],
-                ),
+              MutationTypeSegmentBar(
+                selectedFilter: _txFilter,
+                onChanged: (val) => setState(() => _txFilter = val),
               ),
               const SizedBox(height: 14),
               if (filtered.isEmpty)
@@ -495,15 +245,19 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                   ),
                   child: Column(
                     children: [
-                      Icon(Icons.receipt_long_rounded,
-                          size: 32, color: pal.textSecondary),
+                      Icon(
+                        Icons.receipt_long_rounded,
+                        size: 32,
+                        color: pal.textSecondary,
+                      ),
                       const SizedBox(height: 8),
                       Text(
                         tr.emptyMutationsPeriod,
                         style: TextStyle(
-                            color: pal.textSecondary,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600),
+                          color: pal.textSecondary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ],
                   ),
@@ -518,242 +272,26 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                       local.year != prevLocal.year ||
                       local.month != prevLocal.month ||
                       local.day != prevLocal.day;
-
                   final dayKey = '${local.year}-${local.month}-${local.day}';
-                  final dayNet = dailyNetMap[dayKey] ?? 0;
-
-                  final isExpense = t.type == 'expense';
-                  final isOjol = t.type == 'side_income';
-                  final color = isExpense
-                      ? pal.danger
-                      : (isOjol ? pal.primary : pal.secondary);
-                  final sign = isExpense ? '-' : '+';
-                  final wallet = walletMap[t.walletId];
 
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (showDateHeader)
-                        Padding(
-                          padding: EdgeInsets.only(
-                              top: i == 0 ? 2 : 14,
-                              bottom: 8,
-                              left: 2,
-                              right: 2),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                _groupDateLabel(local, now, tr),
-                                style: TextStyle(
-                                  color: pal.textSecondary,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              Text(
-                                '${dayNet >= 0 ? '+' : '-'}${CurrencyFormatter.format(dayNet.abs())}',
-                                style: TextStyle(
-                                  color: dayNet >= 0
-                                      ? pal.secondary
-                                      : pal.textSecondary,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
+                        MutationDayHeader(
+                          date: local,
+                          dailyNet: dailyNetMap[dayKey] ?? 0,
+                          isFirst: i == 0,
                         ),
-                      InkWell(
-                        onTap: wallets.isEmpty
-                            ? null
-                            : () => EditTransactionSheet.show(
-                                  context,
-                                  transaction: t,
-                                  wallets: wallets,
-                                  walletMap: walletMap,
-                                ),
-                        borderRadius: BorderRadius.circular(16),
-                        child: Container(
-                          margin: const EdgeInsets.only(bottom: 8),
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: pal.surface,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: pal.border),
-                            boxShadow: pal.cardShadow,
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 40,
-                                height: 40,
-                                decoration: BoxDecoration(
-                                  color: color.withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Icon(
-                                  isExpense
-                                      ? Icons.north_east_rounded
-                                      : (isOjol
-                                          ? Icons.two_wheeler_rounded
-                                          : Icons.south_west_rounded),
-                                  color: color,
-                                  size: 20,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      t.note,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                          color: pal.textPrimary,
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 14),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      '${wallet?.name ?? 'Wallet'} • ${timeFmt.format(local)}',
-                                      style: TextStyle(
-                                          color: pal.textSecondary,
-                                          fontSize: 11),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                '$sign ${CurrencyFormatter.format(t.amount)}',
-                                style: TextStyle(
-                                    color: color,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 13),
-                              ),
-                            ],
-                          ),
-                        ),
+                      MutationTxListItem(
+                        transaction: t,
+                        wallets: wallets,
+                        walletMap: walletMap,
                       ),
                     ],
                   );
                 }),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _selectorButton({
-    required AppPalette pal,
-    required IconData icon,
-    required String label,
-    required bool active,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: active ? pal.primary.withValues(alpha: 0.14) : pal.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: active ? pal.primary : pal.border),
-          boxShadow: pal.cardShadow,
-        ),
-        child: Row(
-          children: [
-            Icon(icon,
-                size: 15, color: active ? pal.primary : pal.textSecondary),
-            const SizedBox(width: 7),
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: active ? pal.primary : pal.textPrimary,
-                ),
-              ),
-            ),
-            Icon(Icons.keyboard_arrow_down_rounded,
-                size: 16, color: active ? pal.primary : pal.textSecondary),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _flowPill({
-    required IconData icon,
-    required String label,
-    required String amount,
-    required Color color,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 14, color: color),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label,
-                    style: const TextStyle(
-                        color: AppColors.textSecondary, fontSize: 10)),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    amount,
-                    style: TextStyle(
-                      color: color,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _segmentItem(AppPalette pal, String key, String label) {
-    final active = _txFilter == key;
-    return Expanded(
-      child: InkWell(
-        onTap: () => setState(() => _txFilter = key),
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-            color: active ? pal.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              color: active ? const Color(0xFF090D16) : pal.textSecondary,
-            ),
           ),
         ),
       ),

@@ -11,6 +11,7 @@ import '../../../wallets/models/wallet_model.dart';
 import '../../models/transaction_model.dart';
 import '../../providers/transaction_provider.dart';
 import 'category_chip_selector.dart';
+import 'tx_datetime_selector.dart';
 
 class EditTransactionSheet extends ConsumerStatefulWidget {
   final TransactionModel transaction;
@@ -305,10 +306,9 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: () async {
-                        final t = await showTimePicker(
-                          context: context,
-                          initialTime:
-                              TimeOfDay.fromDateTime(_selectedDateTime),
+                        final t = await TxDateTimeSelector.pickTime24h(
+                          context,
+                          _selectedDateTime,
                         );
                         if (t != null) {
                           setState(() {

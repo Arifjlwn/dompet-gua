@@ -1,15 +1,17 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/thousands_formatter.dart';
 import '../../../core/widgets/amount_calculator_field.dart';
 import '../../../core/widgets/smooth_motion.dart';
 import '../../installments/providers/installment_provider.dart';
 import '../../wallets/providers/wallet_provider.dart';
 import '../providers/transaction_provider.dart';
 import 'widgets/category_chip_selector.dart';
+import 'widgets/paylater_installment_fields.dart';
+import 'widgets/tx_datetime_selector.dart';
 
 class AddTransactionSheet extends ConsumerStatefulWidget {
   const AddTransactionSheet({super.key});
@@ -22,11 +24,13 @@ class AddTransactionSheet extends ConsumerStatefulWidget {
 class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
   final _amountCtrl = TextEditingController();
   final _noteCtrl = TextEditingController();
+  final _customMonthlyCtrl = TextEditingController();
   String _type = 'expense';
   String _selectedCategory = 'Makan & Minum';
   String? _walletId;
   String? _toWalletId;
   int _creditTenor = 1;
+  bool _startNextMonth = true;
   DateTime _selectedDateTime = DateTime.now();
   bool _isCustomDateTime = false;
   bool _saving = false;
@@ -35,18 +39,21 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
   @override
   void initState() {
     super.initState();
-    _amountCtrl.addListener(_onAmountChanged);
+    _amountCtrl.addListener(_onInputChanged);
+    _customMonthlyCtrl.addListener(_onInputChanged);
   }
 
-  void _onAmountChanged() {
+  void _onInputChanged() {
     if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
-    _amountCtrl.removeListener(_onAmountChanged);
+    _amountCtrl.removeListener(_onInputChanged);
+    _customMonthlyCtrl.removeListener(_onInputChanged);
     _amountCtrl.dispose();
     _noteCtrl.dispose();
+    _customMonthlyCtrl.dispose();
     super.dispose();
   }
 
@@ -82,10 +89,8 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
   }
 
   Future<void> _pickTime() async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(_selectedDateTime),
-    );
+    final picked =
+        await TxDateTimeSelector.pickTime24h(context, _selectedDateTime);
     if (picked != null && mounted) {
       setState(() {
         _selectedDateTime = DateTime(
@@ -101,14 +106,21 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
   }
 
   Future<void> _submit() async {
-    final wallets = ref.read(walletsProvider).valueOrNull ?? [];
+    final allWallets = ref.read(walletsProvider).valueOrNull ?? [];
+    final wallets = _type == 'expense'
+        ? allWallets.where((w) => !w.isCashLoan).toList()
+        : allWallets.where((w) => !w.isCredit).toList();
+
     final amount = AmountCalculatorField.resolveAmount(_amountCtrl.text);
     if (wallets.isEmpty || amount <= 0) {
       setState(() => _errorMsg = 'Nominal > 0');
       return;
     }
 
-    final selectedId = _walletId ?? wallets.first.id;
+    final selectedId =
+        (_walletId != null && wallets.any((w) => w.id == _walletId))
+            ? _walletId!
+            : wallets.first.id;
     final fromWallet = wallets.firstWhere((w) => w.id == selectedId);
     final customTimestamp = _isCustomDateTime ? _selectedDateTime : null;
 
@@ -127,7 +139,9 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
           return;
         }
         final fallbackTo = wallets.firstWhere((w) => w.id != fromWallet.id).id;
-        final targetId = (_toWalletId != null && _toWalletId != fromWallet.id)
+        final targetId = (_toWalletId != null &&
+                _toWalletId != fromWallet.id &&
+                wallets.any((w) => w.id == _toWalletId))
             ? _toWalletId!
             : fallbackTo;
         final toWallet = wallets.firstWhere((w) => w.id == targetId);
@@ -141,9 +155,9 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
             );
       } else {
         final rawNote = _noteCtrl.text.trim();
-        final tenorSuffix = (fromWallet.isCredit && _type == 'expense')
-            ? ' • ${_creditTenor}x'
-            : '';
+        final isPayLaterExpense =
+            fromWallet.isPayLater && _type == 'expense';
+        final tenorSuffix = isPayLaterExpense ? ' • ${_creditTenor}x' : '';
         final formattedNote = rawNote.isEmpty
             ? '[$_selectedCategory$tenorSuffix]'
             : '[$_selectedCategory$tenorSuffix] $rawNote';
@@ -157,8 +171,22 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
               createdAt: customTimestamp,
             );
 
-        if (fromWallet.isCredit && _type == 'expense') {
-          final monthly = (amount / _creditTenor).ceil();
+        if (isPayLaterExpense) {
+          final customMonthly =
+              ThousandsSeparatorFormatter.parseNumber(_customMonthlyCtrl.text);
+          final monthly = customMonthly > 0
+              ? customMonthly
+              : (amount / _creditTenor).ceil();
+          final totalCommitment = monthly * _creditTenor;
+
+          if (totalCommitment > amount) {
+            final adjustedLimit =
+                (fromWallet.balance - totalCommitment).clamp(0, 1 << 60);
+            await ref
+                .read(walletsProvider.notifier)
+                .adjustBalance(fromWallet.id, adjustedLimit);
+          }
+
           final contractTitle = rawNote.isEmpty
               ? '${fromWallet.name} ($_selectedCategory)'
               : '${fromWallet.name} - $rawNote';
@@ -168,7 +196,7 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
                 monthlyAmount: monthly,
                 tenor: _creditTenor,
                 dueDay: fromWallet.dueDay,
-                startNextMonth: true,
+                startNextMonth: _startNextMonth,
               );
         }
       }
@@ -186,28 +214,45 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
   Widget build(BuildContext context) {
     final pal = context.colors;
     final tr = ref.watch(appStringsProvider);
-    final wallets = ref.watch(walletsProvider).valueOrNull ?? [];
+    final allWallets = ref.watch(walletsProvider).valueOrNull ?? [];
+
+    final wallets = _type == 'expense'
+        ? allWallets.where((w) => !w.isCashLoan).toList()
+        : allWallets.where((w) => !w.isCredit).toList();
+
     final activeWalletId =
-        _walletId ?? (wallets.isNotEmpty ? wallets.first.id : null);
+        (_walletId != null && wallets.any((w) => w.id == _walletId))
+            ? _walletId
+            : (wallets.isNotEmpty ? wallets.first.id : null);
     final activeWallet = activeWalletId != null
         ? wallets.firstWhere((w) => w.id == activeWalletId)
         : null;
 
     final otherWallets = wallets.where((w) => w.id != activeWalletId).toList();
-    final activeToId = (_toWalletId != null && _toWalletId != activeWalletId)
+    final activeToId = (_toWalletId != null &&
+            _toWalletId != activeWalletId &&
+            otherWallets.any((w) => w.id == _toWalletId))
         ? _toWalletId
         : (otherWallets.isNotEmpty ? otherWallets.first.id : null);
 
     final resolvedAmount = AmountCalculatorField.resolveAmount(_amountCtrl.text);
+    final isPayLaterExpense =
+        _type == 'expense' && activeWallet != null && activeWallet.isPayLater;
+
+    final customMonthly =
+        ThousandsSeparatorFormatter.parseNumber(_customMonthlyCtrl.text);
+    final autoMonthly =
+        resolvedAmount > 0 ? (resolvedAmount / _creditTenor).ceil() : 0;
+    final effectiveMonthly =
+        customMonthly > 0 ? customMonthly : autoMonthly;
+    final requiredBalance = isPayLaterExpense
+        ? (effectiveMonthly * _creditTenor)
+        : resolvedAmount;
+
     final isOutgoing = _type == 'expense' || _type == 'transfer';
     final isInsufficient = isOutgoing &&
         activeWallet != null &&
-        resolvedAmount > activeWallet.balance;
-    final isCreditExpense =
-        _type == 'expense' && activeWallet != null && activeWallet.isCredit;
-
-    final dateFmt = DateFormat('dd MMM yyyy');
-    final timeFmt = DateFormat('HH:mm');
+        requiredBalance > activeWallet.balance;
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -222,11 +267,14 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SheetDragHandle(),
-            Text(tr.recordTxTitle,
-                style: TextStyle(
-                    color: pal.textPrimary,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800)),
+            Text(
+              tr.recordTxTitle,
+              style: TextStyle(
+                color: pal.textPrimary,
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
             const SizedBox(height: 14),
             Row(
               children: [
@@ -253,6 +301,7 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
                   style: TextStyle(color: pal.danger, fontSize: 13))
             else ...[
               DropdownButtonFormField<String>(
+                key: ValueKey('wallet_select_${_type}_$activeWalletId'),
                 initialValue: activeWalletId,
                 isExpanded: true,
                 decoration: InputDecoration(
@@ -266,7 +315,9 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
                     .map((w) => DropdownMenuItem(
                           value: w.id,
                           child: Text(
-                            '${w.name} (${CurrencyFormatter.format(w.balance)})',
+                            w.isPayLater
+                                ? '${w.name} • Limit ${CurrencyFormatter.format(w.balance)}'
+                                : '${w.name} (${CurrencyFormatter.format(w.balance)})',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -277,6 +328,7 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
               if (_type == 'transfer' && otherWallets.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
+                  key: ValueKey('to_wallet_select_$activeToId'),
                   initialValue: activeToId,
                   isExpanded: true,
                   decoration: InputDecoration(labelText: tr.toWalletLabel),
@@ -296,53 +348,30 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
                 ),
               ],
             ],
-            if (isCreditExpense) ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [1, 3, 6, 12].map((t) {
-                  final active = _creditTenor == t;
-                  return Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.only(right: t == 12 ? 0 : 6),
-                      child: InkWell(
-                        onTap: () => setState(() => _creditTenor = t),
-                        borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          decoration: BoxDecoration(
-                            color: active
-                                ? pal.warning.withValues(alpha: 0.2)
-                                : pal.surfaceLight,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                                color: active ? pal.warning : pal.border),
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            '${t}x',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              color: active ? pal.warning : pal.textSecondary,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-            ],
             const SizedBox(height: 12),
             AmountCalculatorField(controller: _amountCtrl),
+            if (isPayLaterExpense) ...[
+              const SizedBox(height: 12),
+              PayLaterInstallmentFields(
+                wallet: activeWallet,
+                totalAmount: resolvedAmount,
+                selectedTenor: _creditTenor,
+                onTenorChanged: (t) => setState(() => _creditTenor = t),
+                startNextMonth: _startNextMonth,
+                onStartNextMonthChanged: (v) =>
+                    setState(() => _startNextMonth = v),
+                customMonthlyController: _customMonthlyCtrl,
+              ),
+            ],
             if (isInsufficient) ...[
               const SizedBox(height: 10),
               Text(
                 '${activeWallet.name}: ${CurrencyFormatter.format(activeWallet.balance)}',
                 style: TextStyle(
-                    color: pal.danger,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600),
+                  color: pal.danger,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ],
             const SizedBox(height: 12),
@@ -352,61 +381,20 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
               decoration: InputDecoration(labelText: tr.optionalNoteLabel),
             ),
             const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  tr.txTimeHeader,
-                  style: TextStyle(
-                    color: pal.textSecondary,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.0,
-                  ),
-                ),
-                Row(
-                  children: [
-                    _quickTimeTag(pal, tr.nowLabel, !_isCustomDateTime, () {
-                      setState(() {
-                        _selectedDateTime = DateTime.now();
-                        _isCustomDateTime = false;
-                      });
-                    }),
-                    const SizedBox(width: 6),
-                    _quickTimeTag(pal, tr.yesterdayLabel, false, () {
-                      setState(() {
-                        _selectedDateTime =
-                            DateTime.now().subtract(const Duration(days: 1));
-                        _isCustomDateTime = true;
-                      });
-                    }),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: OutlinedButton.icon(
-                    onPressed: _pickDate,
-                    icon: const Icon(Icons.calendar_today_rounded, size: 15),
-                    label: Text(dateFmt.format(_selectedDateTime),
-                        style: const TextStyle(fontSize: 12)),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  flex: 2,
-                  child: OutlinedButton.icon(
-                    onPressed: _pickTime,
-                    icon: const Icon(Icons.access_time_rounded, size: 15),
-                    label: Text(timeFmt.format(_selectedDateTime),
-                        style: const TextStyle(fontSize: 12)),
-                  ),
-                ),
-              ],
+            TxDateTimeSelector(
+              selectedDateTime: _selectedDateTime,
+              isCustomDateTime: _isCustomDateTime,
+              onSelectNow: () => setState(() {
+                _selectedDateTime = DateTime.now();
+                _isCustomDateTime = false;
+              }),
+              onSelectYesterday: () => setState(() {
+                _selectedDateTime =
+                    DateTime.now().subtract(const Duration(days: 1));
+                _isCustomDateTime = true;
+              }),
+              onPickDate: _pickDate,
+              onPickTime: _pickTime,
             ),
             if (_errorMsg != null) ...[
               const SizedBox(height: 10),
@@ -442,30 +430,6 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
     );
   }
 
-  Widget _quickTimeTag(
-      AppPalette pal, String label, bool active, VoidCallback onTap) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: active ? pal.primary.withValues(alpha: 0.18) : pal.surfaceLight,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: active ? pal.primary : pal.border),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            color: active ? pal.primary : pal.textSecondary,
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _typeChip(String value, String label, Color color) {
     final pal = context.colors;
     final selected = _type == value;
@@ -476,9 +440,8 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
-            color: selected
-                ? color.withValues(alpha: 0.2)
-                : pal.surfaceLight,
+            color:
+                selected ? color.withValues(alpha: 0.2) : pal.surfaceLight,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: selected ? color : pal.border),
           ),
