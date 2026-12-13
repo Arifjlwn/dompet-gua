@@ -1,0 +1,222 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:intl/intl.dart';
+import 'package:timezone/data/latest_all.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
+import '../../features/installments/models/installment_model.dart';
+import '../utils/currency_formatter.dart';
+
+class BillNotificationService {
+  static final FlutterLocalNotificationsPlugin _plugin =
+      FlutterLocalNotificationsPlugin();
+  static bool _initialized = false;
+
+  static const _channelId = 'dompetgua_bill_reminders_v1';
+  static const _channelName = 'Pengingat Jatuh Tempo Cicilan';
+  static const _channelDesc =
+      'Notifikasi pengingat tagihan cicilan & PayLater sebelum jatuh tempo';
+
+  static NotificationDetails get _details => const NotificationDetails(
+        android: AndroidNotificationDetails(
+          _channelId,
+          _channelName,
+          channelDescription: _channelDesc,
+          importance: Importance.high,
+          priority: Priority.high,
+          icon: '@mipmap/ic_launcher',
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+        ),
+      );
+
+  static Future<void> init() async {
+    if (_initialized || kIsWeb) return;
+    try {
+      tz_data.initializeTimeZones();
+      _configureLocalTimezone();
+
+      const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+      const darwinInit = DarwinInitializationSettings(
+        requestAlertPermission: false,
+        requestBadgePermission: false,
+        requestSoundPermission: false,
+      );
+      const initSettings = InitializationSettings(
+        android: androidInit,
+        iOS: darwinInit,
+        macOS: darwinInit,
+      );
+
+      await _plugin.initialize(settings: initSettings);
+      _initialized = true;
+    } catch (_) {}
+  }
+
+  static void _configureLocalTimezone() {
+    final offset = DateTime.now().timeZoneOffset;
+    final hours = offset.inMinutes / 60.0;
+    String resolved = 'Asia/Jakarta';
+    if ((hours - 7.0).abs() < 0.1) {
+      resolved = 'Asia/Jakarta';
+    } else if ((hours - 8.0).abs() < 0.1) {
+      resolved = 'Asia/Makassar';
+    } else if ((hours - 9.0).abs() < 0.1) {
+      resolved = 'Asia/Jayapura';
+    } else {
+      final targetMs = offset.inMilliseconds;
+      for (final entry in tz.timeZoneDatabase.locations.entries) {
+        if (entry.value.currentTimeZone.offset == targetMs) {
+          resolved = entry.key;
+          break;
+        }
+      }
+    }
+    tz.setLocalLocation(tz.getLocation(resolved));
+  }
+
+  static Future<bool> requestPermission() async {
+    if (kIsWeb) return false;
+    await init();
+    try {
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        final androidPlugin =
+            _plugin.resolvePlatformSpecificImplementation<
+                AndroidFlutterLocalNotificationsPlugin>();
+        return await androidPlugin?.requestNotificationsPermission() ?? true;
+      }
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        final iosPlugin = _plugin.resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin>();
+        return await iosPlugin?.requestPermissions(
+              alert: true,
+              badge: true,
+              sound: true,
+            ) ??
+            true;
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> sendTestNotification({String languageCode = 'id'}) async {
+    if (kIsWeb) return;
+    await requestPermission();
+    final isEn = languageCode == 'en';
+    try {
+      await _plugin.show(
+        id: 990001,
+        title: isEn
+            ? 'DompetGua Reminder Active'
+            : 'Pengingat DompetGua Aktif',
+        body: isEn
+            ? 'You will receive bill alerts automatically before your installment due dates.'
+            : 'Notifikasi pengingat cicilan & PayLater siap muncul otomatis sebelum jatuh tempo.',
+        notificationDetails: _details,
+      );
+    } catch (_) {}
+  }
+
+  static Future<void> syncBillReminders({
+    required ScheduleList schedules,
+    required int reminderDaysBefore,
+    String languageCode = 'id',
+  }) async {
+    if (kIsWeb) return;
+    await init();
+    if (!_initialized) return;
+
+    try {
+      await _plugin.cancelAll();
+
+      final unpaid = schedules
+          .where((s) => s.status != 'paid' && s.amountDue > 0)
+          .toList();
+      if (unpaid.isEmpty) return;
+
+      final safeDaysBefore = reminderDaysBefore.clamp(1, 30);
+      final isEn = languageCode == 'en';
+      final dateFmt = DateFormat('dd MMM');
+      final now = tz.TZDateTime.now(tz.local);
+
+      // Konsolidasi tagihan pada provider & tanggal jatuh tempo yang sama
+      final grouped = <String, ScheduleList>{};
+      for (final item in unpaid) {
+        final d = item.dueDate;
+        final dateKey =
+            '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+        final key = '${item.providerName}::$dateKey';
+        grouped.putIfAbsent(key, () => []).add(item);
+      }
+
+      int notifId = 1000;
+      for (final entry in grouped.entries) {
+        final items = entry.value;
+        final provider = items.first.providerName;
+        final due = items.first.dueDate;
+        final totalDue = items.fold<int>(0, (sum, e) => sum + e.amountDue);
+
+        final dueMorning = tz.TZDateTime(
+          tz.local,
+          due.year,
+          due.month,
+          due.day,
+          9,
+          0,
+        );
+        final primaryTrigger =
+            dueMorning.subtract(Duration(days: safeDaysBefore));
+
+        tz.TZDateTime? fireAt;
+        if (primaryTrigger.isAfter(now)) {
+          fireAt = primaryTrigger;
+        } else {
+          final tomorrowMorning = tz.TZDateTime(
+            tz.local,
+            now.year,
+            now.month,
+            now.day + 1,
+            9,
+            0,
+          );
+          if (!tomorrowMorning.isAfter(dueMorning)) {
+            fireAt = tomorrowMorning;
+          } else if (due.year == now.year &&
+              due.month == now.month &&
+              due.day == now.day &&
+              now.hour < 18) {
+            fireAt = now.add(const Duration(minutes: 15));
+          }
+        }
+
+        if (fireAt == null || !fireAt.isAfter(now)) continue;
+
+        final formattedAmount = CurrencyFormatter.format(totalDue);
+        final dueLabel = dateFmt.format(due);
+        final title = isEn
+            ? 'Bill Due Soon: $provider'
+            : 'Pengingat Tagihan $provider';
+        final body = isEn
+            ? (items.length > 1
+                ? '$formattedAmount (${items.length} items) due on $dueLabel.'
+                : '$formattedAmount due on $dueLabel.')
+            : (items.length > 1
+                ? 'Tagihan $formattedAmount (${items.length} cicilan) jatuh tempo $dueLabel.'
+                : 'Tagihan $formattedAmount jatuh tempo $dueLabel.');
+
+        await _plugin.zonedSchedule(
+          id: notifId++,
+          title: title,
+          body: body,
+          scheduledDate: fireAt,
+          notificationDetails: _details,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        );
+      }
+    } catch (_) {}
+  }
+}

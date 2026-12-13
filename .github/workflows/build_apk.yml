@@ -41,41 +41,27 @@ jobs:
 
       - name: Patch Gradle Repositories (Google Mirror)
         run: |
-          python3 - << 'EOF'
-          import os, shutil
+          mkdir -p ~/.gradle/init.d
+          cat << 'EOF' > ~/.gradle/init.d/mirror.gradle
+          def rewriteRepos = { RepositoryHandler repos ->
+              repos.all { ArtifactRepository repo ->
+                  if (repo instanceof MavenArtifactRepository) {
+                      def u = repo.url.toString()
+                      if (u.startsWith('https://repo.maven.apache.org/maven2') || u.startsWith('https://repo1.maven.org/maven2')) {
+                          repo.url = uri('https://maven-central.storage-download.googleapis.com/maven2')
+                      }
+                  }
+              }
+          }
 
-          MIRROR = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }'
-          root = os.path.dirname(os.path.dirname(shutil.which("flutter")))
+          gradle.settingsEvaluated { settings ->
+              rewriteRepos(settings.pluginManagement.repositories)
+          }
 
-          settings_p = os.path.join(root, "packages/flutter_tools/gradle/settings.gradle.kts")
-          if os.path.exists(settings_p):
-              s = open(settings_p).read()
-              if "maven-central.storage-download.googleapis.com" not in s:
-                  if "pluginManagement" in s:
-                      s = s.replace("mavenCentral()", MIRROR)
-                      s = s.replace("gradlePluginPortal()", f"{MIRROR}\n        gradlePluginPortal()")
-                  else:
-                      s = (
-                          "pluginManagement {\n"
-                          "    repositories {\n"
-                          f"        {MIRROR}\n"
-                          "        google()\n"
-                          "        gradlePluginPortal()\n"
-                          "    }\n"
-                          "}\n\n"
-                          + s
-                      )
-                  open(settings_p, "w").write(s)
-                  print("Patched:", settings_p)
-
-          build_p = os.path.join(root, "packages/flutter_tools/gradle/build.gradle.kts")
-          if os.path.exists(build_p):
-              s = open(build_p).read()
-              if "maven-central.storage-download.googleapis.com" not in s:
-                  s = s.replace("mavenCentral()", MIRROR)
-                  s = s.replace("gradlePluginPortal()", f"{MIRROR}\n    gradlePluginPortal()")
-                  open(build_p, "w").write(s)
-                  print("Patched:", build_p)
+          gradle.allprojects { proj ->
+              rewriteRepos(proj.buildscript.repositories)
+              rewriteRepos(proj.repositories)
+          }
           EOF
 
       - name: Create .env from Secrets
@@ -123,9 +109,13 @@ jobs:
                   '<uses-permission android:name="android.permission.INTERNET"/>',
                   '<uses-permission android:name="android.permission.NFC"/>',
                   '<uses-permission android:name="android.permission.USE_BIOMETRIC"/>',
+                  '<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>',
+                  '<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>',
+                  '<uses-permission android:name="android.permission.VIBRATE"/>',
               ]:
                   if perm not in s:
                       s = s.replace("<application", f"{perm}\n    <application", 1)
+
               deeplink = (
                   '            <intent-filter>\n'
                   '                <action android:name="android.intent.action.VIEW"/>\n'
@@ -137,6 +127,22 @@ jobs:
               )
               if 'android:scheme="id.dompetgua"' not in s:
                   s = s.replace("        </activity>", deeplink, 1)
+
+              notif_receivers = (
+                  '        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />\n'
+                  '        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">\n'
+                  '            <intent-filter>\n'
+                  '                <action android:name="android.intent.action.BOOT_COMPLETED"/>\n'
+                  '                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>\n'
+                  '                <action android:name="android.intent.action.QUICKBOOT_POWERON" />\n'
+                  '                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>\n'
+                  '            </intent-filter>\n'
+                  '        </receiver>\n'
+                  '    </application>'
+              )
+              if "ScheduledNotificationBootReceiver" not in s:
+                  s = s.replace("    </application>", notif_receivers, 1)
+
               open(manifest, "w").write(s)
 
           for root_dir, _, files in os.walk("android/app/src/main/kotlin"):
@@ -184,9 +190,18 @@ jobs:
               open(gradle_kts, "w").write(s)
 
           app_gradle = "android/app/build.gradle.kts"
-          if os.path.exists(app_gradle) and os.path.exists("android/app/release.jks"):
+          if os.path.exists(app_gradle):
               s = open(app_gradle).read()
-              if 'create("release")' not in s:
+              if "isCoreLibraryDesugaringEnabled" not in s:
+                  s = s.replace(
+                      "compileOptions {",
+                      "compileOptions {\n        isCoreLibraryDesugaringEnabled = true",
+                      1,
+                  )
+              if "desugar_jdk_libs" not in s:
+                  s += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+
+              if os.path.exists("android/app/release.jks") and 'create("release")' not in s:
                   signing_block = (
                       '    signingConfigs {\n'
                       '        create("release") {\n'
@@ -210,8 +225,8 @@ jobs:
                           'release {\n            signingConfig = signingConfigs.getByName("release")',
                           1,
                       )
-                  open(app_gradle, "w").write(s)
                   print("Patched release signing config in:", app_gradle)
+              open(app_gradle, "w").write(s)
 
           icon_path = "assets/icon/app_icon.png"
           if os.path.exists(icon_path):

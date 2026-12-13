@@ -3,9 +3,11 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app.dart';
+import 'core/services/bill_notification_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await BillNotificationService.init();
 
   String? initError;
   try {
@@ -20,9 +22,9 @@ Future<void> main() async {
     }
 
     await Supabase.initialize(
-    url: dotenv.env['SUPABASE_URL']!,
-    publishableKey: dotenv.env['SUPABASE_ANON_KEY']!,
-  );
+      url: dotenv.env['SUPABASE_URL']!,
+      publishableKey: dotenv.env['SUPABASE_ANON_KEY']!,
+    );
   } catch (e) {
     initError = e.toString();
   }
@@ -52,7 +54,11 @@ class _StartupErrorApp extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.error_outline, color: Color(0xFFFF5252), size: 48),
+                  const Icon(
+                    Icons.error_outline,
+                    color: Color(0xFFFF5252),
+                    size: 48,
+                  ),
                   const SizedBox(height: 16),
                   const Text(
                     'Gagal Memulai DompetGua',

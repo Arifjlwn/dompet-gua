@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/providers/user_prefs_provider.dart';
+import '../../../../core/services/bill_notification_service.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/cycle_date_helper.dart';
 import '../../models/app_settings_model.dart';
@@ -39,10 +41,60 @@ class SettingsBudgetCard extends ConsumerWidget {
     required this.onSave,
   });
 
+  Future<void> _handleTestNotification(
+    BuildContext context,
+    AppPalette pal,
+    String lang,
+  ) async {
+    HapticFeedback.lightImpact();
+    final isEn = lang == 'en';
+    final granted = await BillNotificationService.requestPermission();
+    if (!context.mounted) return;
+
+    if (!granted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: pal.danger,
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            isEn
+                ? 'Notification permission denied. Please enable it in Android Settings.'
+                : 'Izin notifikasi ditolak. Aktifkan izin notifikasi di Pengaturan HP.',
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
+    await BillNotificationService.sendTestNotification(languageCode: lang);
+    if (!context.mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: pal.surfaceLight,
+        behavior: SnackBarBehavior.floating,
+        content: Text(
+          isEn
+              ? 'Test notification sent! Check your phone status bar.'
+              : 'Notifikasi tes dikirim! Cek bilah status HP kamu.',
+          style: TextStyle(
+            color: pal.primary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pal = context.colors;
     final tr = ref.watch(appStringsProvider);
+    final lang = ref.watch(userPrefsProvider.select((s) => s.languageCode));
     final previewPayday =
         (int.tryParse(paydayCtrl.text.trim()) ?? settings.paydayDate)
             .clamp(1, 31);
@@ -223,6 +275,31 @@ class SettingsBudgetCard extends ConsumerWidget {
                 LengthLimitingTextInputFormatter(2),
               ],
               decoration: InputDecoration(labelText: tr.reminderHint),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: pal.primary,
+                  side: BorderSide(color: pal.primary.withValues(alpha: 0.45)),
+                  padding: const EdgeInsets.symmetric(vertical: 11),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () => _handleTestNotification(context, pal, lang),
+                icon: const Icon(Icons.notifications_active_rounded, size: 17),
+                label: Text(
+                  tr.isEn
+                      ? 'Test Notification on Device'
+                      : 'Tes Notifikasi di HP',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
             ),
             const SizedBox(height: 12),
             TextField(

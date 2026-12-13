@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/offline_sync_provider.dart';
+import '../../../core/providers/user_prefs_provider.dart';
+import '../../../core/services/bill_notification_service.dart';
 import '../../../core/services/offline_sync_service.dart';
+import '../../settings/providers/settings_provider.dart';
 import '../../transactions/providers/transaction_provider.dart';
 import '../../wallets/models/wallet_model.dart';
 import '../../wallets/providers/wallet_provider.dart';
@@ -15,17 +18,31 @@ final installmentsProvider =
 );
 
 class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
+  void _rescheduleNotifications(ScheduleList schedules) {
+    final daysBefore =
+        ref.read(settingsProvider).valueOrNull?.reminderDaysBefore ?? 3;
+    final lang = ref.read(userPrefsProvider).languageCode;
+    BillNotificationService.syncBillReminders(
+      schedules: schedules,
+      reminderDaysBefore: daysBefore,
+      languageCode: lang,
+    );
+  }
+
   @override
   Future<ScheduleList> build() async {
     final repo = ref.read(installmentRepositoryProvider);
     if (await repo.hasLocalCache()) {
       final cached = await repo.readCachedSchedules();
+      _rescheduleNotifications(cached);
       if (!OfflineSyncService.isLocalOnly) {
         _syncSilently();
       }
       return cached;
     }
-    return repo.fetchSchedules();
+    final fresh = await repo.fetchSchedules();
+    _rescheduleNotifications(fresh);
+    return fresh;
   }
 
   Future<void> _syncSilently() async {
@@ -33,6 +50,7 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
       final fresh =
           await ref.read(installmentRepositoryProvider).fetchSchedules();
       state = AsyncData(fresh);
+      _rescheduleNotifications(fresh);
       ref.read(offlineSyncProvider.notifier).refreshCount();
     } catch (_) {}
   }
@@ -56,7 +74,9 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
       startInstallmentNo: startInstallmentNo,
       totalTenorOverride: totalTenorOverride,
     );
-    state = AsyncData(await repo.readCachedSchedules());
+    final updated = await repo.readCachedSchedules();
+    state = AsyncData(updated);
+    _rescheduleNotifications(updated);
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
@@ -77,7 +97,9 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
       startInstallmentNo: startInstallmentNo,
       totalTenorOverride: totalTenorOverride,
     );
-    state = AsyncData(await repo.readCachedSchedules());
+    final updated = await repo.readCachedSchedules();
+    state = AsyncData(updated);
+    _rescheduleNotifications(updated);
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
@@ -96,7 +118,8 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
           currentWalletBalance: targetWallet.balance,
           type: 'income',
           amount: disbursedAmount,
-          note: '[Pinjaman Cair] ${title.replaceAll('[Pinjaman]', '').trim()}',
+          note:
+              '[Pinjaman Cair] ${title.replaceAll('[Pinjaman]', '').trim()}',
         );
 
     if (creditLimitWallet != null && (limitUsedAmount ?? disbursedAmount) > 0) {
@@ -114,7 +137,9 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
       dueDay: dueDay,
       startNextMonth: startNextMonth,
     );
-    state = AsyncData(await repo.readCachedSchedules());
+    final updated = await repo.readCachedSchedules();
+    state = AsyncData(updated);
+    _rescheduleNotifications(updated);
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
@@ -154,14 +179,18 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
           .adjustBalance(restoreCreditWallet.id, nextLimit);
     }
 
-    state = AsyncData(await repo.readCachedSchedules());
+    final updated = await repo.readCachedSchedules();
+    state = AsyncData(updated);
+    _rescheduleNotifications(updated);
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
   Future<void> removeContract(String contractId) async {
     final repo = ref.read(installmentRepositoryProvider);
     await repo.deleteContract(contractId);
-    state = AsyncData(await repo.readCachedSchedules());
+    final updated = await repo.readCachedSchedules();
+    state = AsyncData(updated);
+    _rescheduleNotifications(updated);
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 }
