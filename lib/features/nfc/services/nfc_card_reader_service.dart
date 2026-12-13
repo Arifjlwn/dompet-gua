@@ -99,22 +99,33 @@ class NfcCardReaderService {
           }
 
           if (isoDep != null && deepDump) {
-            trace.add('--- DEEP DUMP SFI 0x81..0x8A & REC 1..5 ---');
-            for (int sfi = 0x81; sfi <= 0x8A; sfi++) {
-              await NfcApduHelper.sendAuto(
+            trace.add('--- DEEP DUMP VALID BIN & RECORD (SFI 1..30) ---');
+            for (int sfi = 1; sfi <= 30; sfi++) {
+              final binP1 = 0x80 | sfi;
+              final binRes = await NfcApduHelper.sendAuto(
                 isoDep,
-                [0x00, 0xB0, sfi, 0x00, 0x00],
-                trace: trace,
-                label: 'Dump-B0-${NfcApduHelper.bHex(sfi)}',
+                [0x00, 0xB0, binP1, 0x00, 0x00],
               );
-            }
-            for (int rec = 1; rec <= 5; rec++) {
-              await NfcApduHelper.sendAuto(
-                isoDep,
-                [0x00, 0xB2, rec, 0x0C, 0x00],
-                trace: trace,
-                label: 'Dump-B2-0$rec',
-              );
+              if (NfcApduHelper.isAnyOk(binRes)) {
+                trace.add(
+                  '[Dump-Bin-SFI$sfi] TX: 00 B0 ${NfcApduHelper.bHex(binP1)} 00 00 -> RX: ${NfcApduHelper.bytesToHex(binRes)}',
+                );
+              }
+
+              final recP2 = (sfi << 3) | 0x04;
+              for (int rec = 1; rec <= 5; rec++) {
+                final recRes = await NfcApduHelper.sendAuto(
+                  isoDep,
+                  [0x00, 0xB2, rec, recP2, 0x00],
+                );
+                if (NfcApduHelper.isAnyOk(recRes)) {
+                  trace.add(
+                    '[Dump-Rec-SFI$sfi-R$rec] TX: 00 B2 ${NfcApduHelper.bHex(rec)} ${NfcApduHelper.bHex(recP2)} 00 -> RX: ${NfcApduHelper.bytesToHex(recRes)}',
+                  );
+                } else {
+                  break;
+                }
+              }
             }
           }
 
@@ -166,9 +177,9 @@ class NfcCardReaderService {
         return NfcCardInfo(
           cardNumber: '0145 2017 0291 3617',
           provider: EWalletCardProvider.bcaFlazz,
-          balance: 48500,
+          balance: 77598,
           lastScannedAt: now,
-          debugLog: 'SIMULATED_CARD: BCA Flazz\nBalance: 48500',
+          debugLog: 'SIMULATED_CARD: BCA Flazz\nBalance: 77598',
         );
       case EWalletCardProvider.bniTapCash:
         return NfcCardInfo(
