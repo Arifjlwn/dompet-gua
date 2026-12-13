@@ -19,17 +19,6 @@ class NfcCardReaderService {
     KmtJaklingkoParser(),
   ];
 
-  static const List<List<int>> _mifareProbeKeys = [
-    [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF],
-    [0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5],
-    [0xD3, 0xF7, 0xD3, 0xF7, 0xD3, 0xF7],
-    [0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
-    [0xB0, 0xB1, 0xB2, 0xB3, 0xB4, 0xB5],
-    [0x4D, 0x3A, 0x99, 0xC3, 0x51, 0xDD],
-    [0x1A, 0x98, 0x2C, 0x7E, 0x45, 0x9A],
-    [0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF],
-  ];
-
   Future<bool> isHardwareAvailable() async {
     if (kIsWeb) return false;
     try {
@@ -110,101 +99,7 @@ class NfcCardReaderService {
           }
 
           if (isoDep != null && deepDump) {
-            trace.add('--- DEEP DUMP ISO-DEP FILE IDs (0x01..0x10) ---');
-            for (int fid = 1; fid <= 16; fid++) {
-              final fidHex = NfcApduHelper.bHex(fid);
-              var selFid = await NfcApduHelper.sendAuto(
-                isoDep,
-                [0x00, 0xA4, 0x00, 0x00, 0x02, 0x00, fid],
-              );
-              if (!NfcApduHelper.isAnyOk(selFid)) {
-                selFid = await NfcApduHelper.sendAuto(
-                  isoDep,
-                  [0x00, 0xA4, 0x02, 0x00, 0x02, 0x00, fid],
-                );
-              }
-              if (NfcApduHelper.isAnyOk(selFid)) {
-                trace.add(
-                  '[Dump-Fid-$fidHex] SELECT -> ${NfcApduHelper.bytesToHex(selFid)}',
-                );
-                final bin = await NfcApduHelper.sendAuto(
-                  isoDep,
-                  [0x00, 0xB0, 0x00, 0x00, 0x00],
-                );
-                if (NfcApduHelper.isAnyOk(bin)) {
-                  trace.add(
-                    '[Dump-Fid-$fidHex-Bin] -> ${NfcApduHelper.bytesToHex(bin)}',
-                  );
-                }
-                for (int r = 1; r <= 3; r++) {
-                  final rec = await NfcApduHelper.sendAuto(
-                    isoDep,
-                    [0x00, 0xB2, r, 0x04, 0x00],
-                  );
-                  if (NfcApduHelper.isAnyOk(rec)) {
-                    trace.add(
-                      '[Dump-Fid-$fidHex-R$r] -> ${NfcApduHelper.bytesToHex(rec)}',
-                    );
-                  } else {
-                    break;
-                  }
-                }
-              }
-            }
-          }
-
-          final mifare = MifareClassic.from(tag);
-          if (mifare != null && deepDump) {
-            trace.add(
-              '--- DEEP DUMP MIFARE CLASSIC (${mifare.sectorCount} SECTORS) ---',
-            );
-            final maxSectors =
-                mifare.sectorCount > 16 ? 16 : mifare.sectorCount;
-            for (int sector = 0; sector < maxSectors; sector++) {
-              String? authedKeyLabel;
-              for (final k in _mifareProbeKeys) {
-                final keyBytes = Uint8List.fromList(k);
-                final keyHex = NfcApduHelper.listToHex(k);
-                try {
-                  if (await mifare.authenticateSectorWithKeyA(
-                    sectorIndex: sector,
-                    key: keyBytes,
-                  )) {
-                    authedKeyLabel = 'KeyA($keyHex)';
-                    break;
-                  }
-                } catch (_) {}
-                try {
-                  if (await mifare.authenticateSectorWithKeyB(
-                    sectorIndex: sector,
-                    key: keyBytes,
-                  )) {
-                    authedKeyLabel = 'KeyB($keyHex)';
-                    break;
-                  }
-                } catch (_) {}
-              }
-
-              if (authedKeyLabel == null) {
-                trace.add('[Mifare-S$sector] LOCKED');
-                continue;
-              }
-
-              trace.add('[Mifare-S$sector] AUTH_OK via $authedKeyLabel');
-              final startBlock = sector * 4;
-              for (int b = 0; b < 4; b++) {
-                try {
-                  final blockData = await mifare.readBlock(
-                    blockIndex: startBlock + b,
-                  );
-                  trace.add(
-                    '  B${startBlock + b}: ${NfcApduHelper.bytesToHex(blockData)}',
-                  );
-                } catch (e) {
-                  trace.add('  B${startBlock + b}: READ_ERR');
-                }
-              }
-            }
+            await _runAppletDiscoveryDump(isoDep, trace);
           }
 
           await NfcManager.instance.stopSession();
@@ -239,6 +134,141 @@ class NfcCardReaderService {
         }
       },
     );
+  }
+
+  Future<void> _runAppletDiscoveryDump(
+    IsoDep isoDep,
+    List<String> trace,
+  ) async {
+    trace.add('--- DEEP DUMP MULTI-APPLET DISCOVERY ---');
+    final probedFcis = <String>{};
+
+    Future<void> inspectActiveApplet(String tag) async {
+      for (final cmd in [
+        [0x80, 0x5C, 0x00, 0x02, 0x04],
+        [0x80, 0x5C, 0x00, 0x01, 0x04],
+        [0x80, 0x5C, 0x00, 0x00, 0x04],
+        [0x80, 0x32, 0x00, 0x00, 0x00],
+      ]) {
+        final r = await NfcApduHelper.sendAuto(isoDep, cmd);
+        if (NfcApduHelper.isAnyOk(r)) {
+          trace.add(
+            '[$tag-Bal] ${NfcApduHelper.listToHex(cmd)} -> ${NfcApduHelper.bytesToHex(r)}',
+          );
+        }
+      }
+
+      for (int sfi = 1; sfi <= 8; sfi++) {
+        final p1 = 0x80 | sfi;
+        final bin = await NfcApduHelper.sendAuto(
+          isoDep,
+          [0x00, 0xB0, p1, 0x00, 0x00],
+        );
+        if (NfcApduHelper.isAnyOk(bin)) {
+          trace.add(
+            '[$tag-Bin-SFI$sfi] -> ${NfcApduHelper.bytesToHex(bin)}',
+          );
+        }
+
+        final p2 = (sfi << 3) | 0x04;
+        for (int rec = 1; rec <= 3; rec++) {
+          final r = await NfcApduHelper.sendAuto(
+            isoDep,
+            [0x00, 0xB2, rec, p2, 0x00],
+          );
+          if (NfcApduHelper.isAnyOk(r)) {
+            trace.add(
+              '[$tag-Rec-SFI$sfi-R$rec] -> ${NfcApduHelper.bytesToHex(r)}',
+            );
+          } else {
+            break;
+          }
+        }
+      }
+    }
+
+    // 1. Default Selected Applet (SELECT kosong)
+    final defSel = await NfcApduHelper.sendAuto(
+      isoDep,
+      [0x00, 0xA4, 0x04, 0x00, 0x00],
+      trace: trace,
+      label: 'Dump-DefaultAID',
+    );
+    if (NfcApduHelper.isAnyOk(defSel)) {
+      probedFcis.add(NfcApduHelper.bytesToHex(defSel));
+      await inspectActiveApplet('DefaultAID');
+    }
+
+    // 2. PPSE & PSE Directories
+    const sysDirs = {
+      'PPSE': [
+        0x32, 0x50, 0x41, 0x59, 0x2E, 0x53, 0x59, 0x53, 0x2E, 0x44, 0x44, 0x46, 0x30, 0x31,
+      ],
+      'PSE': [
+        0x31, 0x50, 0x41, 0x59, 0x2E, 0x53, 0x59, 0x53, 0x2E, 0x44, 0x44, 0x46, 0x30, 0x31,
+      ],
+    };
+    for (final entry in sysDirs.entries) {
+      final res = await NfcApduHelper.sendAuto(
+        isoDep,
+        [0x00, 0xA4, 0x04, 0x00, entry.value.length, ...entry.value],
+        trace: trace,
+        label: 'Dump-${entry.key}',
+      );
+      if (NfcApduHelper.isAnyOk(res)) {
+        await inspectActiveApplet(entry.key);
+      }
+    }
+
+    // 3. Partial AID Enumeration (First + Next Occurrence)
+    const prefixes = [
+      [0xA0, 0x00, 0x00, 0x00, 0x18],
+      [0xA0, 0x00, 0x00, 0x06, 0x14],
+      [0xA0, 0x00, 0x00, 0x06, 0x02],
+      [0xA0, 0x00, 0x00],
+      [0x00, 0x00, 0x00],
+      [0xD3, 0x60],
+    ];
+    for (final p in prefixes) {
+      final pHex = NfcApduHelper.listToHex(p).replaceAll(' ', '');
+      for (int occ = 0; occ < 4; occ++) {
+        final p2 = occ == 0 ? 0x00 : 0x02;
+        final res = await NfcApduHelper.sendAuto(
+          isoDep,
+          [0x00, 0xA4, 0x04, p2, p.length, ...p],
+        );
+        if (!NfcApduHelper.isAnyOk(res)) break;
+        final fciHex = NfcApduHelper.bytesToHex(res);
+        trace.add('[Dump-Prefix-$pHex-#$occ] -> $fciHex');
+        // Lewati FCI kosong milik 8001 yang sudah di-dump sebelumnya
+        if (fciHex != '90 00' && probedFcis.add(fciHex)) {
+          await inspectActiveApplet('Prefix-$pHex-#$occ');
+        }
+      }
+    }
+
+    // 4. Explicit BCA Flazz Gen 2 / NSICCS / Gemalto Variations
+    const explicitAids = [
+      [0xA0, 0x00, 0x00, 0x00, 0x18, 0x0F, 0x00, 0x00, 0x01, 0x80, 0x02],
+      [0xA0, 0x00, 0x00, 0x00, 0x18, 0x0F, 0x00, 0x00, 0x01, 0x80, 0x03],
+      [0xA0, 0x00, 0x00, 0x00, 0x18, 0x0F, 0x00, 0x00, 0x01, 0x63, 0x42, 0x01],
+      [0xA0, 0x00, 0x00, 0x06, 0x14, 0x04, 0x46, 0x6C, 0x61, 0x7A, 0x7A, 0x01],
+      [0xA0, 0x00, 0x00, 0x06, 0x14, 0x04, 0x01, 0x00],
+      [0xA0, 0x00, 0x00, 0x06, 0x14, 0x04, 0x02, 0x01],
+      [0xA0, 0x00, 0x00, 0x06, 0x02, 0x10, 0x10, 0x01],
+      [0xA0, 0x00, 0x00, 0x06, 0x02, 0x20, 0x10],
+    ];
+    for (final aid in explicitAids) {
+      final res = await NfcApduHelper.sendAuto(
+        isoDep,
+        [0x00, 0xA4, 0x04, 0x00, aid.length, ...aid],
+      );
+      if (NfcApduHelper.isAnyOk(res)) {
+        final aidHex = NfcApduHelper.listToHex(aid).replaceAll(' ', '');
+        trace.add('[Dump-ExplicitAID-$aidHex] -> ${NfcApduHelper.bytesToHex(res)}');
+        await inspectActiveApplet('Explicit-$aidHex');
+      }
+    }
   }
 
   Future<void> stopScan() async {
