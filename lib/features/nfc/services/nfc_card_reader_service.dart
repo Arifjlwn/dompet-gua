@@ -19,6 +19,17 @@ class NfcCardReaderService {
     KmtJaklingkoParser(),
   ];
 
+  static const List<List<int>> _mifareProbeKeys = [
+    [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF],
+    [0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5],
+    [0xD3, 0xF7, 0xD3, 0xF7, 0xD3, 0xF7],
+    [0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+    [0xB0, 0xB1, 0xB2, 0xB3, 0xB4, 0xB5],
+    [0x4D, 0x3A, 0x99, 0xC3, 0x51, 0xDD],
+    [0x1A, 0x98, 0x2C, 0x7E, 0x45, 0x9A],
+    [0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF],
+  ];
+
   Future<bool> isHardwareAvailable() async {
     if (kIsWeb) return false;
     try {
@@ -99,31 +110,98 @@ class NfcCardReaderService {
           }
 
           if (isoDep != null && deepDump) {
-            trace.add('--- DEEP DUMP VALID BIN & RECORD (SFI 1..30) ---');
-            for (int sfi = 1; sfi <= 30; sfi++) {
-              final binP1 = 0x80 | sfi;
-              final binRes = await NfcApduHelper.sendAuto(
+            trace.add('--- DEEP DUMP ISO-DEP FILE IDs (0x01..0x10) ---');
+            for (int fid = 1; fid <= 16; fid++) {
+              final fidHex = NfcApduHelper.bHex(fid);
+              var selFid = await NfcApduHelper.sendAuto(
                 isoDep,
-                [0x00, 0xB0, binP1, 0x00, 0x00],
+                [0x00, 0xA4, 0x00, 0x00, 0x02, 0x00, fid],
               );
-              if (NfcApduHelper.isAnyOk(binRes)) {
-                trace.add(
-                  '[Dump-Bin-SFI$sfi] TX: 00 B0 ${NfcApduHelper.bHex(binP1)} 00 00 -> RX: ${NfcApduHelper.bytesToHex(binRes)}',
+              if (!NfcApduHelper.isAnyOk(selFid)) {
+                selFid = await NfcApduHelper.sendAuto(
+                  isoDep,
+                  [0x00, 0xA4, 0x02, 0x00, 0x02, 0x00, fid],
                 );
               }
-
-              final recP2 = (sfi << 3) | 0x04;
-              for (int rec = 1; rec <= 5; rec++) {
-                final recRes = await NfcApduHelper.sendAuto(
-                  isoDep,
-                  [0x00, 0xB2, rec, recP2, 0x00],
+              if (NfcApduHelper.isAnyOk(selFid)) {
+                trace.add(
+                  '[Dump-Fid-$fidHex] SELECT -> ${NfcApduHelper.bytesToHex(selFid)}',
                 );
-                if (NfcApduHelper.isAnyOk(recRes)) {
+                final bin = await NfcApduHelper.sendAuto(
+                  isoDep,
+                  [0x00, 0xB0, 0x00, 0x00, 0x00],
+                );
+                if (NfcApduHelper.isAnyOk(bin)) {
                   trace.add(
-                    '[Dump-Rec-SFI$sfi-R$rec] TX: 00 B2 ${NfcApduHelper.bHex(rec)} ${NfcApduHelper.bHex(recP2)} 00 -> RX: ${NfcApduHelper.bytesToHex(recRes)}',
+                    '[Dump-Fid-$fidHex-Bin] -> ${NfcApduHelper.bytesToHex(bin)}',
                   );
-                } else {
-                  break;
+                }
+                for (int r = 1; r <= 3; r++) {
+                  final rec = await NfcApduHelper.sendAuto(
+                    isoDep,
+                    [0x00, 0xB2, r, 0x04, 0x00],
+                  );
+                  if (NfcApduHelper.isAnyOk(rec)) {
+                    trace.add(
+                      '[Dump-Fid-$fidHex-R$r] -> ${NfcApduHelper.bytesToHex(rec)}',
+                    );
+                  } else {
+                    break;
+                  }
+                }
+              }
+            }
+          }
+
+          final mifare = MifareClassic.from(tag);
+          if (mifare != null && deepDump) {
+            trace.add(
+              '--- DEEP DUMP MIFARE CLASSIC (${mifare.sectorCount} SECTORS) ---',
+            );
+            final maxSectors =
+                mifare.sectorCount > 16 ? 16 : mifare.sectorCount;
+            for (int sector = 0; sector < maxSectors; sector++) {
+              String? authedKeyLabel;
+              for (final k in _mifareProbeKeys) {
+                final keyBytes = Uint8List.fromList(k);
+                final keyHex = NfcApduHelper.listToHex(k);
+                try {
+                  if (await mifare.authenticateSectorWithKeyA(
+                    sectorIndex: sector,
+                    key: keyBytes,
+                  )) {
+                    authedKeyLabel = 'KeyA($keyHex)';
+                    break;
+                  }
+                } catch (_) {}
+                try {
+                  if (await mifare.authenticateSectorWithKeyB(
+                    sectorIndex: sector,
+                    key: keyBytes,
+                  )) {
+                    authedKeyLabel = 'KeyB($keyHex)';
+                    break;
+                  }
+                } catch (_) {}
+              }
+
+              if (authedKeyLabel == null) {
+                trace.add('[Mifare-S$sector] LOCKED');
+                continue;
+              }
+
+              trace.add('[Mifare-S$sector] AUTH_OK via $authedKeyLabel');
+              final startBlock = sector * 4;
+              for (int b = 0; b < 4; b++) {
+                try {
+                  final blockData = await mifare.readBlock(
+                    blockIndex: startBlock + b,
+                  );
+                  trace.add(
+                    '  B${startBlock + b}: ${NfcApduHelper.bytesToHex(blockData)}',
+                  );
+                } catch (e) {
+                  trace.add('  B${startBlock + b}: READ_ERR');
                 }
               }
             }
