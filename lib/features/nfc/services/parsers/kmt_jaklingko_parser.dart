@@ -11,7 +11,6 @@ class KmtJaklingkoParser implements NfcCardParser {
 
   @override
   Future<NfcCardInfo?> tryParse(NfcTag tag, List<String> trace) async {
-    // 1. KMT KRL Berbasis FeliCa (NfcF)
     final nfcF = NfcF.from(tag);
     if (nfcF != null) {
       final idm = nfcF.identifier;
@@ -46,7 +45,6 @@ class KmtJaklingkoParser implements NfcCardParser {
       }
     }
 
-    // 2. JakLingko / KMT Berbasis IsoDep
     final isoDep = IsoDep.from(tag);
     if (isoDep != null) {
       final kmtResp = await NfcApduHelper.sendAuto(
@@ -56,6 +54,12 @@ class KmtJaklingkoParser implements NfcCardParser {
         label: 'JakLingko-Read',
       );
       if (NfcApduHelper.isAnyOk(kmtResp) && kmtResp.length >= 6) {
+        // Lewati jika header diawali "BCA" (42 43 41)
+        final isBca = kmtResp[0] == 0x42 &&
+            kmtResp[1] == 0x43 &&
+            kmtResp[2] == 0x41;
+        if (isBca) return null;
+
         final bal = NfcApduHelper.leInt4(kmtResp, 0);
         if (bal >= 0 && bal <= 20000000) {
           return NfcCardInfo(

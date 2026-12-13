@@ -10,26 +10,20 @@ class BcaFlazzParser implements NfcCardParser {
   String get parserName => 'BCA Flazz';
 
   static const Map<String, List<int>> _flazzAids = {
-    'Gemplus-12': [
-      0xA0, 0x00, 0x00, 0x00, 0x18, 0x0F, 0x00, 0x00, 0x01, 0x63, 0x42, 0x00,
-    ],
-    'Gemplus-11': [
-      0xA0, 0x00, 0x00, 0x00, 0x18, 0x0F, 0x00, 0x00, 0x01, 0x63, 0x42,
-    ],
     'Gemplus-8001': [
       0xA0, 0x00, 0x00, 0x00, 0x18, 0x0F, 0x00, 0x00, 0x01, 0x80, 0x01,
+    ],
+    'Gemplus-6342-12': [
+      0xA0, 0x00, 0x00, 0x00, 0x18, 0x0F, 0x00, 0x00, 0x01, 0x63, 0x42, 0x00,
+    ],
+    'Gemplus-6342-11': [
+      0xA0, 0x00, 0x00, 0x00, 0x18, 0x0F, 0x00, 0x00, 0x01, 0x63, 0x42,
     ],
     'Gen2-ASCII': [
       0xA0, 0x00, 0x00, 0x06, 0x14, 0x04, 0x46, 0x6C, 0x61, 0x7A, 0x7A,
     ],
     'NSICCS': [
       0xA0, 0x00, 0x00, 0x06, 0x02, 0x10, 0x10,
-    ],
-    'Slot3-8': [
-      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03,
-    ],
-    'Slot3-11': [
-      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03,
     ],
     'BCA-RID1': [
       0xA0, 0x00, 0x00, 0x06, 0x14, 0x01, 0x01,
@@ -58,42 +52,6 @@ class BcaFlazzParser implements NfcCardParser {
       }
     }
 
-    // Fallback DESFire Native Application IDs
-    const desfireApps = [
-      [0x01, 0x00, 0x00],
-      [0x00, 0x00, 0x01],
-      [0x46, 0x4C, 0x5A],
-    ];
-    for (final appId in desfireApps) {
-      final selDf = await NfcApduHelper.sendAuto(
-        isoDep,
-        [0x90, 0x5A, 0x00, 0x00, 0x03, ...appId, 0x00],
-        trace: trace,
-        label: 'Flazz-DF-${NfcApduHelper.listToHex(appId)}',
-      );
-      if (NfcApduHelper.isDesfire9100(selDf)) {
-        for (int fileNo = 0; fileNo <= 2; fileNo++) {
-          final valRes = await NfcApduHelper.sendAuto(
-            isoDep,
-            [0x90, 0x6C, 0x00, 0x00, 0x01, fileNo, 0x00],
-            trace: trace,
-            label: 'Flazz-DF-Val-$fileNo',
-          );
-          if (NfcApduHelper.isDesfire9100(valRes) && valRes.length >= 6) {
-            final bal = NfcApduHelper.leInt4(valRes, 0);
-            if (bal >= 0 && bal <= 20000000) {
-              return NfcCardInfo(
-                cardNumber: NfcApduHelper.bytesToHex(isoDep.identifier),
-                provider: EWalletCardProvider.bcaFlazz,
-                balance: bal,
-                lastScannedAt: DateTime.now(),
-              );
-            }
-          }
-        }
-      }
-    }
-
     return null;
   }
 
@@ -102,69 +60,69 @@ class BcaFlazzParser implements NfcCardParser {
     List<String> trace,
     String tag,
   ) async {
-    final responses = <Uint8List>[];
+    // 1. Baca EF 01 (00 B0 81 00 00) yang berisi header "BCA" + Track 2 nomor kartu
+    final ef01 = await NfcApduHelper.sendAuto(
+      isoDep,
+      [0x00, 0xB0, 0x81, 0x00, 0x00],
+      trace: trace,
+      label: 'Flazz-$tag-EF01',
+    );
+    final isBcaHeader = ef01.length >= 5 &&
+        ef01[0] == 0x42 &&
+        ef01[1] == 0x43 &&
+        ef01[2] == 0x41;
+
     int? balance;
 
-    // 1. Cek GET BALANCE (80 5C dengan P2 = 02, 01, 00)
-    for (final p2 in [0x02, 0x01, 0x00]) {
-      final res = await NfcApduHelper.sendAuto(
+    // 2. Probe READ PURSE (80 32) dengan variasi Le spesifik (0x04, 0x03, 0x08, 0x10, 0x20)
+    for (final le in [0x04, 0x03, 0x08, 0x10, 0x20]) {
+      final res32 = await NfcApduHelper.sendAuto(
         isoDep,
-        [0x80, 0x5C, 0x00, p2, 0x04],
+        [0x80, 0x32, 0x00, 0x00, le],
         trace: trace,
-        label: 'Flazz-$tag-5C-0$p2',
+        label: 'Flazz-$tag-32-Le${NfcApduHelper.bHex(le)}',
       );
-      responses.add(res);
-      balance ??= _extractFlazzBalance(res);
+      balance = _extractFlazzBalance(res32);
+      if (balance != null) break;
     }
 
-    // 2. Cek READ PURSE (80 32 00 00 00) — standar BCA Flazz Gen 1
-    final purse = await NfcApduHelper.sendAuto(
-      isoDep,
-      [0x80, 0x32, 0x00, 0x00, 0x00],
-      trace: trace,
-      label: 'Flazz-$tag-32',
-    );
-    responses.add(purse);
-    balance ??= _extractFlazzBalance(purse);
-
-    // 3. Baca file binary / record untuk nomor kartu (5264 xxxx xxxx xxxx)
-    for (final p1 in [0x00, 0x81, 0x82]) {
-      final bin = await NfcApduHelper.sendAuto(
-        isoDep,
-        [0x00, 0xB0, p1, 0x00, 0x00],
-        trace: trace,
-        label: 'Flazz-$tag-B0-${NfcApduHelper.bHex(p1)}',
-      );
-      responses.add(bin);
+    // 3. Fallback GET BALANCE (80 5C) untuk Flazz Gen 2
+    if (balance == null) {
+      for (final p2 in [0x02, 0x01, 0x00]) {
+        final res5C = await NfcApduHelper.sendAuto(
+          isoDep,
+          [0x80, 0x5C, 0x00, p2, 0x04],
+          trace: trace,
+          label: 'Flazz-$tag-5C-0$p2',
+        );
+        balance = _extractFlazzBalance(res5C);
+        if (balance != null) break;
+      }
     }
 
-    for (final p2 in [0x0C, 0x14]) {
-      final rec = await NfcApduHelper.sendAuto(
-        isoDep,
-        [0x00, 0xB2, 0x01, p2, 0x00],
-        trace: trace,
-        label: 'Flazz-$tag-B2-${NfcApduHelper.bHex(p2)}',
-      );
-      responses.add(rec);
+    // 4. Fallback baca SFI 3..6 atau record purse jika 80 32 belum mengembalikan saldo
+    if (balance == null) {
+      for (final sfi in [0x83, 0x84, 0x85, 0x86]) {
+        final bin = await NfcApduHelper.sendAuto(
+          isoDep,
+          [0x00, 0xB0, sfi, 0x00, 0x00],
+          trace: trace,
+          label: 'Flazz-$tag-B0-${NfcApduHelper.bHex(sfi)}',
+        );
+        balance = _extractFlazzBalance(bin);
+        if (balance != null) break;
+      }
     }
 
-    final numProp = await NfcApduHelper.sendAuto(
-      isoDep,
-      [0x80, 0xB0, 0x00, 0x00, 0x10],
-      trace: trace,
-      label: 'Flazz-$tag-80B0',
-    );
-    responses.add(numProp);
+    if (balance == null && !isBcaHeader) return null;
 
-    if (balance == null) return null;
-
-    final cardNumber = _find16DigitCardNumber(responses) ??
+    final cardNumber = _extractCardNumberFromEf01(ef01) ??
         NfcApduHelper.bytesToHex(isoDep.identifier);
 
     return NfcCardInfo(
       cardNumber: cardNumber,
       provider: EWalletCardProvider.bcaFlazz,
-      balance: balance,
+      balance: balance ?? 0,
       lastScannedAt: DateTime.now(),
     );
   }
@@ -175,35 +133,36 @@ class BcaFlazzParser implements NfcCardParser {
     if (payloadLen >= 4) {
       final be4 = NfcApduHelper.beInt4(res, 0);
       if (be4 >= 0 && be4 <= 20000000) return be4;
-      final le4 = NfcApduHelper.leInt4(res, 0);
-      if (le4 >= 0 && le4 <= 20000000) return le4;
+      final be3 = NfcApduHelper.beInt3(res, 0);
+      if (be3 >= 0 && be3 <= 16777215) return be3;
     }
-    if (payloadLen >= 3) {
+    if (payloadLen == 3) {
       final be3 = NfcApduHelper.beInt3(res, 0);
       if (be3 >= 0 && be3 <= 16777215) return be3;
     }
     return null;
   }
 
-  String? _find16DigitCardNumber(List<Uint8List> responses) {
-    for (final res in responses) {
-      if (!NfcApduHelper.isAnyOk(res) || res.length < 10) continue;
-      final body = res.sublist(0, res.length - 2);
-      final hex = body.map(NfcApduHelper.bHex).join();
+  String? _extractCardNumberFromEf01(Uint8List ef01) {
+    if (!NfcApduHelper.isAnyOk(ef01) || ef01.length < 16) return null;
+    final body = ef01.sublist(0, ef01.length - 2);
 
-      // BIN standar kartu BCA Flazz diawali 5264
-      final bcaMatch = RegExp(r'(5264\d{12})').firstMatch(hex);
-      if (bcaMatch != null) {
-        final s = bcaMatch.group(1)!;
-        return '${s.substring(0, 4)} ${s.substring(4, 8)} ${s.substring(8, 12)} ${s.substring(12, 16)}';
-      }
-
-      final any16 = RegExp(r'(\d{16})').firstMatch(hex);
-      if (any16 != null) {
-        final s = any16.group(1)!;
-        return '${s.substring(0, 4)} ${s.substring(4, 8)} ${s.substring(8, 12)} ${s.substring(12, 16)}';
-      }
+    // Cari Track 2 ASCII ";0145201702913617=..."
+    final ascii = String.fromCharCodes(
+      body.map((b) => (b >= 32 && b <= 126) ? b : 32),
+    );
+    final track2 = RegExp(r';(\d{16})=').firstMatch(ascii);
+    if (track2 != null) {
+      final s = track2.group(1)!;
+      return '${s.substring(0, 4)} ${s.substring(4, 8)} ${s.substring(8, 12)} ${s.substring(12, 16)}';
     }
+
+    final any16Ascii = RegExp(r'(\d{16})').firstMatch(ascii);
+    if (any16Ascii != null) {
+      final s = any16Ascii.group(1)!;
+      return '${s.substring(0, 4)} ${s.substring(4, 8)} ${s.substring(8, 12)} ${s.substring(12, 16)}';
+    }
+
     return null;
   }
 }
