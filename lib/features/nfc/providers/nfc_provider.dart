@@ -11,6 +11,8 @@ class NfcState {
   final int selectedIndex;
   final bool isScanning;
   final bool hideBalance;
+  final bool deepDumpMode;
+  final String customApduInput;
   final String? feedbackMessage;
   final String? lastDebugLog;
   final Map<String, String> terminalAliases;
@@ -20,6 +22,8 @@ class NfcState {
     this.selectedIndex = 0,
     this.isScanning = false,
     this.hideBalance = false,
+    this.deepDumpMode = false,
+    this.customApduInput = '',
     this.feedbackMessage,
     this.lastDebugLog,
     this.terminalAliases = const {},
@@ -33,6 +37,8 @@ class NfcState {
     int? selectedIndex,
     bool? isScanning,
     bool? hideBalance,
+    bool? deepDumpMode,
+    String? customApduInput,
     String? feedbackMessage,
     bool clearFeedback = false,
     String? lastDebugLog,
@@ -43,6 +49,8 @@ class NfcState {
       selectedIndex: selectedIndex ?? this.selectedIndex,
       isScanning: isScanning ?? this.isScanning,
       hideBalance: hideBalance ?? this.hideBalance,
+      deepDumpMode: deepDumpMode ?? this.deepDumpMode,
+      customApduInput: customApduInput ?? this.customApduInput,
       feedbackMessage:
           clearFeedback ? null : (feedbackMessage ?? this.feedbackMessage),
       lastDebugLog: lastDebugLog ?? this.lastDebugLog,
@@ -57,6 +65,14 @@ class NfcNotifier extends StateNotifier<NfcState> {
 
   NfcNotifier(this._reader, this._ref) : super(const NfcState()) {
     _loadTerminalDirectory();
+  }
+
+  void setDeepDumpMode(bool enabled) {
+    state = state.copyWith(deepDumpMode: enabled);
+  }
+
+  void setCustomApduInput(String value) {
+    state = state.copyWith(customApduInput: value);
   }
 
   Future<void> _loadTerminalDirectory() async {
@@ -109,6 +125,12 @@ class NfcNotifier extends StateNotifier<NfcState> {
       return;
     }
 
+    final customLines = state.customApduInput
+        .split('\n')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+
     state = state.copyWith(
       isScanning: true,
       feedbackMessage:
@@ -116,6 +138,8 @@ class NfcNotifier extends StateNotifier<NfcState> {
     );
 
     await _reader.startScan(
+      deepDump: state.deepDumpMode,
+      customApdus: customLines,
       onResult: (scanRes) async {
         if (scanRes.card != null) {
           final scanned = scanRes.card!;
@@ -249,7 +273,6 @@ class NfcNotifier extends StateNotifier<NfcState> {
                   note: _formatSyncedNote(tx),
                   createdAt: txUtc,
                 );
-            // Kembalikan saldo kartu persis ke saldo chip setelah addTransaction menambah/mengurangi
             await _ref
                 .read(walletsProvider.notifier)
                 .adjustBalance(matched.id, scanned.balance);

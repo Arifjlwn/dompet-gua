@@ -1,9 +1,11 @@
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../models/nfc_card_models.dart';
+import '../../providers/nfc_provider.dart';
 
-class NfcAdminDebugPanel extends StatelessWidget {
+class NfcAdminDebugPanel extends ConsumerWidget {
   final String? debugLog;
   final ValueChanged<EWalletCardProvider> onSimulateCard;
 
@@ -14,8 +16,10 @@ class NfcAdminDebugPanel extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final pal = context.colors;
+    final nfcState = ref.watch(nfcProvider);
+    final notifier = ref.read(nfcProvider.notifier);
 
     return Container(
       margin: const EdgeInsets.only(top: 16),
@@ -86,7 +90,64 @@ class NfcAdminDebugPanel extends StatelessWidget {
                 ),
             ],
           ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: pal.surfaceLight,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: pal.border),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'One-Shot Deep Dump (SFI & Record)',
+                        style: TextStyle(
+                          color: pal.textPrimary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        'Sapu seluruh file chip (0x81–0x8A) dalam sekali tempel',
+                        style: TextStyle(
+                          color: pal.textSecondary,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Switch(
+                  activeThumbColor: pal.warning,
+                  value: nfcState.deepDumpMode,
+                  onChanged: notifier.setDeepDumpMode,
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: 10),
+          TextFormField(
+            initialValue: nfcState.customApduInput,
+            onChanged: notifier.setCustomApduInput,
+            maxLines: 2,
+            style: TextStyle(
+              color: pal.textPrimary,
+              fontSize: 11,
+              fontFamily: 'monospace',
+            ),
+            decoration: const InputDecoration(
+              labelText: 'Custom APDU Hex (Opsional, 1 baris = 1 perintah)',
+              hintText: 'Contoh: 80 32 00 00 04',
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 12),
           Text(
             'SIMULASI TAP KARTU (TESTING)',
             style: TextStyle(
@@ -122,7 +183,7 @@ class NfcAdminDebugPanel extends StatelessWidget {
               child: SelectableText(
                 (debugLog != null && debugLog!.isNotEmpty)
                     ? debugLog!
-                    : 'Belum ada log scan. Tempelkan kartu NFC fisik untuk merekam hex APDU & Historical Bytes.',
+                    : 'Belum ada log scan. Aktifkan Deep Dump lalu tempelkan kartu NFC fisik.',
                 style: TextStyle(
                   color: pal.textPrimary,
                   fontSize: 10,

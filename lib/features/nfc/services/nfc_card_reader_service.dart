@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:nfc_manager/nfc_manager.dart';
+import 'package:nfc_manager/platform_tags.dart';
 import '../models/nfc_card_models.dart';
 import 'nfc_apdu_helper.dart';
 import 'parsers/bca_flazz_parser.dart';
@@ -27,14 +28,28 @@ class NfcCardReaderService {
     }
   }
 
+  List<int>? _parseHexApdu(String rawLine) {
+    final cleaned = rawLine.replaceAll(RegExp(r'[^0-9a-fA-F]'), '');
+    if (cleaned.length < 8 || cleaned.length.isOdd) return null;
+    final bytes = <int>[];
+    for (int i = 0; i < cleaned.length; i += 2) {
+      final val = int.tryParse(cleaned.substring(i, i + 2), radix: 16);
+      if (val == null) return null;
+      bytes.add(val);
+    }
+    return bytes;
+  }
+
   Future<void> startScan({
     required void Function(NfcScanResult result) onResult,
+    bool deepDump = false,
+    List<String> customApdus = const [],
   }) async {
     if (kIsWeb) {
       onResult(
         const NfcScanResult(
           errorMessage:
-              'NFC hardware hanya aktif di HP Android. Gunakan ikon + kartu di kanan atas untuk simulasi.',
+              'NFC hardware hanya aktif di HP Android. Gunakan tombol simulasi di bawah untuk preview.',
           debugLog: 'WEB_ENVIRONMENT: Hardware NFC tidak tersedia di browser.',
         ),
       );
@@ -62,8 +77,44 @@ class NfcCardReaderService {
             final parsed = await parser.tryParse(tag, trace);
             if (parsed != null) {
               trace.add('MATCHED_PARSER: ${parser.parserName}');
-              matchedCard = parsed.copyWith(debugLog: trace.join('\n'));
+              matchedCard = parsed;
               break;
+            }
+          }
+
+          final isoDep = IsoDep.from(tag);
+          if (isoDep != null && customApdus.isNotEmpty) {
+            trace.add('--- CUSTOM APDU EXECUTION ---');
+            for (final rawLine in customApdus) {
+              final apduBytes = _parseHexApdu(rawLine);
+              if (apduBytes != null) {
+                await NfcApduHelper.sendAuto(
+                  isoDep,
+                  apduBytes,
+                  trace: trace,
+                  label: 'Custom-APDU',
+                );
+              }
+            }
+          }
+
+          if (isoDep != null && deepDump) {
+            trace.add('--- DEEP DUMP SFI 0x81..0x8A & REC 1..5 ---');
+            for (int sfi = 0x81; sfi <= 0x8A; sfi++) {
+              await NfcApduHelper.sendAuto(
+                isoDep,
+                [0x00, 0xB0, sfi, 0x00, 0x00],
+                trace: trace,
+                label: 'Dump-B0-${NfcApduHelper.bHex(sfi)}',
+              );
+            }
+            for (int rec = 1; rec <= 5; rec++) {
+              await NfcApduHelper.sendAuto(
+                isoDep,
+                [0x00, 0xB2, rec, 0x0C, 0x00],
+                trace: trace,
+                label: 'Dump-B2-0$rec',
+              );
             }
           }
 
@@ -71,12 +122,17 @@ class NfcCardReaderService {
           final fullLog = trace.join('\n');
 
           if (matchedCard != null) {
-            onResult(NfcScanResult(card: matchedCard, debugLog: fullLog));
+            onResult(
+              NfcScanResult(
+                card: matchedCard.copyWith(debugLog: fullLog),
+                debugLog: fullLog,
+              ),
+            );
           } else {
             onResult(
               NfcScanResult(
                 errorMessage:
-                    'Kartu terdeteksi, tetapi jenis kartu belum dikenali. Tempelkan ulang.',
+                    'Kartu terdeteksi, tetapi jenis kartu belum dikenali. Cek log diagnostik di bawah.',
                 debugLog: '$fullLog\nRESULT: UNRECOGNIZED_CARD',
               ),
             );
@@ -108,11 +164,11 @@ class NfcCardReaderService {
     switch (provider) {
       case EWalletCardProvider.bcaFlazz:
         return NfcCardInfo(
-          cardNumber: '5264 1900 8421 7730',
+          cardNumber: '0145 2017 0291 3617',
           provider: EWalletCardProvider.bcaFlazz,
           balance: 48500,
           lastScannedAt: now,
-          debugLog: 'SIMULATED_CARD: BCA Flazz Gen 2\nBalance: 48500',
+          debugLog: 'SIMULATED_CARD: BCA Flazz\nBalance: 48500',
         );
       case EWalletCardProvider.bniTapCash:
         return NfcCardInfo(
