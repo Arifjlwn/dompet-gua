@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:nfc_manager/nfc_manager.dart';
 import 'package:nfc_manager/platform_tags.dart';
@@ -18,6 +19,31 @@ class NfcCardReaderService {
     BriBrizziParser(),
     KmtJaklingkoParser(),
   ];
+
+  static const List<List<int>> _candidateMifareKeys = [
+    [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF],
+    [0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5],
+    [0xD3, 0xF7, 0xD3, 0xF7, 0xD3, 0xF7],
+    [0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+    [0xB0, 0xB1, 0xB2, 0xB3, 0xB4, 0xB5],
+    [0x4D, 0x3A, 0x99, 0xC3, 0x51, 0xDD],
+    [0x1A, 0x98, 0x2C, 0x7E, 0x45, 0x9A],
+    [0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF],
+    [0x71, 0x4C, 0x5C, 0x88, 0x6E, 0x97],
+    [0x58, 0x7E, 0xE5, 0xF9, 0x35, 0x0F],
+    [0xA0, 0x47, 0x8C, 0xC3, 0x90, 0x91],
+    [0x53, 0x3C, 0xB6, 0xC7, 0x23, 0xF6],
+    [0x8F, 0xD0, 0xA4, 0xF2, 0x56, 0xE9],
+    [0x42, 0x43, 0x41, 0x00, 0x00, 0x00],
+    [0x46, 0x4C, 0x41, 0x5A, 0x5A, 0x00],
+  ];
+
+  int _sectorToBlock(int sector) {
+    if (sector < 32) return sector * 4;
+    return 128 + (sector - 32) * 16;
+  }
+
+  int _blockCountInSector(int sector) => sector < 32 ? 4 : 16;
 
   Future<bool> isHardwareAvailable() async {
     if (kIsWeb) return false;
@@ -72,6 +98,10 @@ class NfcCardReaderService {
       onDiscovered: (NfcTag tag) async {
         final trace = <String>[NfcApduHelper.buildTagHeader(tag)];
         try {
+          if (deepDump && MifareClassic.from(tag) != null) {
+            await _runMifareClassicDump(tag, trace);
+          }
+
           NfcCardInfo? matchedCard;
           for (final parser in _parsers) {
             final parsed = await parser.tryParse(tag, trace);
@@ -98,10 +128,6 @@ class NfcCardReaderService {
             }
           }
 
-          if (isoDep != null && deepDump) {
-            await _runGemplusExtendedDump(isoDep, trace);
-          }
-
           await NfcManager.instance.stopSession();
           final fullLog = trace.join('\n');
 
@@ -116,7 +142,9 @@ class NfcCardReaderService {
             onResult(
               NfcScanResult(
                 errorMessage:
-                    'Kartu terdeteksi, tetapi jenis kartu belum dikenali. Cek log diagnostik di bawah.',
+                    deepDump
+                        ? 'Dump Mifare selesai. Cek log diagnostik di bawah.'
+                        : 'Kartu terdeteksi, tetapi jenis kartu belum dikenali. Cek log diagnostik di bawah.',
                 debugLog: '$fullLog\nRESULT: UNRECOGNIZED_CARD',
               ),
             );
@@ -136,124 +164,87 @@ class NfcCardReaderService {
     );
   }
 
-  Future<void> _runGemplusExtendedDump(
-    IsoDep isoDep,
-    List<String> trace,
-  ) async {
-    trace.add('--- DEEP DUMP GEMPLUS FULL OFFSET & SUB-DF ---');
-    const aid8001 = [
-      0x00, 0xA4, 0x04, 0x00, 0x0B,
-      0xA0, 0x00, 0x00, 0x00, 0x18, 0x0F, 0x00, 0x00, 0x01, 0x80, 0x01,
-    ];
-
-    // 1. Baca sisa byte 256..599 dari EF 04 (0x0258 bytes)
-    await NfcApduHelper.sendAuto(isoDep, aid8001);
-    final sel04 = await NfcApduHelper.sendAuto(
-      isoDep,
-      [0x00, 0xA4, 0x00, 0x00, 0x02, 0x00, 0x04],
-    );
-    if (NfcApduHelper.isAnyOk(sel04)) {
-      final p1 = await NfcApduHelper.sendAuto(
-        isoDep,
-        [0x00, 0xB0, 0x01, 0x00, 0x00],
-      );
-      if (NfcApduHelper.isAnyOk(p1)) {
-        trace.add('[EF04-Off256] -> ${NfcApduHelper.bytesToHex(p1)}');
-      }
-      final p2 = await NfcApduHelper.sendAuto(
-        isoDep,
-        [0x00, 0xB0, 0x02, 0x00, 0x58],
-      );
-      if (NfcApduHelper.isAnyOk(p2)) {
-        trace.add('[EF04-Off512] -> ${NfcApduHelper.bytesToHex(p2)}');
-      }
-    }
-
-    // 2. Baca sisa byte 256..499 dari EF 10 (0x01F4 bytes)
-    await NfcApduHelper.sendAuto(isoDep, aid8001);
-    final sel10 = await NfcApduHelper.sendAuto(
-      isoDep,
-      [0x00, 0xA4, 0x00, 0x00, 0x02, 0x00, 0x10],
-    );
-    if (NfcApduHelper.isAnyOk(sel10)) {
-      final p1 = await NfcApduHelper.sendAuto(
-        isoDep,
-        [0x00, 0xB0, 0x01, 0x00, 0xF4],
-      );
-      if (NfcApduHelper.isAnyOk(p1)) {
-        trace.add('[EF10-Off256] -> ${NfcApduHelper.bytesToHex(p1)}');
-      }
-    }
-
-    // 3. Probe sub-direktori (0x02, 0x03, 0x06, 0x08, 0x0A, 0x0B, 0x0C) di dalam 8001
-    for (final df in [0x02, 0x03, 0x06, 0x08, 0x0A, 0x0B, 0x0C]) {
-      await NfcApduHelper.sendAuto(isoDep, aid8001);
-      final dfHex = NfcApduHelper.bHex(df);
-      final selDf = await NfcApduHelper.sendAuto(
-        isoDep,
-        [0x00, 0xA4, 0x00, 0x00, 0x02, 0x00, df],
-      );
-      if (!NfcApduHelper.isAnyOk(selDf)) continue;
-
-      // Sapu SFI 1..15 di dalam sub-DF
-      for (int sfi = 1; sfi <= 15; sfi++) {
-        final sfiP1 = 0x80 | sfi;
-        final bin = await NfcApduHelper.sendAuto(
-          isoDep,
-          [0x00, 0xB0, sfiP1, 0x00, 0x00],
-        );
-        if (NfcApduHelper.isAnyOk(bin)) {
-          trace.add(
-            '[DF-$dfHex-SFI$sfi] -> ${NfcApduHelper.bytesToHex(bin)}',
-          );
-        }
-      }
-
-      // Sapu child EF 00 01 .. 00 10 di dalam sub-DF
-      for (int ef = 1; ef <= 16; ef++) {
-        final efHex = NfcApduHelper.bHex(ef);
-        final selChild = await NfcApduHelper.sendAuto(
-          isoDep,
-          [0x00, 0xA4, 0x00, 0x00, 0x02, 0x00, ef],
-        );
-        if (NfcApduHelper.isAnyOk(selChild)) {
-          final fci = NfcApduHelper.bytesToHex(selChild);
-          if (fci != '90 00') {
-            trace.add('[DF-$dfHex-EF$efHex-FCI] -> $fci');
-          }
-          final childBin = await NfcApduHelper.sendAuto(
-            isoDep,
-            [0x00, 0xB0, 0x00, 0x00, 0x00],
-          );
-          if (NfcApduHelper.isAnyOk(childBin)) {
-            trace.add(
-              '[DF-$dfHex-EF$efHex-Bin] -> ${NfcApduHelper.bytesToHex(childBin)}',
+  Future<bool> _tryAuthMifare(
+    MifareClassic mifare,
+    int sector,
+    List<int> key, {
+    required bool isKeyB,
+  }) async {
+    try {
+      final keyBytes = Uint8List.fromList(key);
+      return isKeyB
+          ? await mifare.authenticateSectorWithKeyB(
+              sectorIndex: sector,
+              key: keyBytes,
+            )
+          : await mifare.authenticateSectorWithKeyA(
+              sectorIndex: sector,
+              key: keyBytes,
             );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _runMifareClassicDump(NfcTag tag, List<String> trace) async {
+    final mifare = MifareClassic.from(tag);
+    if (mifare == null) return;
+
+    trace.add('--- MIFARE CLASSIC 1K SECTOR DUMP ---');
+    List<int>? cachedKey;
+    bool cachedIsKeyB = false;
+
+    for (int sector = 0; sector < mifare.sectorCount; sector++) {
+      bool authed = false;
+      String keyLabel = '';
+
+      if (cachedKey != null &&
+          await _tryAuthMifare(
+            mifare,
+            sector,
+            cachedKey,
+            isKeyB: cachedIsKeyB,
+          )) {
+        authed = true;
+        keyLabel =
+            '${cachedIsKeyB ? "KeyB" : "KeyA"}:${NfcApduHelper.listToHex(cachedKey)}';
+      }
+
+      if (!authed) {
+        for (final key in _candidateMifareKeys) {
+          if (await _tryAuthMifare(mifare, sector, key, isKeyB: false)) {
+            authed = true;
+            cachedKey = key;
+            cachedIsKeyB = false;
+            keyLabel = 'KeyA:${NfcApduHelper.listToHex(key)}';
+            break;
           }
-          // Kembalikan ke DF induk sebelum cek child berikutnya
-          await NfcApduHelper.sendAuto(isoDep, aid8001);
-          await NfcApduHelper.sendAuto(
-            isoDep,
-            [0x00, 0xA4, 0x00, 0x00, 0x02, 0x00, df],
-          );
+          if (await _tryAuthMifare(mifare, sector, key, isKeyB: true)) {
+            authed = true;
+            cachedKey = key;
+            cachedIsKeyB = true;
+            keyLabel = 'KeyB:${NfcApduHelper.listToHex(key)}';
+            break;
+          }
         }
       }
-    }
 
-    // 4. Probe command record Gemplus (80 B2 / 80 32)
-    await NfcApduHelper.sendAuto(isoDep, aid8001);
-    for (final cmd in [
-      [0x80, 0xB2, 0x01, 0x04, 0x20],
-      [0x80, 0xB2, 0x01, 0x14, 0x20],
-      [0x80, 0xB2, 0x01, 0x4C, 0x20],
-      [0x80, 0x32, 0x01, 0x00, 0x20],
-      [0x80, 0x32, 0x01, 0x09, 0x20],
-    ]) {
-      final r = await NfcApduHelper.sendAuto(isoDep, cmd);
-      if (NfcApduHelper.isAnyOk(r)) {
-        trace.add(
-          '[Gemplus-Cmd] ${NfcApduHelper.listToHex(cmd)} -> ${NfcApduHelper.bytesToHex(r)}',
-        );
+      if (!authed) {
+        trace.add('[MFC-S$sector] AUTH_FAILED');
+        continue;
+      }
+
+      trace.add('[MFC-S$sector] AUTH_OK ($keyLabel)');
+      final firstBlock = _sectorToBlock(sector);
+      final blocksInSector = _blockCountInSector(sector);
+      for (int offset = 0; offset < blocksInSector; offset++) {
+        final blockIdx = firstBlock + offset;
+        try {
+          final data = await mifare.readBlock(blockIndex: blockIdx);
+          trace.add('[MFC-B$blockIdx] ${NfcApduHelper.bytesToHex(data)}');
+        } catch (e) {
+          trace.add('[MFC-B$blockIdx] READ_ERR: $e');
+        }
       }
     }
   }
