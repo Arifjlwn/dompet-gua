@@ -99,7 +99,7 @@ class NfcCardReaderService {
           }
 
           if (isoDep != null && deepDump) {
-            await _runAppletDiscoveryDump(isoDep, trace);
+            await _runGemplusExtendedDump(isoDep, trace);
           }
 
           await NfcManager.instance.stopSession();
@@ -136,137 +136,124 @@ class NfcCardReaderService {
     );
   }
 
-  Future<void> _runAppletDiscoveryDump(
+  Future<void> _runGemplusExtendedDump(
     IsoDep isoDep,
     List<String> trace,
   ) async {
-    trace.add('--- DEEP DUMP MULTI-APPLET DISCOVERY ---');
-    final probedFcis = <String>{};
+    trace.add('--- DEEP DUMP GEMPLUS FULL OFFSET & SUB-DF ---');
+    const aid8001 = [
+      0x00, 0xA4, 0x04, 0x00, 0x0B,
+      0xA0, 0x00, 0x00, 0x00, 0x18, 0x0F, 0x00, 0x00, 0x01, 0x80, 0x01,
+    ];
 
-    Future<void> inspectActiveApplet(String tag) async {
-      for (final cmd in [
-        [0x80, 0x5C, 0x00, 0x02, 0x04],
-        [0x80, 0x5C, 0x00, 0x01, 0x04],
-        [0x80, 0x5C, 0x00, 0x00, 0x04],
-        [0x80, 0x32, 0x00, 0x00, 0x00],
-      ]) {
-        final r = await NfcApduHelper.sendAuto(isoDep, cmd);
-        if (NfcApduHelper.isAnyOk(r)) {
-          trace.add(
-            '[$tag-Bal] ${NfcApduHelper.listToHex(cmd)} -> ${NfcApduHelper.bytesToHex(r)}',
-          );
-        }
+    // 1. Baca sisa byte 256..599 dari EF 04 (0x0258 bytes)
+    await NfcApduHelper.sendAuto(isoDep, aid8001);
+    final sel04 = await NfcApduHelper.sendAuto(
+      isoDep,
+      [0x00, 0xA4, 0x00, 0x00, 0x02, 0x00, 0x04],
+    );
+    if (NfcApduHelper.isAnyOk(sel04)) {
+      final p1 = await NfcApduHelper.sendAuto(
+        isoDep,
+        [0x00, 0xB0, 0x01, 0x00, 0x00],
+      );
+      if (NfcApduHelper.isAnyOk(p1)) {
+        trace.add('[EF04-Off256] -> ${NfcApduHelper.bytesToHex(p1)}');
       }
+      final p2 = await NfcApduHelper.sendAuto(
+        isoDep,
+        [0x00, 0xB0, 0x02, 0x00, 0x58],
+      );
+      if (NfcApduHelper.isAnyOk(p2)) {
+        trace.add('[EF04-Off512] -> ${NfcApduHelper.bytesToHex(p2)}');
+      }
+    }
 
-      for (int sfi = 1; sfi <= 8; sfi++) {
-        final p1 = 0x80 | sfi;
+    // 2. Baca sisa byte 256..499 dari EF 10 (0x01F4 bytes)
+    await NfcApduHelper.sendAuto(isoDep, aid8001);
+    final sel10 = await NfcApduHelper.sendAuto(
+      isoDep,
+      [0x00, 0xA4, 0x00, 0x00, 0x02, 0x00, 0x10],
+    );
+    if (NfcApduHelper.isAnyOk(sel10)) {
+      final p1 = await NfcApduHelper.sendAuto(
+        isoDep,
+        [0x00, 0xB0, 0x01, 0x00, 0xF4],
+      );
+      if (NfcApduHelper.isAnyOk(p1)) {
+        trace.add('[EF10-Off256] -> ${NfcApduHelper.bytesToHex(p1)}');
+      }
+    }
+
+    // 3. Probe sub-direktori (0x02, 0x03, 0x06, 0x08, 0x0A, 0x0B, 0x0C) di dalam 8001
+    for (final df in [0x02, 0x03, 0x06, 0x08, 0x0A, 0x0B, 0x0C]) {
+      await NfcApduHelper.sendAuto(isoDep, aid8001);
+      final dfHex = NfcApduHelper.bHex(df);
+      final selDf = await NfcApduHelper.sendAuto(
+        isoDep,
+        [0x00, 0xA4, 0x00, 0x00, 0x02, 0x00, df],
+      );
+      if (!NfcApduHelper.isAnyOk(selDf)) continue;
+
+      // Sapu SFI 1..15 di dalam sub-DF
+      for (int sfi = 1; sfi <= 15; sfi++) {
+        final sfiP1 = 0x80 | sfi;
         final bin = await NfcApduHelper.sendAuto(
           isoDep,
-          [0x00, 0xB0, p1, 0x00, 0x00],
+          [0x00, 0xB0, sfiP1, 0x00, 0x00],
         );
         if (NfcApduHelper.isAnyOk(bin)) {
           trace.add(
-            '[$tag-Bin-SFI$sfi] -> ${NfcApduHelper.bytesToHex(bin)}',
+            '[DF-$dfHex-SFI$sfi] -> ${NfcApduHelper.bytesToHex(bin)}',
           );
         }
-
-        final p2 = (sfi << 3) | 0x04;
-        for (int rec = 1; rec <= 3; rec++) {
-          final r = await NfcApduHelper.sendAuto(
-            isoDep,
-            [0x00, 0xB2, rec, p2, 0x00],
-          );
-          if (NfcApduHelper.isAnyOk(r)) {
-            trace.add(
-              '[$tag-Rec-SFI$sfi-R$rec] -> ${NfcApduHelper.bytesToHex(r)}',
-            );
-          } else {
-            break;
-          }
-        }
       }
-    }
 
-    // 1. Default Selected Applet (SELECT kosong)
-    final defSel = await NfcApduHelper.sendAuto(
-      isoDep,
-      [0x00, 0xA4, 0x04, 0x00, 0x00],
-      trace: trace,
-      label: 'Dump-DefaultAID',
-    );
-    if (NfcApduHelper.isAnyOk(defSel)) {
-      probedFcis.add(NfcApduHelper.bytesToHex(defSel));
-      await inspectActiveApplet('DefaultAID');
-    }
-
-    // 2. PPSE & PSE Directories
-    const sysDirs = {
-      'PPSE': [
-        0x32, 0x50, 0x41, 0x59, 0x2E, 0x53, 0x59, 0x53, 0x2E, 0x44, 0x44, 0x46, 0x30, 0x31,
-      ],
-      'PSE': [
-        0x31, 0x50, 0x41, 0x59, 0x2E, 0x53, 0x59, 0x53, 0x2E, 0x44, 0x44, 0x46, 0x30, 0x31,
-      ],
-    };
-    for (final entry in sysDirs.entries) {
-      final res = await NfcApduHelper.sendAuto(
-        isoDep,
-        [0x00, 0xA4, 0x04, 0x00, entry.value.length, ...entry.value],
-        trace: trace,
-        label: 'Dump-${entry.key}',
-      );
-      if (NfcApduHelper.isAnyOk(res)) {
-        await inspectActiveApplet(entry.key);
-      }
-    }
-
-    // 3. Partial AID Enumeration (First + Next Occurrence)
-    const prefixes = [
-      [0xA0, 0x00, 0x00, 0x00, 0x18],
-      [0xA0, 0x00, 0x00, 0x06, 0x14],
-      [0xA0, 0x00, 0x00, 0x06, 0x02],
-      [0xA0, 0x00, 0x00],
-      [0x00, 0x00, 0x00],
-      [0xD3, 0x60],
-    ];
-    for (final p in prefixes) {
-      final pHex = NfcApduHelper.listToHex(p).replaceAll(' ', '');
-      for (int occ = 0; occ < 4; occ++) {
-        final p2 = occ == 0 ? 0x00 : 0x02;
-        final res = await NfcApduHelper.sendAuto(
+      // Sapu child EF 00 01 .. 00 10 di dalam sub-DF
+      for (int ef = 1; ef <= 16; ef++) {
+        final efHex = NfcApduHelper.bHex(ef);
+        final selChild = await NfcApduHelper.sendAuto(
           isoDep,
-          [0x00, 0xA4, 0x04, p2, p.length, ...p],
+          [0x00, 0xA4, 0x00, 0x00, 0x02, 0x00, ef],
         );
-        if (!NfcApduHelper.isAnyOk(res)) break;
-        final fciHex = NfcApduHelper.bytesToHex(res);
-        trace.add('[Dump-Prefix-$pHex-#$occ] -> $fciHex');
-        // Lewati FCI kosong milik 8001 yang sudah di-dump sebelumnya
-        if (fciHex != '90 00' && probedFcis.add(fciHex)) {
-          await inspectActiveApplet('Prefix-$pHex-#$occ');
+        if (NfcApduHelper.isAnyOk(selChild)) {
+          final fci = NfcApduHelper.bytesToHex(selChild);
+          if (fci != '90 00') {
+            trace.add('[DF-$dfHex-EF$efHex-FCI] -> $fci');
+          }
+          final childBin = await NfcApduHelper.sendAuto(
+            isoDep,
+            [0x00, 0xB0, 0x00, 0x00, 0x00],
+          );
+          if (NfcApduHelper.isAnyOk(childBin)) {
+            trace.add(
+              '[DF-$dfHex-EF$efHex-Bin] -> ${NfcApduHelper.bytesToHex(childBin)}',
+            );
+          }
+          // Kembalikan ke DF induk sebelum cek child berikutnya
+          await NfcApduHelper.sendAuto(isoDep, aid8001);
+          await NfcApduHelper.sendAuto(
+            isoDep,
+            [0x00, 0xA4, 0x00, 0x00, 0x02, 0x00, df],
+          );
         }
       }
     }
 
-    // 4. Explicit BCA Flazz Gen 2 / NSICCS / Gemalto Variations
-    const explicitAids = [
-      [0xA0, 0x00, 0x00, 0x00, 0x18, 0x0F, 0x00, 0x00, 0x01, 0x80, 0x02],
-      [0xA0, 0x00, 0x00, 0x00, 0x18, 0x0F, 0x00, 0x00, 0x01, 0x80, 0x03],
-      [0xA0, 0x00, 0x00, 0x00, 0x18, 0x0F, 0x00, 0x00, 0x01, 0x63, 0x42, 0x01],
-      [0xA0, 0x00, 0x00, 0x06, 0x14, 0x04, 0x46, 0x6C, 0x61, 0x7A, 0x7A, 0x01],
-      [0xA0, 0x00, 0x00, 0x06, 0x14, 0x04, 0x01, 0x00],
-      [0xA0, 0x00, 0x00, 0x06, 0x14, 0x04, 0x02, 0x01],
-      [0xA0, 0x00, 0x00, 0x06, 0x02, 0x10, 0x10, 0x01],
-      [0xA0, 0x00, 0x00, 0x06, 0x02, 0x20, 0x10],
-    ];
-    for (final aid in explicitAids) {
-      final res = await NfcApduHelper.sendAuto(
-        isoDep,
-        [0x00, 0xA4, 0x04, 0x00, aid.length, ...aid],
-      );
-      if (NfcApduHelper.isAnyOk(res)) {
-        final aidHex = NfcApduHelper.listToHex(aid).replaceAll(' ', '');
-        trace.add('[Dump-ExplicitAID-$aidHex] -> ${NfcApduHelper.bytesToHex(res)}');
-        await inspectActiveApplet('Explicit-$aidHex');
+    // 4. Probe command record Gemplus (80 B2 / 80 32)
+    await NfcApduHelper.sendAuto(isoDep, aid8001);
+    for (final cmd in [
+      [0x80, 0xB2, 0x01, 0x04, 0x20],
+      [0x80, 0xB2, 0x01, 0x14, 0x20],
+      [0x80, 0xB2, 0x01, 0x4C, 0x20],
+      [0x80, 0x32, 0x01, 0x00, 0x20],
+      [0x80, 0x32, 0x01, 0x09, 0x20],
+    ]) {
+      final r = await NfcApduHelper.sendAuto(isoDep, cmd);
+      if (NfcApduHelper.isAnyOk(r)) {
+        trace.add(
+          '[Gemplus-Cmd] ${NfcApduHelper.listToHex(cmd)} -> ${NfcApduHelper.bytesToHex(r)}',
+        );
       }
     }
   }
