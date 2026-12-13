@@ -1,7 +1,9 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
+import 'legal_document_sheet.dart';
 import 'settings_section_card.dart';
 
 class SettingsDataLegalCards extends ConsumerWidget {
@@ -13,35 +15,6 @@ class SettingsDataLegalCards extends ConsumerWidget {
     required this.onExportCsv,
     required this.onResetTransactions,
   });
-
-  void _showLegalDialog(BuildContext context, String title, String body) {
-    final pal = context.colors;
-    final tr = ProviderScope.containerOf(context).read(appStringsProvider);
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: pal.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(title,
-            style: TextStyle(
-                color: pal.textPrimary,
-                fontSize: 16,
-                fontWeight: FontWeight.w800)),
-        content: SingleChildScrollView(
-          child: Text(
-            body,
-            style: TextStyle(color: pal.textSecondary, fontSize: 12, height: 1.5),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr.close),
-          ),
-        ],
-      ),
-    );
-  }
 
   Future<void> _confirmReset(BuildContext context, AppStrings tr) async {
     final pal = context.colors;
@@ -119,7 +92,10 @@ class SettingsDataLegalCards extends ConsumerWidget {
               accentColor: pal.secondary,
               title: tr.exportCsvTitle,
               subtitle: tr.exportCsvSub,
-              onTap: onExportCsv,
+              onTap: () {
+                HapticFeedback.lightImpact();
+                onExportCsv();
+              },
             ),
             Divider(color: pal.border, height: 16),
             SettingsActionTile(
@@ -142,7 +118,14 @@ class SettingsDataLegalCards extends ConsumerWidget {
               accentColor: pal.primary,
               title: tr.privacyTitle,
               subtitle: tr.privacySub,
-              onTap: () => _showLegalDialog(context, tr.privacyTitle, tr.privacySub),
+              onTap: () {
+                HapticFeedback.lightImpact();
+                LegalDocumentSheet.show(
+                  context,
+                  type: LegalDocType.privacyPolicy,
+                  isEn: tr.isEn,
+                );
+              },
             ),
             Divider(color: pal.border, height: 16),
             SettingsActionTile(
@@ -150,7 +133,14 @@ class SettingsDataLegalCards extends ConsumerWidget {
               accentColor: pal.secondary,
               title: tr.termsTitle,
               subtitle: tr.termsSub,
-              onTap: () => _showLegalDialog(context, tr.termsTitle, tr.termsSub),
+              onTap: () {
+                HapticFeedback.lightImpact();
+                LegalDocumentSheet.show(
+                  context,
+                  type: LegalDocType.termsOfService,
+                  isEn: tr.isEn,
+                );
+              },
             ),
             const SizedBox(height: 10),
             Center(
