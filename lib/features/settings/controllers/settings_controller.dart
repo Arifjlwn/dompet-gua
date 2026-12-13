@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -10,6 +11,20 @@ import '../../transactions/providers/transaction_provider.dart';
 import '../../wallets/providers/wallet_provider.dart';
 import '../models/app_settings_model.dart';
 import '../providers/settings_provider.dart';
+
+String _buildCsvInIsolate(List<List<String>> rows) {
+  final buffer = StringBuffer();
+  buffer.writeln('Tanggal,Dompet,Tipe,Nominal,Catatan');
+  for (final r in rows) {
+    final dateStr = r[0];
+    final wName = r[1].replaceAll(',', ' ');
+    final type = r[2];
+    final amount = r[3];
+    final note = r[4].replaceAll(',', ' ').replaceAll('\n', ' ');
+    buffer.writeln('$dateStr,$wName,$type,$amount,$note');
+  }
+  return buffer.toString();
+}
 
 class SettingsController {
   final WidgetRef ref;
@@ -92,17 +107,20 @@ class SettingsController {
     final walletMap = {for (final w in wallets) w.id: w.name};
     final fmt = DateFormat('yyyy-MM-dd HH:mm');
 
-    final buffer = StringBuffer();
-    buffer.writeln('Tanggal,Dompet,Tipe,Nominal,Catatan');
-    for (final t in txs) {
-      final wName = (walletMap[t.walletId] ?? 'Dompet').replaceAll(',', ' ');
-      final note = t.note.replaceAll(',', ' ').replaceAll('\n', ' ');
-      buffer.writeln(
-          '${fmt.format(t.createdAt.toLocal())},$wName,${t.type},${t.amount},$note');
-    }
+    final serializedRows = [
+      for (final t in txs)
+        [
+          fmt.format(t.createdAt.toLocal()),
+          walletMap[t.walletId] ?? 'Dompet',
+          t.type,
+          '${t.amount}',
+          t.note,
+        ],
+    ];
 
-    await Clipboard.setData(ClipboardData(text: buffer.toString()));
-    return '\${txs.length} transaksi disalin ke clipboard (format CSV)!';
+    final csvString = await compute(_buildCsvInIsolate, serializedRows);
+    await Clipboard.setData(ClipboardData(text: csvString));
+    return '${txs.length} transaksi disalin ke clipboard (format CSV)!';
   }
 
   Future<void> resetTransactions() async {

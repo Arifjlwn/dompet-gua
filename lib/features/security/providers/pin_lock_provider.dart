@@ -61,6 +61,7 @@ class PinLockNotifier extends StateNotifier<PinLockState> {
     final bioSupported = await PinLockService.isBiometricAvailable();
     final bioEnabled =
         bioSupported ? await PinLockService.isBiometricEnabled() : false;
+    final lockout = await PinLockService.getLockoutState();
     if (!mounted) return;
     state = PinLockState(
       loaded: true,
@@ -68,18 +69,23 @@ class PinLockNotifier extends StateNotifier<PinLockState> {
       isBiometricEnabled: bioEnabled,
       isBiometricSupported: bioSupported,
       isUnlocked: !enabled,
+      failedAttempts: lockout.failedAttempts,
+      lockoutUntil: lockout.lockoutUntil,
     );
   }
 
   Future<bool> unlockWithBiometric() async {
-    if (!state.isBiometricEnabled) return false;
+    if (!state.isBiometricEnabled || state.isLockedOut) return false;
     final ok = await PinLockService.authenticateBiometric();
-    if (ok && mounted) {
-      state = state.copyWith(
-        isUnlocked: true,
-        failedAttempts: 0,
-        clearLockout: true,
-      );
+    if (ok) {
+      await PinLockService.resetFailedAttempts();
+      if (mounted) {
+        state = state.copyWith(
+          isUnlocked: true,
+          failedAttempts: 0,
+          clearLockout: true,
+        );
+      }
     }
     return ok;
   }
@@ -100,24 +106,26 @@ class PinLockNotifier extends StateNotifier<PinLockState> {
     if (state.isLockedOut) return false;
 
     final ok = await PinLockService.verifyPin(pin);
-    if (!mounted) return false;
-
     if (ok) {
-      state = state.copyWith(
-        isUnlocked: true,
-        failedAttempts: 0,
-        clearLockout: true,
-      );
+      await PinLockService.resetFailedAttempts();
+      if (mounted) {
+        state = state.copyWith(
+          isUnlocked: true,
+          failedAttempts: 0,
+          clearLockout: true,
+        );
+      }
       return true;
     }
 
-    final nextFails = state.failedAttempts + 1;
-    final shouldLock = nextFails >= 5;
-    state = state.copyWith(
-      failedAttempts: shouldLock ? 0 : nextFails,
-      lockoutUntil:
-          shouldLock ? DateTime.now().add(const Duration(seconds: 30)) : null,
-    );
+    final recorded = await PinLockService.recordFailedAttempt();
+    if (mounted) {
+      state = state.copyWith(
+        failedAttempts: recorded.failedAttempts,
+        lockoutUntil: recorded.lockoutUntil,
+        clearLockout: recorded.lockoutUntil == null,
+      );
+    }
     return false;
   }
 

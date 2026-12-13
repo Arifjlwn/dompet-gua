@@ -15,6 +15,7 @@ class OfflineSyncService {
   static const systemStatusCacheKey = 'dompetgua_cache_system_status_v1';
   static const Duration netTimeout = Duration(seconds: 4);
 
+  static const int _maxMoneyValue = 100000000000000;
   static SharedPreferences? _prefs;
   static final Map<String, dynamic> _memCache = {};
   static bool _isFlushing = false;
@@ -138,13 +139,129 @@ class OfflineSyncService {
     return q.length;
   }
 
+  static int _clampMoney(dynamic raw) {
+    final val = raw is int ? raw : (int.tryParse('\$raw') ?? 0);
+    return val.clamp(0, _maxMoneyValue);
+  }
+
+  static String _cleanText(dynamic raw, int maxLen) {
+    final str = '\${raw ?? ''}'.trim();
+    return str.length > maxLen ? str.substring(0, maxLen) : str;
+  }
+
+  static JsonMap _sanitizePayload(String action, JsonMap raw) {
+    final p = JsonMap.from(raw);
+    switch (action) {
+      case 'wallet_create':
+      case 'wallet_update':
+        p['name'] = _cleanText(p['name'], 80);
+        p['balance'] = _clampMoney(p['balance']);
+        p['credit_limit'] = _clampMoney(p['credit_limit']);
+        p['due_day'] = ((p['due_day'] as int?) ?? 10).clamp(1, 31);
+        break;
+      case 'wallet_adjust_balance':
+        p['balance'] = _clampMoney(p['balance']);
+        break;
+      case 'tx_create':
+      case 'tx_update':
+        p['amount'] = _clampMoney(p['amount']);
+        p['note'] = _cleanText(p['note'], 300);
+        break;
+      case 'inst_create_contract':
+        p['title'] = _cleanText(p['title'], 120);
+        p['monthly_amount'] = _clampMoney(p['monthly_amount']);
+        p['total_tenor'] = ((p['total_tenor'] as int?) ?? 1).clamp(1, 120);
+        p['due_day'] = ((p['due_day'] as int?) ?? 10).clamp(1, 31);
+        break;
+    }
+    return p;
+  }
+
+  /// Menyatukan (coalescing) operasi offline yang menargetkan ID yang sama
+  /// agar antrean sync tetap ringkas, hemat kuota, dan bebas konflik urutan.
   static Future<void> enqueue(String action, JsonMap payload) async {
     final q = await getQueue();
+    final sanitized = _sanitizePayload(action, payload);
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+
+    if (action == 'wallet_adjust_balance') {
+      final walletId = sanitized['id'];
+      final createIdx = q.indexWhere(
+        (e) => e['action'] == 'wallet_create' && e['payload']?['id'] == walletId,
+      );
+      if (createIdx != -1) {
+        final existing = JsonMap.from(q[createIdx]['payload'] as Map);
+        existing['balance'] = sanitized['balance'];
+        q[createIdx]['payload'] = existing;
+        q[createIdx]['queued_at'] = nowIso;
+        await writeCacheList(_queueKey, q);
+        return;
+      }
+      q.removeWhere(
+        (e) =>
+            e['action'] == 'wallet_adjust_balance' &&
+            e['payload']?['id'] == walletId,
+      );
+    } else if (action == 'wallet_update') {
+      final walletId = sanitized['id'];
+      final createIdx = q.indexWhere(
+        (e) => e['action'] == 'wallet_create' && e['payload']?['id'] == walletId,
+      );
+      if (createIdx != -1) {
+        q[createIdx]['payload'] = sanitized;
+        q[createIdx]['queued_at'] = nowIso;
+        await writeCacheList(_queueKey, q);
+        return;
+      }
+      q.removeWhere(
+        (e) =>
+            (e['action'] == 'wallet_update' ||
+                e['action'] == 'wallet_adjust_balance') &&
+            e['payload']?['id'] == walletId,
+      );
+    } else if (action == 'tx_update') {
+      final txId = sanitized['id'];
+      final createIdx = q.indexWhere(
+        (e) => e['action'] == 'tx_create' && e['payload']?['id'] == txId,
+      );
+      if (createIdx != -1) {
+        q[createIdx]['payload'] = sanitized;
+        q[createIdx]['queued_at'] = nowIso;
+        await writeCacheList(_queueKey, q);
+        return;
+      }
+      q.removeWhere(
+        (e) => e['action'] == 'tx_update' && e['payload']?['id'] == txId,
+      );
+    } else if (action == 'tx_delete') {
+      final txId = sanitized['id'];
+      final hadPendingCreate = q.any(
+        (e) => e['action'] == 'tx_create' && e['payload']?['id'] == txId,
+      );
+      q.removeWhere(
+        (e) =>
+            (e['action'] == 'tx_create' ||
+                e['action'] == 'tx_update' ||
+                e['action'] == 'tx_delete') &&
+            e['payload']?['id'] == txId,
+      );
+      if (hadPendingCreate) {
+        await writeCacheList(_queueKey, q);
+        return;
+      }
+    } else if (action == 'settings_update') {
+      final settingId = sanitized['id'];
+      q.removeWhere(
+        (e) =>
+            e['action'] == 'settings_update' && e['payload']?['id'] == settingId,
+      );
+    }
+
     q.add({
       'id': generateUuid(),
       'action': action,
-      'payload': payload,
-      'queued_at': DateTime.now().toUtc().toIso8601String(),
+      'payload': sanitized,
+      'queued_at': nowIso,
     });
     await writeCacheList(_queueKey, q);
   }
@@ -162,7 +279,10 @@ class OfflineSyncService {
 
       for (final item in q) {
         final action = item['action'] as String;
-        final payload = JsonMap.from(item['payload'] as Map);
+        final payload = _sanitizePayload(
+          action,
+          JsonMap.from(item['payload'] as Map),
+        );
         try {
           await _executeRemoteAction(client, action, payload)
               .timeout(netTimeout);

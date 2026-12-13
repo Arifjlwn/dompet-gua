@@ -3,9 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/user_prefs_provider.dart';
+import '../../installments/models/installment_model.dart';
 import '../../installments/providers/installment_provider.dart';
 import '../../settings/providers/settings_provider.dart';
+import '../../transactions/models/transaction_model.dart';
 import '../../transactions/providers/transaction_provider.dart';
+import '../../wallets/models/wallet_model.dart';
 import '../../wallets/providers/wallet_provider.dart';
 import '../models/analytics_summary_model.dart';
 import 'widgets/cashflow_overview_card.dart';
@@ -22,6 +25,33 @@ class AnalyticsScreen extends ConsumerStatefulWidget {
 
 class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
   bool _cycleOnly = true;
+  AnalyticsSummaryModel? _cachedSummary;
+  String? _lastComputeSignature;
+  int _computeTicket = 0;
+
+  void _scheduleCompute({
+    required List<TransactionModel> allTx,
+    required List<WalletModel> wallets,
+    required List<InstallmentScheduleModel> installments,
+    required int paydayDate,
+  }) {
+    final sig =
+        '$_cycleOnly|$paydayDate|${allTx.length}|${wallets.length}|${installments.length}|${allTx.isNotEmpty ? allTx.first.id : ''}|${allTx.isNotEmpty ? allTx.first.amount : 0}';
+    if (_lastComputeSignature == sig && _cachedSummary != null) return;
+    _lastComputeSignature = sig;
+
+    final ticket = ++_computeTicket;
+    AnalyticsSummaryModel.computeAsync(
+      allTransactions: allTx,
+      wallets: wallets,
+      installments: installments,
+      paydayDate: paydayDate,
+      cycleOnly: _cycleOnly,
+    ).then((result) {
+      if (!mounted || ticket != _computeTicket) return;
+      setState(() => _cachedSummary = result);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -32,21 +62,27 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final installments = ref.watch(installmentsProvider).valueOrNull ?? [];
     final isOjolEnabled = ref.watch(userPrefsProvider).isOjolEnabled;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final paydayDate = settings?.paydayDate ?? 28;
 
     return txAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => Center(child: Text('Error: $e')),
       data: (allTx) {
-        final summary = AnalyticsSummaryModel.compute(
-          allTransactions: allTx,
+        _scheduleCompute(
+          allTx: allTx,
           wallets: wallets,
           installments: installments,
-          paydayDate: settings?.paydayDate ?? 28,
-          cycleOnly: _cycleOnly,
+          paydayDate: paydayDate,
         );
+
+        final summary = _cachedSummary;
+        if (summary == null) {
+          return const Center(child: CircularProgressIndicator());
+        }
 
         return RefreshIndicator(
           onRefresh: () async {
+            _lastComputeSignature = null;
             ref.invalidate(transactionsProvider);
             ref.invalidate(walletsProvider);
             ref.invalidate(installmentsProvider);
@@ -91,7 +127,13 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final active = _cycleOnly == isCycle;
     return Expanded(
       child: InkWell(
-        onTap: () => setState(() => _cycleOnly = isCycle),
+        onTap: () {
+          if (_cycleOnly == isCycle) return;
+          setState(() {
+            _cycleOnly = isCycle;
+            _lastComputeSignature = null;
+          });
+        },
         borderRadius: BorderRadius.circular(12),
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 9),

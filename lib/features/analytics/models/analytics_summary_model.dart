@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import '../../../core/utils/cycle_date_helper.dart';
 import '../../installments/models/installment_model.dart';
 import '../../transactions/models/transaction_model.dart';
@@ -46,38 +47,98 @@ class AnalyticsSummaryModel {
     required this.assetAllocation,
   });
 
+  factory AnalyticsSummaryModel.empty() => const AnalyticsSummaryModel(
+        mainIncome: 0,
+        sideIncome: 0,
+        totalExpense: 0,
+        netCashflow: 0,
+        savingsRate: 0,
+        dailyBurnRate: 0,
+        totalLiquidAssets: 0,
+        totalUnpaidDebt: 0,
+        dueNext30Days: 0,
+        healthScore: 50,
+        healthLabel: 'Perlu Waspada',
+        topCategories: [],
+        assetAllocation: {},
+      );
+
   int get totalIncome => mainIncome + sideIncome;
 
-  factory AnalyticsSummaryModel.compute({
+  static Future<AnalyticsSummaryModel> computeAsync({
     required List<TransactionModel> allTransactions,
     required List<WalletModel> wallets,
     required List<InstallmentScheduleModel> installments,
     required int paydayDate,
     required bool cycleOnly,
   }) {
+    final payload = <String, dynamic>{
+      'paydayDate': paydayDate,
+      'cycleOnly': cycleOnly,
+      'transactions': [
+        for (final t in allTransactions)
+          {
+            'type': t.type,
+            'amount': t.amount,
+            'category': t.parsedCategory,
+            'createdAtMs': t.createdAt.millisecondsSinceEpoch,
+          },
+      ],
+      'wallets': [
+        for (final w in wallets)
+          {
+            'isCredit': w.isCredit,
+            'walletType': w.walletType,
+            'balance': w.balance,
+          },
+      ],
+      'installments': [
+        for (final i in installments)
+          {
+            'status': i.status,
+            'amountDue': i.amountDue,
+            'dueDateMs': i.dueDate.millisecondsSinceEpoch,
+          },
+      ],
+    };
+
+    return compute(_computeInIsolate, payload);
+  }
+
+  static AnalyticsSummaryModel _computeInIsolate(Map<String, dynamic> args) {
+    final paydayDate = args['paydayDate'] as int;
+    final cycleOnly = args['cycleOnly'] as bool;
+    final rawTxs = args['transactions'] as List;
+    final rawWallets = args['wallets'] as List;
+    final rawInst = args['installments'] as List;
+
     final cycle = CycleDateHelper.getCycle(payday: paydayDate);
-    final txList = cycleOnly
-        ? allTransactions.where((t) {
-            final d = t.createdAt.toLocal();
-            return !d.isBefore(cycle.start) &&
-                d.isBefore(cycle.end.add(const Duration(days: 1)));
-          }).toList()
-        : allTransactions;
+    final cycleEndExclusive = cycle.end.add(const Duration(days: 1));
 
     int income = 0;
     int side = 0;
     int expense = 0;
     final catMap = <String, int>{};
 
-    for (final t in txList) {
-      if (t.type == 'income') income += t.amount;
-      if (t.type == 'side_income') side += t.amount;
-      if (t.type == 'expense') {
-        expense += t.amount;
-        final cleanCat = t.parsedCategory
-            .replaceAll(RegExp(r'\s*•\s*\d+x$'), '')
-            .trim();
-        catMap[cleanCat] = (catMap[cleanCat] ?? 0) + t.amount;
+    for (final item in rawTxs) {
+      final t = item as Map<String, dynamic>;
+      if (cycleOnly) {
+        final d = DateTime.fromMillisecondsSinceEpoch(t['createdAtMs'] as int)
+            .toLocal();
+        if (d.isBefore(cycle.start) || !d.isBefore(cycleEndExclusive)) {
+          continue;
+        }
+      }
+      final type = t['type'] as String;
+      final amount = t['amount'] as int;
+      if (type == 'income') income += amount;
+      if (type == 'side_income') side += amount;
+      if (type == 'expense') {
+        expense += amount;
+        final rawCat = t['category'] as String;
+        final cleanCat =
+            rawCat.replaceAll(RegExp(r'\s*•\s*\d+x$'), '').trim();
+        catMap[cleanCat] = (catMap[cleanCat] ?? 0) + amount;
       }
     }
 
@@ -107,32 +168,42 @@ class AnalyticsSummaryModel {
       'Tunai': 0,
     };
 
-    for (final w in wallets) {
-      if (w.isCredit) continue;
-      liquid += w.balance;
-      switch (w.walletType) {
+    for (final item in rawWallets) {
+      final w = item as Map<String, dynamic>;
+      if (w['isCredit'] == true) continue;
+      final bal = w['balance'] as int;
+      liquid += bal;
+      switch (w['walletType'] as String) {
         case 'bank':
-          allocation['Bank'] = (allocation['Bank'] ?? 0) + w.balance;
+          allocation['Bank'] = (allocation['Bank'] ?? 0) + bal;
           break;
         case 'ewallet':
-          allocation['E-Wallet'] = (allocation['E-Wallet'] ?? 0) + w.balance;
+          allocation['E-Wallet'] = (allocation['E-Wallet'] ?? 0) + bal;
           break;
         case 'nfc_card':
-          allocation['Kartu NFC'] = (allocation['Kartu NFC'] ?? 0) + w.balance;
+          allocation['Kartu NFC'] = (allocation['Kartu NFC'] ?? 0) + bal;
           break;
         default:
-          allocation['Tunai'] = (allocation['Tunai'] ?? 0) + w.balance;
+          allocation['Tunai'] = (allocation['Tunai'] ?? 0) + bal;
       }
     }
 
-    final unpaid = installments.where((e) => e.status != 'paid').toList();
-    final totalDebt = unpaid.fold<int>(0, (s, e) => s + e.amountDue);
+    int totalDebt = 0;
+    int due30 = 0;
     final limit30 = DateTime.now().add(const Duration(days: 30));
-    final due30 = unpaid
-        .where((e) => e.dueDate.isBefore(limit30))
-        .fold<int>(0, (s, e) => s + e.amountDue);
 
-    // Hitung Skor Kesehatan Finansial (0 - 100)
+    for (final item in rawInst) {
+      final inst = item as Map<String, dynamic>;
+      if (inst['status'] == 'paid') continue;
+      final dueAmt = inst['amountDue'] as int;
+      totalDebt += dueAmt;
+      final dueDate =
+          DateTime.fromMillisecondsSinceEpoch(inst['dueDateMs'] as int);
+      if (dueDate.isBefore(limit30)) {
+        due30 += dueAmt;
+      }
+    }
+
     int score = 50;
     if (net > 0) score += 20;
     if (savRate >= 20) score += 15;

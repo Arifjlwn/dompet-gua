@@ -87,6 +87,7 @@ class _RootNavigationGateState extends ConsumerState<_RootNavigationGate>
   RealtimeChannel? _deviceGuardChannel;
   DateTime? _pausedAt;
   bool _adminBypassToLogin = false;
+  bool _isPrivacyShieldActive = false;
 
   @override
   void initState() {
@@ -128,9 +129,19 @@ class _RootNavigationGateState extends ConsumerState<_RootNavigationGate>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused) {
-      _pausedAt = DateTime.now();
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      if (!_isPrivacyShieldActive && mounted) {
+        setState(() => _isPrivacyShieldActive = true);
+      }
+      if (state == AppLifecycleState.paused) {
+        _pausedAt ??= DateTime.now();
+      }
     } else if (state == AppLifecycleState.resumed) {
+      if (_isPrivacyShieldActive && mounted) {
+        setState(() => _isPrivacyShieldActive = false);
+      }
       ref.invalidate(systemStatusProvider);
       if (Supabase.instance.client.auth.currentSession != null) {
         ref.read(userPrefsProvider.notifier).syncCloudProfile();
@@ -199,11 +210,64 @@ class _RootNavigationGateState extends ConsumerState<_RootNavigationGate>
       return const OnboardingSetupScreen();
     }
 
-    if (pinState.isPinEnabled && !pinState.isUnlocked) {
-      return const PinLockScreen();
-    }
+    final activeScreen = (pinState.isPinEnabled && !pinState.isUnlocked)
+        ? const PinLockScreen()
+        : const MainShell();
 
-    return const MainShell();
+    if (!_isPrivacyShieldActive) return activeScreen;
+
+    return Stack(
+      children: [
+        activeScreen,
+        Positioned.fill(
+          child: ColoredBox(
+            color: const Color(0xFF070B14),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const DompetGuaLogo(),
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: AppColors.primary.withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.shield_rounded,
+                          size: 14,
+                          color: AppColors.primary,
+                        ),
+                        SizedBox(width: 6),
+                        Text(
+                          'Privasi Saldo Terlindungi',
+                          style: TextStyle(
+                            color: AppColors.primary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            decoration: TextDecoration.none,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 
