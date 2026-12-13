@@ -81,68 +81,58 @@ class SettingsAppearanceCard extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: AppDropdownField<String>(
-                label: tr.languageLabel,
-                value: prefs.languageCode,
-                options: [
-                  AppDropdownOption(
-                    value: 'id',
-                    label: 'Indonesia',
-                    subtitle: 'Bahasa Indonesia (ID)',
-                    leading: _badge(pal, 'ID'),
-                  ),
-                  AppDropdownOption(
-                    value: 'en',
-                    label: 'English',
-                    subtitle: 'English (EN)',
-                    leading: _badge(pal, 'EN'),
-                  ),
-                ],
-                onChanged: (v) => ref
-                    .read(userPrefsProvider.notifier)
-                    .setLanguageImmediate(v),
-              ),
+        AppDropdownField<String>(
+          label: tr.languageLabel,
+          value: prefs.languageCode,
+          options: [
+            AppDropdownOption(
+              value: 'id',
+              label: 'Indonesia',
+              subtitle: 'Bahasa Indonesia (ID)',
+              leading: _badge(pal, 'ID'),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: AppDropdownField<String>(
-                label: tr.currencyLabel,
-                value: prefs.currencyCode,
-                options: [
-                  AppDropdownOption(
-                    value: 'IDR',
-                    label: 'IDR (Rp)',
-                    subtitle: 'Rupiah Indonesia',
-                    leading: _badge(pal, 'Rp'),
-                  ),
-                  AppDropdownOption(
-                    value: 'USD',
-                    label: 'USD (\$)',
-                    subtitle: 'US Dollar',
-                    leading: _badge(pal, '\$'),
-                  ),
-                  AppDropdownOption(
-                    value: 'SGD',
-                    label: 'SGD (S\$)',
-                    subtitle: 'Singapore Dollar',
-                    leading: _badge(pal, 'S\$'),
-                  ),
-                  AppDropdownOption(
-                    value: 'MYR',
-                    label: 'MYR (RM)',
-                    subtitle: 'Malaysian Ringgit',
-                    leading: _badge(pal, 'RM'),
-                  ),
-                ],
-                onChanged: (v) => ref
-                    .read(userPrefsProvider.notifier)
-                    .setCurrencyImmediate(v),
-              ),
+            AppDropdownOption(
+              value: 'en',
+              label: 'English',
+              subtitle: 'English (EN)',
+              leading: _badge(pal, 'EN'),
             ),
           ],
+          onChanged: (v) =>
+              ref.read(userPrefsProvider.notifier).setLanguageImmediate(v),
+        ),
+        const SizedBox(height: 10),
+        AppDropdownField<String>(
+          label: tr.currencyLabel,
+          value: prefs.currencyCode,
+          options: [
+            AppDropdownOption(
+              value: 'IDR',
+              label: 'IDR (Rp)',
+              subtitle: 'Rupiah Indonesia',
+              leading: _badge(pal, 'Rp'),
+            ),
+            AppDropdownOption(
+              value: 'USD',
+              label: 'USD (\$)',
+              subtitle: 'US Dollar',
+              leading: _badge(pal, '\$'),
+            ),
+            AppDropdownOption(
+              value: 'SGD',
+              label: 'SGD (S\$)',
+              subtitle: 'Singapore Dollar',
+              leading: _badge(pal, 'S\$'),
+            ),
+            AppDropdownOption(
+              value: 'MYR',
+              label: 'MYR (RM)',
+              subtitle: 'Malaysian Ringgit',
+              leading: _badge(pal, 'RM'),
+            ),
+          ],
+          onChanged: (v) =>
+              ref.read(userPrefsProvider.notifier).setCurrencyImmediate(v),
         ),
         const SizedBox(height: 12),
         Row(
