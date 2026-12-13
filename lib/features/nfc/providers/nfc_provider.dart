@@ -169,6 +169,25 @@ class NfcNotifier extends StateNotifier<NfcState> {
     _upsertCard(simulated, debugLog: simulated.debugLog);
   }
 
+  bool _belongsToOtherProvider(String walletNameLower, EWalletCardProvider p) {
+    const providerKeywords = {
+      EWalletCardProvider.mandiriEmoney: ['mandiri', 'emoney', 'e-money'],
+      EWalletCardProvider.bcaFlazz: ['bca', 'flazz'],
+      EWalletCardProvider.bniTapCash: ['bni', 'tapcash', 'tap cash'],
+      EWalletCardProvider.briBrizzi: ['bri', 'brizzi'],
+      EWalletCardProvider.kmtKrl: ['kmt', 'krl', 'commuter'],
+      EWalletCardProvider.jakLingko: ['jaklingko', 'jak lingko'],
+    };
+
+    for (final entry in providerKeywords.entries) {
+      if (entry.key == p) continue;
+      if (entry.value.any((kw) => walletNameLower.contains(kw))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   Future<String?> _syncScannedCardToWallets(
     NfcCardInfo scanned,
     List<NfcTransactionItem> chipTxs,
@@ -195,21 +214,28 @@ class NfcNotifier extends StateNotifier<NfcState> {
         for (final w in nfcWallets) {
           final nameLower = w.name.toLowerCase();
           if (nameLower.contains(providerLower) ||
-              (providerLower.contains('mandiri') &&
+              (scanned.provider == EWalletCardProvider.mandiriEmoney &&
                   (nameLower.contains('emoney') ||
                       nameLower.contains('e-money'))) ||
-              (providerLower.contains('flazz') &&
+              (scanned.provider == EWalletCardProvider.bcaFlazz &&
                   nameLower.contains('flazz')) ||
-              (providerLower.contains('tapcash') &&
+              (scanned.provider == EWalletCardProvider.bniTapCash &&
                   nameLower.contains('tapcash')) ||
-              (providerLower.contains('brizzi') &&
-                  nameLower.contains('brizzi'))) {
+              (scanned.provider == EWalletCardProvider.briBrizzi &&
+                  nameLower.contains('brizzi')) ||
+              (scanned.provider == EWalletCardProvider.kmtKrl &&
+                  nameLower.contains('kmt')) ||
+              (scanned.provider == EWalletCardProvider.jakLingko &&
+                  nameLower.contains('jaklingko'))) {
             matched = w;
             break;
           }
         }
       }
-      if (matched == null && nfcWallets.length == 1) {
+      if (matched == null &&
+          nfcWallets.length == 1 &&
+          !_belongsToOtherProvider(
+              nfcWallets.first.name.toLowerCase(), scanned.provider)) {
         matched = nfcWallets.first;
       }
 
