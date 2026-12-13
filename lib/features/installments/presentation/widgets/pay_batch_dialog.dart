@@ -1,9 +1,11 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/theme/card_brand_theme.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/widgets/app_dropdown_field.dart';
 import '../../../wallets/models/wallet_model.dart';
 import '../../../wallets/providers/wallet_provider.dart';
 import '../../models/installment_model.dart';
@@ -17,7 +19,9 @@ Future<void> showPayBatchDialog({
   final tr = ref.read(appStringsProvider);
   final totalBill = batch.totalAmount;
   final allWallets = ref.read(walletsProvider).valueOrNull ?? [];
-  final cashWallets = allWallets.where((w) => !w.isCredit).toList();
+  final cashWallets = allWallets
+      .where((w) => !w.isCredit && w.walletType != 'nfc_card')
+      .toList();
   final creditWallets = allWallets.where((w) => w.isCredit).toList();
 
   final enoughWallet = cashWallets.where((w) => w.balance >= totalBill);
@@ -26,18 +30,21 @@ Future<void> showPayBatchDialog({
       : (cashWallets.isNotEmpty ? cashWallets.first.id : null);
   bool deductWallet = cashWallets.isNotEmpty;
 
-  final providerLower = batch.providerName.toLowerCase();
+  final providerLower = batch.providerName.trim().toLowerCase();
   WalletModel? matchedCredit;
   for (final c in creditWallets) {
-    final cLower = c.name.toLowerCase();
-    if (providerLower.contains(cLower) || cLower.contains(providerLower)) {
+    final cLower = c.name.trim().toLowerCase();
+    if (cLower == providerLower ||
+        providerLower.contains(cLower) ||
+        cLower.contains(providerLower)) {
       matchedCredit = c;
       break;
     }
   }
+  final isCreditLocked = matchedCredit != null;
   String? selectedCreditId = matchedCredit?.id ??
       (creditWallets.isNotEmpty ? creditWallets.first.id : null);
-  bool restoreLimit = matchedCredit != null;
+  bool restoreLimit = isCreditLocked;
 
   bool processing = false;
   String? dialogError;
@@ -61,6 +68,8 @@ Future<void> showPayBatchDialog({
 
         return AlertDialog(
           backgroundColor: pal.surface,
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
           title: Text(
@@ -68,9 +77,10 @@ Future<void> showPayBatchDialog({
                 ? '${tr.payConsolidatedTitle} ${batch.providerName}'
                 : '${tr.payBtn} ${batch.items.first.contractTitle} (${batch.items.first.installmentNo}/${batch.items.first.totalTenor})',
             style: TextStyle(
-                color: pal.textPrimary,
-                fontSize: 16,
-                fontWeight: FontWeight.w800),
+              color: pal.textPrimary,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+            ),
           ),
           content: SingleChildScrollView(
             child: Column(
@@ -90,7 +100,8 @@ Future<void> showPayBatchDialog({
                     children: [
                       Text(
                         '${tr.dueDateLabel} ${fmt.format(batch.dueDate)} (${batch.items.length}x)',
-                        style: TextStyle(color: pal.textSecondary, fontSize: 11),
+                        style:
+                            TextStyle(color: pal.textSecondary, fontSize: 11),
                       ),
                       const SizedBox(height: 4),
                       Text(
@@ -115,17 +126,19 @@ Future<void> showPayBatchDialog({
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                          color: pal.textSecondary,
-                                          fontSize: 11),
+                                        color: pal.textSecondary,
+                                        fontSize: 11,
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
                                     CurrencyFormatter.format(sub.amountDue),
                                     style: TextStyle(
-                                        color: pal.textPrimary,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700),
+                                      color: pal.textPrimary,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -143,9 +156,10 @@ Future<void> showPayBatchDialog({
                         child: Text(
                           tr.deductWalletSwitch,
                           style: TextStyle(
-                              color: pal.textPrimary,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600),
+                            color: pal.textPrimary,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                       Switch(
@@ -157,21 +171,24 @@ Future<void> showPayBatchDialog({
                   ),
                   if (deductWallet) ...[
                     const SizedBox(height: 8),
-                    DropdownButtonFormField<String>(
-                      initialValue: selectedWalletId,
-                      isExpanded: true,
-                      dropdownColor: pal.surface,
-                      style: TextStyle(color: pal.textPrimary),
-                      decoration: InputDecoration(labelText: tr.fundingSourceLabel),
-                      items: cashWallets
-                          .map((w) => DropdownMenuItem(
-                                value: w.id,
-                                child: Text(
-                                  '${w.name} (${CurrencyFormatter.format(w.balance)})',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                    AppDropdownField<String>(
+                      label: tr.fundingSourceLabel,
+                      value: selectedWalletId,
+                      options: cashWallets
+                          .map(
+                            (w) => AppDropdownOption<String>(
+                              value: w.id,
+                              label: w.name,
+                              subtitle: CurrencyFormatter.format(w.balance),
+                              leading: BrandLogoBadge(
+                                config: CardBrandConfig.resolve(
+                                  w.name,
+                                  w.walletType,
                                 ),
-                              ))
+                                height: 22,
+                              ),
+                            ),
+                          )
                           .toList(),
                       onChanged: (v) =>
                           setDlgState(() => selectedWalletId = v),
@@ -183,7 +200,7 @@ Future<void> showPayBatchDialog({
                       decoration: BoxDecoration(
                         color: (isInsufficient ? pal.danger : pal.secondary)
                             .withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(12),
                         border: Border.all(
                           color: isInsufficient
                               ? pal.danger
@@ -206,7 +223,7 @@ Future<void> showPayBatchDialog({
                   ],
                 ],
                 if (creditWallets.isNotEmpty) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -214,9 +231,10 @@ Future<void> showPayBatchDialog({
                         child: Text(
                           tr.restoreLimitSwitch,
                           style: TextStyle(
-                              color: pal.textPrimary,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600),
+                            color: pal.textPrimary,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                       Switch(
@@ -226,27 +244,33 @@ Future<void> showPayBatchDialog({
                       ),
                     ],
                   ),
-                  if (restoreLimit) ...[
+                  if (restoreLimit && targetCredit != null) ...[
                     const SizedBox(height: 8),
-                    DropdownButtonFormField<String>(
-                      initialValue: selectedCreditId,
-                      isExpanded: true,
-                      dropdownColor: pal.surface,
-                      style: TextStyle(color: pal.textPrimary),
-                      decoration: InputDecoration(labelText: tr.creditAccountLabel),
-                      items: creditWallets
-                          .map((w) => DropdownMenuItem(
+                    if (isCreditLocked)
+                      _lockedCreditCard(pal, targetCredit, totalBill)
+                    else
+                      AppDropdownField<String>(
+                        label: tr.creditAccountLabel,
+                        value: selectedCreditId,
+                        options: creditWallets
+                            .map(
+                              (w) => AppDropdownOption<String>(
                                 value: w.id,
-                                child: Text(
-                                  '${w.name} (${CurrencyFormatter.format(w.balance)})',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                label: w.name,
+                                subtitle: CurrencyFormatter.format(w.balance),
+                                leading: BrandLogoBadge(
+                                  config: CardBrandConfig.resolve(
+                                    w.name,
+                                    w.walletType,
+                                  ),
+                                  height: 22,
                                 ),
-                              ))
-                          .toList(),
-                      onChanged: (v) =>
-                          setDlgState(() => selectedCreditId = v),
-                    ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (v) =>
+                            setDlgState(() => selectedCreditId = v),
+                      ),
                   ],
                 ],
                 if (dialogError != null) ...[
@@ -304,6 +328,82 @@ Future<void> showPayBatchDialog({
           ],
         );
       },
+    ),
+  );
+}
+
+Widget _lockedCreditCard(
+  AppPalette pal,
+  WalletModel targetCredit,
+  int totalBill,
+) {
+  final maxLim = targetCredit.effectiveMaxLimit;
+  final nextLimit = maxLim > 0
+      ? (targetCredit.balance + totalBill).clamp(0, maxLim)
+      : (targetCredit.balance + totalBill);
+
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    decoration: BoxDecoration(
+      color: pal.primary.withValues(alpha: 0.1),
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: pal.primary.withValues(alpha: 0.45)),
+    ),
+    child: Row(
+      children: [
+        BrandLogoBadge(
+          config: CardBrandConfig.resolve(
+            targetCredit.name,
+            targetCredit.walletType,
+          ),
+          height: 20,
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                targetCredit.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: pal.textPrimary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 2),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '${CurrencyFormatter.format(targetCredit.balance)} → ${CurrencyFormatter.format(nextLimit)}',
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: pal.primary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 6),
+        Container(
+          padding: const EdgeInsets.all(5),
+          decoration: BoxDecoration(
+            color: pal.primary.withValues(alpha: 0.18),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(
+            Icons.lock_rounded,
+            size: 13,
+            color: pal.primary,
+          ),
+        ),
+      ],
     ),
   );
 }

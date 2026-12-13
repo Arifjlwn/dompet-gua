@@ -147,6 +147,7 @@ class PayLaterInstallmentFields extends ConsumerWidget {
           const SizedBox(height: 10),
           TextField(
             controller: customMonthlyController,
+            scrollPadding: const EdgeInsets.only(bottom: 140),
             keyboardType: TextInputType.number,
             inputFormatters: [
               FilteringTextInputFormatter.digitsOnly,

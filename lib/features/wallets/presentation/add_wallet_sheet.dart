@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
@@ -6,6 +6,7 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/nfc_card_reader.dart';
 import '../../../core/utils/thousands_formatter.dart';
+import '../../../core/widgets/app_dropdown_field.dart';
 import '../../../core/widgets/smooth_motion.dart';
 import '../models/wallet_model.dart';
 import '../providers/wallet_provider.dart';
@@ -131,6 +132,18 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
     }
   }
 
+  Widget _typeIcon(AppPalette pal, IconData icon) {
+    return Container(
+      width: 32,
+      height: 32,
+      decoration: BoxDecoration(
+        color: pal.primary.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Icon(icon, size: 17, color: pal.primary),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pal = context.colors;
@@ -159,38 +172,45 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                   fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 14),
-            DropdownButtonFormField<String>(
-              initialValue: _type,
-              isExpanded: true,
-              dropdownColor: pal.surface,
-              style: TextStyle(color: pal.textPrimary),
-              decoration: InputDecoration(labelText: tr.accountTypeLabel),
-              items: [
-                DropdownMenuItem(
-                    value: 'bank',
-                    child: Text(tr.isEn
-                        ? 'Bank Account (BCA, Mandiri, Jago, etc.)'
-                        : 'Rekening Bank (BCA, Mandiri, Jago, dll.)')),
-                DropdownMenuItem(
-                    value: 'ewallet',
-                    child: Text(tr.isEn
-                        ? 'E-Wallet (GoPay, OVO, DANA, etc.)'
-                        : 'E-Wallet (GoPay, OVO, DANA, dll.)')),
-                DropdownMenuItem(
-                    value: 'nfc_card',
-                    child: Text(tr.isEn
-                        ? 'NFC Card (e-Money, Flazz, TapCash, etc.)'
-                        : 'Kartu NFC (e-Money, Flazz, TapCash, dll.)')),
-                DropdownMenuItem(
-                    value: 'credit',
-                    child: Text(tr.isEn
-                        ? 'Credit, PayLater & Loans (SPayLater, SPinjam, etc.)'
-                        : 'Kredit, PayLater & Pinjaman (SPayLater, SPinjam, dll.)')),
-                DropdownMenuItem(
-                    value: 'cash',
-                    child: Text(tr.isEn ? 'Cash' : 'Uang Tunai / Cash')),
+            AppDropdownField<String>(
+              label: tr.accountTypeLabel,
+              value: _type,
+              options: [
+                AppDropdownOption(
+                  value: 'bank',
+                  label: tr.isEn ? 'Bank Account' : 'Rekening Bank',
+                  subtitle: 'BCA, Mandiri, Jago, SeaBank, dll.',
+                  leading: _typeIcon(pal, Icons.account_balance_rounded),
+                ),
+                AppDropdownOption(
+                  value: 'ewallet',
+                  label: 'E-Wallet',
+                  subtitle: 'GoPay, OVO, DANA, ShopeePay, dll.',
+                  leading:
+                      _typeIcon(pal, Icons.account_balance_wallet_rounded),
+                ),
+                AppDropdownOption(
+                  value: 'nfc_card',
+                  label: tr.isEn ? 'NFC Card' : 'Kartu NFC / Uang Elektronik',
+                  subtitle: 'e-Money, Flazz, TapCash, Brizzi, dll.',
+                  leading: _typeIcon(pal, Icons.nfc_rounded),
+                ),
+                AppDropdownOption(
+                  value: 'credit',
+                  label: tr.isEn
+                      ? 'Credit, PayLater & Loans'
+                      : 'Kredit, PayLater & Pinjaman',
+                  subtitle: 'SPayLater, SPinjam, YUP, Kredivo, dll.',
+                  leading: _typeIcon(pal, Icons.credit_score_rounded),
+                ),
+                AppDropdownOption(
+                  value: 'cash',
+                  label: tr.isEn ? 'Cash' : 'Uang Tunai / Cash',
+                  subtitle: tr.isEn ? 'Physical wallet cash' : 'Dompet fisik',
+                  leading: _typeIcon(pal, Icons.payments_rounded),
+                ),
               ],
-              onChanged: (v) => setState(() => _type = v ?? 'bank'),
+              onChanged: (v) => setState(() => _type = v),
             ),
             if (_type == 'nfc_card') ...[
               const SizedBox(height: 12),

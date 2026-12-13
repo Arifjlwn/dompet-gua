@@ -1,11 +1,13 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/theme/card_brand_theme.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/thousands_formatter.dart';
+import '../../../../core/widgets/app_dropdown_field.dart';
 import '../../../../core/widgets/smooth_motion.dart';
 import '../../../wallets/models/wallet_model.dart';
 import '../../models/transaction_model.dart';
@@ -251,26 +253,23 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
                 decoration: InputDecoration(labelText: tr.optionalNoteLabel),
               ),
               const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: _selectedWalletId,
-                isExpanded: true,
-                dropdownColor: pal.surface,
-                style: TextStyle(color: pal.textPrimary),
-                decoration: InputDecoration(labelText: tr.selectWalletLabel),
-                items: widget.wallets
+              AppDropdownField<String>(
+                label: tr.selectWalletLabel,
+                value: _selectedWalletId,
+                options: widget.wallets
                     .map(
-                      (w) => DropdownMenuItem(
+                      (w) => AppDropdownOption<String>(
                         value: w.id,
-                        child: Text(
-                          '${w.name} (${CurrencyFormatter.format(w.balance)})',
-                          overflow: TextOverflow.ellipsis,
+                        label: w.name,
+                        subtitle: CurrencyFormatter.format(w.balance),
+                        leading: BrandLogoBadge(
+                          config: CardBrandConfig.resolve(w.name, w.walletType),
+                          height: 22,
                         ),
                       ),
                     )
                     .toList(),
-                onChanged: (v) {
-                  if (v != null) setState(() => _selectedWalletId = v);
-                },
+                onChanged: (v) => setState(() => _selectedWalletId = v),
               ),
               const SizedBox(height: 12),
               Row(

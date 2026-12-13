@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/localization/app_strings.dart';
+import '../../../core/theme/card_brand_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/thousands_formatter.dart';
 import '../../../core/widgets/amount_calculator_field.dart';
+import '../../../core/widgets/app_dropdown_field.dart';
 import '../../../core/widgets/smooth_motion.dart';
 import '../../installments/providers/installment_provider.dart';
 import '../../wallets/providers/wallet_provider.dart';
@@ -215,6 +217,7 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
     final pal = context.colors;
     final tr = ref.watch(appStringsProvider);
     final allWallets = ref.watch(walletsProvider).valueOrNull ?? [];
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     final wallets = _type == 'expense'
         ? allWallets.where((w) => !w.isCashLoan).toList()
@@ -254,177 +257,176 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
         activeWallet != null &&
         requiredBalance > activeWallet.balance;
 
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          14,
-          20,
-          MediaQuery.of(context).viewInsets.bottom + 24,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SheetDragHandle(),
-            Text(
-              tr.recordTxTitle,
-              style: TextStyle(
-                color: pal.textPrimary,
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
+    return AnimatedPadding(
+      duration: const Duration(milliseconds: 120),
+      curve: Curves.easeOut,
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SheetDragHandle(),
+              Text(
+                tr.recordTxTitle,
+                style: TextStyle(
+                  color: pal.textPrimary,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                _typeChip('expense', tr.filterOut, pal.danger),
-                const SizedBox(width: 6),
-                _typeChip('income', tr.filterIn, pal.secondary),
-                const SizedBox(width: 6),
-                _typeChip('side_income', tr.filterOjol, pal.primary),
-                const SizedBox(width: 6),
-                _typeChip('transfer', 'Transfer', const Color(0xFFA855F7)),
-              ],
-            ),
-            if (_type != 'transfer') ...[
               const SizedBox(height: 14),
-              CategoryChipSelector(
-                transactionType: _type,
-                selectedCategory: _selectedCategory,
-                onSelected: (cat) => setState(() => _selectedCategory = cat),
+              Row(
+                children: [
+                  _typeChip('expense', tr.filterOut, pal.danger),
+                  const SizedBox(width: 6),
+                  _typeChip('income', tr.filterIn, pal.secondary),
+                  const SizedBox(width: 6),
+                  _typeChip('side_income', tr.filterOjol, pal.primary),
+                  const SizedBox(width: 6),
+                  _typeChip('transfer', 'Transfer', const Color(0xFFA855F7)),
+                ],
               ),
-            ],
-            const SizedBox(height: 14),
-            if (wallets.isEmpty)
-              Text(tr.emptyWallets,
-                  style: TextStyle(color: pal.danger, fontSize: 13))
-            else ...[
-              DropdownButtonFormField<String>(
-                key: ValueKey('wallet_select_${_type}_$activeWalletId'),
-                initialValue: activeWalletId,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: _type == 'transfer'
+              if (_type != 'transfer') ...[
+                const SizedBox(height: 14),
+                CategoryChipSelector(
+                  transactionType: _type,
+                  selectedCategory: _selectedCategory,
+                  onSelected: (cat) => setState(() => _selectedCategory = cat),
+                ),
+              ],
+              const SizedBox(height: 14),
+              if (wallets.isEmpty)
+                Text(tr.emptyWallets,
+                    style: TextStyle(color: pal.danger, fontSize: 13))
+              else ...[
+                AppDropdownField<String>(
+                  label: _type == 'transfer'
                       ? tr.fromWalletLabel
                       : tr.selectWalletLabel,
-                ),
-                dropdownColor: pal.surface,
-                style: TextStyle(color: pal.textPrimary),
-                items: wallets
-                    .map((w) => DropdownMenuItem(
+                  value: activeWalletId,
+                  options: wallets
+                      .map(
+                        (w) => AppDropdownOption<String>(
                           value: w.id,
-                          child: Text(
-                            w.isPayLater
-                                ? '${w.name} • Limit ${CurrencyFormatter.format(w.balance)}'
-                                : '${w.name} (${CurrencyFormatter.format(w.balance)})',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                          label: w.name,
+                          subtitle: w.isPayLater
+                              ? 'Limit ${CurrencyFormatter.format(w.balance)}'
+                              : CurrencyFormatter.format(w.balance),
+                          leading: BrandLogoBadge(
+                            config:
+                                CardBrandConfig.resolve(w.name, w.walletType),
+                            height: 22,
                           ),
-                        ))
-                    .toList(),
-                onChanged: (v) => setState(() => _walletId = v),
-              ),
-              if (_type == 'transfer' && otherWallets.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  key: ValueKey('to_wallet_select_$activeToId'),
-                  initialValue: activeToId,
-                  isExpanded: true,
-                  decoration: InputDecoration(labelText: tr.toWalletLabel),
-                  dropdownColor: pal.surface,
-                  style: TextStyle(color: pal.textPrimary),
-                  items: otherWallets
-                      .map((w) => DropdownMenuItem(
-                            value: w.id,
-                            child: Text(
-                              '${w.name} (${CurrencyFormatter.format(w.balance)})',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ))
+                        ),
+                      )
                       .toList(),
-                  onChanged: (v) => setState(() => _toWalletId = v),
+                  onChanged: (v) => setState(() => _walletId = v),
+                ),
+                if (_type == 'transfer' && otherWallets.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  AppDropdownField<String>(
+                    label: tr.toWalletLabel,
+                    value: activeToId,
+                    options: otherWallets
+                        .map(
+                          (w) => AppDropdownOption<String>(
+                            value: w.id,
+                            label: w.name,
+                            subtitle: CurrencyFormatter.format(w.balance),
+                            leading: BrandLogoBadge(
+                              config:
+                                  CardBrandConfig.resolve(w.name, w.walletType),
+                              height: 22,
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) => setState(() => _toWalletId = v),
+                  ),
+                ],
+              ],
+              const SizedBox(height: 12),
+              AmountCalculatorField(controller: _amountCtrl),
+              if (isPayLaterExpense) ...[
+                const SizedBox(height: 12),
+                PayLaterInstallmentFields(
+                  wallet: activeWallet,
+                  totalAmount: resolvedAmount,
+                  selectedTenor: _creditTenor,
+                  onTenorChanged: (t) => setState(() => _creditTenor = t),
+                  startNextMonth: _startNextMonth,
+                  onStartNextMonthChanged: (v) =>
+                      setState(() => _startNextMonth = v),
+                  customMonthlyController: _customMonthlyCtrl,
                 ),
               ],
-            ],
-            const SizedBox(height: 12),
-            AmountCalculatorField(controller: _amountCtrl),
-            if (isPayLaterExpense) ...[
+              if (isInsufficient) ...[
+                const SizedBox(height: 10),
+                Text(
+                  '${activeWallet.name}: ${CurrencyFormatter.format(activeWallet.balance)}',
+                  style: TextStyle(
+                    color: pal.danger,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
-              PayLaterInstallmentFields(
-                wallet: activeWallet,
-                totalAmount: resolvedAmount,
-                selectedTenor: _creditTenor,
-                onTenorChanged: (t) => setState(() => _creditTenor = t),
-                startNextMonth: _startNextMonth,
-                onStartNextMonthChanged: (v) =>
-                    setState(() => _startNextMonth = v),
-                customMonthlyController: _customMonthlyCtrl,
+              TextField(
+                controller: _noteCtrl,
+                scrollPadding: const EdgeInsets.only(bottom: 140),
+                style: TextStyle(color: pal.textPrimary),
+                decoration: InputDecoration(labelText: tr.optionalNoteLabel),
               ),
-            ],
-            if (isInsufficient) ...[
-              const SizedBox(height: 10),
-              Text(
-                '${activeWallet.name}: ${CurrencyFormatter.format(activeWallet.balance)}',
-                style: TextStyle(
-                  color: pal.danger,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
+              const SizedBox(height: 12),
+              TxDateTimeSelector(
+                selectedDateTime: _selectedDateTime,
+                isCustomDateTime: _isCustomDateTime,
+                onSelectNow: () => setState(() {
+                  _selectedDateTime = DateTime.now();
+                  _isCustomDateTime = false;
+                }),
+                onSelectYesterday: () => setState(() {
+                  _selectedDateTime =
+                      DateTime.now().subtract(const Duration(days: 1));
+                  _isCustomDateTime = true;
+                }),
+                onPickDate: _pickDate,
+                onPickTime: _pickTime,
+              ),
+              if (_errorMsg != null) ...[
+                const SizedBox(height: 10),
+                Text(_errorMsg!,
+                    style: TextStyle(color: pal.danger, fontSize: 12)),
+              ],
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: pal.primary,
+                    foregroundColor: const Color(0xFF090D16),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
+                  ),
+                  onPressed: (_saving ||
+                          wallets.isEmpty ||
+                          isInsufficient ||
+                          (_type == 'transfer' && otherWallets.isEmpty))
+                      ? null
+                      : _submit,
+                  child: Text(
+                    _saving ? tr.savingText : tr.saveTxBtn,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
                 ),
               ),
             ],
-            const SizedBox(height: 12),
-            TextField(
-              controller: _noteCtrl,
-              style: TextStyle(color: pal.textPrimary),
-              decoration: InputDecoration(labelText: tr.optionalNoteLabel),
-            ),
-            const SizedBox(height: 12),
-            TxDateTimeSelector(
-              selectedDateTime: _selectedDateTime,
-              isCustomDateTime: _isCustomDateTime,
-              onSelectNow: () => setState(() {
-                _selectedDateTime = DateTime.now();
-                _isCustomDateTime = false;
-              }),
-              onSelectYesterday: () => setState(() {
-                _selectedDateTime =
-                    DateTime.now().subtract(const Duration(days: 1));
-                _isCustomDateTime = true;
-              }),
-              onPickDate: _pickDate,
-              onPickTime: _pickTime,
-            ),
-            if (_errorMsg != null) ...[
-              const SizedBox(height: 10),
-              Text(_errorMsg!,
-                  style: TextStyle(color: pal.danger, fontSize: 12)),
-            ],
-            const SizedBox(height: 18),
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: pal.primary,
-                  foregroundColor: const Color(0xFF090D16),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
-                ),
-                onPressed: (_saving ||
-                        wallets.isEmpty ||
-                        isInsufficient ||
-                        (_type == 'transfer' && otherWallets.isEmpty))
-                    ? null
-                    : _submit,
-                child: Text(
-                  _saving ? tr.savingText : tr.saveTxBtn,
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

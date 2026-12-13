@@ -1,10 +1,12 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/theme/card_brand_theme.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/thousands_formatter.dart';
+import '../../../../core/widgets/app_dropdown_field.dart';
 import '../../../wallets/models/wallet_model.dart';
 
 typedef WalletList = List<WalletModel>;
@@ -66,9 +68,10 @@ class LoanDisbursementFields extends ConsumerWidget {
               ThousandsSeparatorFormatter(),
             ],
             style: TextStyle(
-                color: pal.textPrimary,
-                fontSize: 17,
-                fontWeight: FontWeight.w800),
+              color: pal.textPrimary,
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+            ),
             decoration: InputDecoration(
               labelText: tr.amountLabel,
               prefixText: CurrencyFormatter.symbol,
@@ -81,23 +84,26 @@ class LoanDisbursementFields extends ConsumerWidget {
           ),
           const SizedBox(height: 12),
           if (cashWallets.isEmpty)
-            Text(tr.emptyWallets,
-                style: TextStyle(color: pal.danger, fontSize: 12))
+            Text(
+              tr.emptyWallets,
+              style: TextStyle(color: pal.danger, fontSize: 12),
+            )
           else
-            DropdownButtonFormField<String>(
-              initialValue: selectedTargetWalletId,
-              isExpanded: true,
-              dropdownColor: pal.surface,
-              style: TextStyle(color: pal.textPrimary),
-              decoration: InputDecoration(labelText: tr.toWalletLabel),
-              items: cashWallets
-                  .map((w) => DropdownMenuItem(
-                        value: w.id,
-                        child: Text(
-                          '${w.name} (${CurrencyFormatter.format(w.balance)})',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ))
+            AppDropdownField<String>(
+              label: tr.toWalletLabel,
+              value: selectedTargetWalletId,
+              options: cashWallets
+                  .map(
+                    (w) => AppDropdownOption<String>(
+                      value: w.id,
+                      label: w.name,
+                      subtitle: CurrencyFormatter.format(w.balance),
+                      leading: BrandLogoBadge(
+                        config: CardBrandConfig.resolve(w.name, w.walletType),
+                        height: 22,
+                      ),
+                    ),
+                  )
                   .toList(),
               onChanged: onTargetWalletChanged,
             ),
@@ -110,9 +116,10 @@ class LoanDisbursementFields extends ConsumerWidget {
                   child: Text(
                     tr.restoreLimitSwitch,
                     style: TextStyle(
-                        color: pal.textPrimary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600),
+                      color: pal.textPrimary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
                 Switch(
@@ -123,20 +130,21 @@ class LoanDisbursementFields extends ConsumerWidget {
               ],
             ),
             if (deductCreditLimit)
-              DropdownButtonFormField<String>(
-                initialValue: selectedCreditWalletId,
-                isExpanded: true,
-                dropdownColor: pal.surface,
-                style: TextStyle(color: pal.textPrimary),
-                decoration: InputDecoration(labelText: tr.catCredit),
-                items: creditWallets
-                    .map((w) => DropdownMenuItem(
-                          value: w.id,
-                          child: Text(
-                            '${w.name} (${CurrencyFormatter.format(w.balance)})',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ))
+              AppDropdownField<String>(
+                label: tr.catCredit,
+                value: selectedCreditWalletId,
+                options: creditWallets
+                    .map(
+                      (w) => AppDropdownOption<String>(
+                        value: w.id,
+                        label: w.name,
+                        subtitle: CurrencyFormatter.format(w.balance),
+                        leading: BrandLogoBadge(
+                          config: CardBrandConfig.resolve(w.name, w.walletType),
+                          height: 22,
+                        ),
+                      ),
+                    )
                     .toList(),
                 onChanged: onCreditWalletChanged,
               ),

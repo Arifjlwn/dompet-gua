@@ -1,40 +1,14 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../constants/app_colors.dart';
 import '../localization/app_strings.dart';
 import '../utils/currency_formatter.dart';
 import '../utils/thousands_formatter.dart';
 
-class _MathExpressionFormatter extends TextInputFormatter {
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
-    final cleaned = newValue.text.replaceAll(RegExp(r'[^0-9+\-*/×÷]'), '');
-    if (cleaned.isEmpty) {
-      return const TextEditingValue(
-        text: '',
-        selection: TextSelection.collapsed(offset: 0),
-      );
-    }
-
-    final formatted = cleaned.replaceAllMapped(RegExp(r'\d+'), (match) {
-      final numVal = int.tryParse(match.group(0)!) ?? 0;
-      return ThousandsSeparatorFormatter.formatNumber(numVal);
-    });
-
-    return TextEditingValue(
-      text: formatted,
-      selection: TextSelection.collapsed(offset: formatted.length),
-    );
-  }
-}
-
 class AmountCalculatorField extends ConsumerStatefulWidget {
   final TextEditingController controller;
   final String? label;
+
   const AmountCalculatorField({
     super.key,
     required this.controller,
@@ -108,8 +82,7 @@ class _AmountCalculatorFieldState extends ConsumerState<AmountCalculatorField> {
 
   void _addPreset(int addValue) {
     final current = AmountCalculatorField.resolveAmount(widget.controller.text);
-    final next = current + addValue;
-    _setFormattedFromRaw('$next');
+    _setFormattedFromRaw('${current + addValue}');
   }
 
   void _onKey(String key) {
@@ -153,8 +126,11 @@ class _AmountCalculatorFieldState extends ConsumerState<AmountCalculatorField> {
       children: [
         TextField(
           controller: widget.controller,
-          keyboardType: TextInputType.number,
-          inputFormatters: [_MathExpressionFormatter()],
+          readOnly: true,
+          showCursor: true,
+          onTap: () {
+            if (!_showCalc) setState(() => _showCalc = true);
+          },
           style: TextStyle(
             color: pal.textPrimary,
             fontSize: 18,
@@ -198,8 +174,8 @@ class _AmountCalculatorFieldState extends ConsumerState<AmountCalculatorField> {
                   decoration: BoxDecoration(
                     color: pal.danger.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                        color: pal.danger.withValues(alpha: 0.5)),
+                    border:
+                        Border.all(color: pal.danger.withValues(alpha: 0.5)),
                   ),
                   alignment: Alignment.center,
                   child: Text(
