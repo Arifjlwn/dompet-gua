@@ -1,7 +1,8 @@
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/offline_sync_provider.dart';
@@ -63,6 +64,122 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     );
   }
 
+  ({IconData icon, String? tag, String cleanTitle}) _resolveTxVisual({
+    required String note,
+    required String type,
+  }) {
+    final trimmed = note.trim();
+    final bracket = RegExp(r'^\[([^\]]+)\]\s*(.*)$').firstMatch(trimmed);
+    final rawTag = bracket?.group(1)?.trim();
+    final cleanTitle = (bracket?.group(2)?.trim().isNotEmpty ?? false)
+        ? bracket!.group(2)!.trim()
+        : (rawTag ?? trimmed);
+
+    final hay = '${rawTag ?? ''} $trimmed'.toLowerCase();
+
+    if (type == 'side_income' ||
+        hay.contains('ojol') ||
+        hay.contains('grab') ||
+        hay.contains('gojek') ||
+        hay.contains('maxim') ||
+        hay.contains('shopee food')) {
+      return (icon: LucideIcons.bike, tag: rawTag, cleanTitle: cleanTitle);
+    }
+    if (hay.contains('nfc') ||
+        hay.contains('emoney') ||
+        hay.contains('e-money') ||
+        hay.contains('flazz') ||
+        hay.contains('tapcash') ||
+        hay.contains('brizzi') ||
+        hay.contains('parkir') ||
+        hay.contains('tol')) {
+      return (icon: LucideIcons.nfc, tag: rawTag, cleanTitle: cleanTitle);
+    }
+    if (hay.contains('bensin') ||
+        hay.contains('pertalite') ||
+        hay.contains('pertamax') ||
+        hay.contains('bbm') ||
+        hay.contains('spbu')) {
+      return (icon: LucideIcons.fuel, tag: rawTag, cleanTitle: cleanTitle);
+    }
+    if (hay.contains('makan') ||
+        hay.contains('minum') ||
+        hay.contains('kopi') ||
+        hay.contains('cafe') ||
+        hay.contains('food')) {
+      return (icon: LucideIcons.utensils, tag: rawTag, cleanTitle: cleanTitle);
+    }
+    if (hay.contains('cicil') ||
+        hay.contains('tagihan') ||
+        hay.contains('pinjam') ||
+        hay.contains('paylater') ||
+        hay.contains('kredivo') ||
+        hay.contains('spaylater')) {
+      return (icon: LucideIcons.receipt, tag: rawTag, cleanTitle: cleanTitle);
+    }
+    if (hay.contains('listrik') ||
+        hay.contains('token') ||
+        hay.contains('wifi') ||
+        hay.contains('internet') ||
+        hay.contains('pulsa') ||
+        hay.contains('kuota') ||
+        hay.contains('air')) {
+      return (icon: LucideIcons.zap, tag: rawTag, cleanTitle: cleanTitle);
+    }
+    if (hay.contains('belanja') ||
+        hay.contains('shop') ||
+        hay.contains('mart') ||
+        hay.contains('alfamart') ||
+        hay.contains('indomaret') ||
+        hay.contains('tokopedia')) {
+      return (
+        icon: LucideIcons.shoppingBag,
+        tag: rawTag,
+        cleanTitle: cleanTitle,
+      );
+    }
+    if (hay.contains('transfer') || hay.contains('top up') || hay.contains('topup')) {
+      return (
+        icon: LucideIcons.arrowLeftRight,
+        tag: rawTag,
+        cleanTitle: cleanTitle,
+      );
+    }
+    if (hay.contains('istri') ||
+        hay.contains('keluarga') ||
+        hay.contains('anak') ||
+        hay.contains('orang tua') ||
+        hay.contains('hadiah')) {
+      return (icon: LucideIcons.gift, tag: rawTag, cleanTitle: cleanTitle);
+    }
+    if (hay.contains('sehat') ||
+        hay.contains('obat') ||
+        hay.contains('dokter') ||
+        hay.contains('apotek')) {
+      return (
+        icon: LucideIcons.heartPulse,
+        tag: rawTag,
+        cleanTitle: cleanTitle,
+      );
+    }
+    if (hay.contains('kost') || hay.contains('sewa') || hay.contains('rumah')) {
+      return (icon: LucideIcons.house, tag: rawTag, cleanTitle: cleanTitle);
+    }
+
+    if (type == 'expense') {
+      return (
+        icon: LucideIcons.arrowUpRight,
+        tag: rawTag,
+        cleanTitle: cleanTitle,
+      );
+    }
+    return (
+      icon: LucideIcons.arrowDownLeft,
+      tag: rawTag,
+      cleanTitle: cleanTitle,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pal = context.colors;
@@ -86,7 +203,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
       isCalendarMonth: isFullOjol,
     );
 
-    // Tagihan aktif hingga akhir siklus berjalan (selaras dengan tab Cicilan)
     final cycleUnpaid = installments.where((e) {
       if (e.status == 'paid') return false;
       final d = DateTime(e.dueDate.year, e.dueDate.month, e.dueDate.day);
@@ -165,8 +281,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                       children: [
                         Icon(
                           syncState.isSyncing
-                              ? Icons.sync_rounded
-                              : Icons.cloud_off_rounded,
+                              ? LucideIcons.refreshCw
+                              : LucideIcons.cloudOff,
                           size: 16,
                           color: pal.warning,
                         ),
@@ -267,7 +383,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                             ),
                           ),
                           const SizedBox(width: 2),
-                          Icon(Icons.chevron_right_rounded,
+                          Icon(LucideIcons.chevronRight,
                               size: 16, color: pal.primary),
                         ],
                       ),
@@ -311,6 +427,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                       : (isOjol ? pal.primary : pal.secondary);
                   final sign = isExpense ? '-' : '+';
                   final wallet = walletMap[t.walletId];
+                  final visual = _resolveTxVisual(note: t.note, type: t.type);
 
                   return TweenAnimationBuilder<double>(
                     key: ValueKey('dash_tx_${t.id}'),
@@ -351,20 +468,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                         child: Row(
                           children: [
                             Container(
-                              width: 40,
-                              height: 40,
+                              width: 42,
+                              height: 42,
                               decoration: BoxDecoration(
-                                color: color.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(12),
+                                color: color.withValues(alpha: 0.13),
+                                borderRadius: BorderRadius.circular(13),
+                                border: Border.all(
+                                  color: color.withValues(alpha: 0.24),
+                                ),
                               ),
                               child: Icon(
-                                isExpense
-                                    ? Icons.north_east_rounded
-                                    : (isOjol
-                                        ? Icons.two_wheeler_rounded
-                                        : Icons.south_west_rounded),
+                                visual.icon,
                                 color: color,
-                                size: 20,
+                                size: 19,
                               ),
                             ),
                             const SizedBox(width: 12),
@@ -372,14 +488,42 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    t.note,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                        color: pal.textPrimary,
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 14),
+                                  Row(
+                                    children: [
+                                      if (visual.tag != null) ...[
+                                        Container(
+                                          margin:
+                                              const EdgeInsets.only(right: 6),
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 6, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color:
+                                                color.withValues(alpha: 0.14),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            visual.tag!,
+                                            style: TextStyle(
+                                              color: color,
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                      Expanded(
+                                        child: Text(
+                                          visual.cleanTitle,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                              color: pal.textPrimary,
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 13.5),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                   const SizedBox(height: 4),
                                   Text(

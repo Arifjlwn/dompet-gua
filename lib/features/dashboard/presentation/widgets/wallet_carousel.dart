@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -31,9 +32,17 @@ class WalletCarousel extends ConsumerStatefulWidget {
 }
 
 class _WalletCarouselState extends ConsumerState<WalletCarousel> {
+  final PageController _pageCtrl = PageController(viewportFraction: 0.66);
   String _localTab = 'all';
+  int _currentPage = 0;
 
   String get _selectedTab => widget.selectedCategory ?? _localTab;
+
+  @override
+  void dispose() {
+    _pageCtrl.dispose();
+    super.dispose();
+  }
 
   int _typePriority(String type) {
     switch (type) {
@@ -105,8 +114,8 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(
                   isSelected
-                      ? Icons.filter_alt_off_rounded
-                      : Icons.filter_alt_rounded,
+                      ? Iconsax.filter_remove_copy
+                      : Iconsax.filter_copy,
                   color: pal.primary,
                 ),
                 title: Text(
@@ -121,7 +130,7 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
               ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.edit_rounded, color: pal.primary),
+                leading: Icon(Iconsax.edit_2_copy, color: pal.primary),
                 title: Text(
                   w.isCredit ? tr.editLimitDue : tr.editWalletInfo,
                   style: TextStyle(
@@ -134,7 +143,7 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
               ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.delete_outline_rounded, color: pal.danger),
+                leading: Icon(Iconsax.trash_copy, color: pal.danger),
                 title: Text(tr.deleteWallet,
                     style: TextStyle(
                         color: pal.danger, fontWeight: FontWeight.w700)),
@@ -182,6 +191,8 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
     final nfcCount =
         sortedAll.where((w) => w.walletType == 'nfc_card').length;
     final creditCount = sortedAll.where((w) => w.isCredit).length;
+    final safePage =
+        filtered.isEmpty ? 0 : _currentPage.clamp(0, filtered.length - 1);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -208,13 +219,20 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
                   color: pal.primary.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: Text(
-                  tr.addBtn,
-                  style: TextStyle(
-                    color: pal.primary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Iconsax.add, size: 14, color: pal.primary),
+                    const SizedBox(width: 3),
+                    Text(
+                      tr.addBtn.replaceFirst('+ ', ''),
+                      style: TextStyle(
+                        color: pal.primary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -223,6 +241,7 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
         const SizedBox(height: 10),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
           child: Row(
             children: [
               _categoryTab('all', '${tr.catAll} (${sortedAll.length})'),
@@ -284,28 +303,56 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
               ),
             ),
           )
-        else
+        else ...[
           SizedBox(
             height: 156,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
+            child: PageView.builder(
+              controller: _pageCtrl,
+              padEnds: false,
+              clipBehavior: Clip.none,
               itemCount: filtered.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 12),
+              onPageChanged: (idx) => setState(() => _currentPage = idx),
               itemBuilder: (_, i) {
                 final w = filtered[i];
                 final isSelected = widget.selectedWalletId == w.id;
-                return WalletCardItem(
-                  wallet: w,
-                  isSelected: isSelected,
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    widget.onWalletSelected?.call(isSelected ? null : w.id);
-                  },
-                  onMoreTap: () => _showCardActions(w),
+                return Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: WalletCardItem(
+                    wallet: w,
+                    width: double.infinity,
+                    isSelected: isSelected,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      widget.onWalletSelected?.call(isSelected ? null : w.id);
+                    },
+                    onMoreTap: () => _showCardActions(w),
+                  ),
                 );
               },
             ),
           ),
+          if (filtered.length > 1) ...[
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(filtered.length, (i) {
+                final isCurrent = i == safePage;
+                return AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  width: isCurrent ? 18 : 6,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: isCurrent
+                        ? pal.primary
+                        : pal.textSecondary.withValues(alpha: 0.28),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                );
+              }),
+            ),
+          ],
+        ],
       ],
     );
   }
@@ -317,7 +364,13 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
       onTap: () {
         if (_selectedTab == key) return;
         HapticFeedback.selectionClick();
-        setState(() => _localTab = key);
+        if (_pageCtrl.hasClients) {
+          _pageCtrl.jumpToPage(0);
+        }
+        setState(() {
+          _localTab = key;
+          _currentPage = 0;
+        });
         widget.onCategoryChanged?.call(key);
         widget.onWalletSelected?.call(null);
       },

@@ -12,23 +12,31 @@ class DompetGuaLogo extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 30,
-          height: 30,
+          width: 32,
+          height: 32,
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [c.primary, c.secondary],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: c.primary.withValues(alpha: 0.45),
+              width: 1.1,
             ),
-            borderRadius: BorderRadius.circular(9),
+            boxShadow: [
+              BoxShadow(
+                color: c.primary.withValues(alpha: 0.22),
+                blurRadius: 10,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
-          child: const Icon(
-            Icons.account_balance_wallet_rounded,
-            size: 17,
-            color: Color(0xFF090D16),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(9),
+            child: Image.asset(
+              'assets/icon/app_icon.png',
+              fit: BoxFit.cover,
+            ),
           ),
         ),
-        const SizedBox(width: 9),
+        const SizedBox(width: 10),
         RichText(
           text: TextSpan(
             style: const TextStyle(

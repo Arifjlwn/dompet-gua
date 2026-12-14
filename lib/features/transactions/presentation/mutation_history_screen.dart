@@ -1,7 +1,9 @@
 import 'package:flutter/services.dart';
+import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:intl/intl.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/utils/cycle_date_helper.dart';
@@ -217,8 +219,9 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
               });
             },
             icon: Icon(
-              _showSearch ? Icons.close_rounded : Icons.search_rounded,
+              _showSearch ? LucideIcons.x : Iconsax.search_normal_1_copy,
               color: pal.primary,
+              size: 20,
             ),
           ),
         ],
@@ -241,7 +244,7 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                   decoration: InputDecoration(
                     hintText: tr.searchTxHint,
                     prefixIcon: Icon(
-                      Icons.search_rounded,
+                      Iconsax.search_normal_1_copy,
                       size: 18,
                       color: pal.textSecondary,
                     ),
@@ -254,7 +257,7 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                 children: [
                   Expanded(
                     child: MutationFilterSelectorButton(
-                      icon: Icons.account_balance_wallet_outlined,
+                      icon: Iconsax.wallet_3_copy,
                       label: _walletFilterLabel(selectedWallet, tr),
                       active:
                           selectedWallet != null || _selectedCategory != 'all',
@@ -274,7 +277,7 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: MutationFilterSelectorButton(
-                      icon: Icons.calendar_today_rounded,
+                      icon: Iconsax.calendar_1_copy,
                       label: _datePresetTitle(tr),
                       active: _datePreset != 'all',
                       onTap: () => showMutationPeriodPicker(
@@ -326,7 +329,7 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                   child: Column(
                     children: [
                       Icon(
-                        Icons.receipt_long_rounded,
+                        Iconsax.receipt_item_copy,
                         size: 32,
                         color: pal.textSecondary,
                       ),
@@ -389,7 +392,7 @@ class _MutationHistoryScreenState extends ConsumerState<MutationHistoryScreen> {
                         HapticFeedback.selectionClick();
                         setState(() => _visibleLimit += _pageSize);
                       },
-                      icon: const Icon(Icons.expand_more_rounded, size: 18),
+                      icon: const Icon(LucideIcons.chevronDown, size: 18),
                       label: Text(
                         tr.isEn
                             ? 'Show more (${filtered.length - displayCount} remaining)'

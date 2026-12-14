@@ -1,11 +1,10 @@
 import 'package:flutter/services.dart';
+import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/constants/app_icons.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/currency_formatter.dart';
-import '../../../../core/widgets/app_svg_icon.dart';
 import '../../../../core/widgets/motion_widgets.dart';
 
 class NetBalanceCard extends ConsumerStatefulWidget {
@@ -158,9 +157,9 @@ class _NetBalanceCardState extends ConsumerState<NetBalanceCard> {
                             children: [
                               Icon(
                                 _hideBalance
-                                    ? Icons.visibility_off_rounded
-                                    : Icons.visibility_rounded,
-                                size: 13,
+                                    ? Iconsax.eye_slash
+                                    : Iconsax.eye,
+                                size: 14,
                                 color: AppColors.primary,
                               ),
                               const SizedBox(width: 5),
@@ -199,8 +198,8 @@ class _NetBalanceCardState extends ConsumerState<NetBalanceCard> {
                     children: [
                       Expanded(
                         child: _statBox(
-                          icon: AppSvgIcon(
-                            AppIcons.shield,
+                          icon: Icon(
+                            Iconsax.shield_tick,
                             size: 13,
                             color:
                                 safe >= 0 ? AppColors.primary : AppColors.danger,
@@ -216,6 +215,11 @@ class _NetBalanceCardState extends ConsumerState<NetBalanceCard> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: _statBox(
+                          icon: const Icon(
+                            Iconsax.clock,
+                            size: 13,
+                            color: Color(0xFF38BDF8),
+                          ),
                           label: tr.dailyLimit,
                           amount: dailySafe,
                           hidden: _hideBalance,
@@ -226,6 +230,11 @@ class _NetBalanceCardState extends ConsumerState<NetBalanceCard> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: _statBox(
+                          icon: const Icon(
+                            Iconsax.wallet_3,
+                            size: 13,
+                            color: Color(0xFFFBBF24),
+                          ),
                           label: tr.weeklyLimit,
                           amount: weeklySafe,
                           hidden: _hideBalance,

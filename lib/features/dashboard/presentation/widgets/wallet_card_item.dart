@@ -1,3 +1,5 @@
+import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/theme/card_brand_theme.dart';
@@ -9,6 +11,7 @@ class WalletCardItem extends StatelessWidget {
   final bool isSelected;
   final VoidCallback onTap;
   final VoidCallback onMoreTap;
+  final double? width;
 
   const WalletCardItem({
     super.key,
@@ -16,18 +19,19 @@ class WalletCardItem extends StatelessWidget {
     required this.isSelected,
     required this.onTap,
     required this.onMoreTap,
+    this.width = 230,
   });
 
   IconData _fallbackTypeIcon(String type) {
     switch (type) {
       case 'ewallet':
-        return Icons.account_balance_wallet_rounded;
+        return Iconsax.wallet_2;
       case 'cash':
-        return Icons.payments_rounded;
+        return Iconsax.money_4;
       case 'credit':
-        return Icons.credit_score_rounded;
+        return Iconsax.card_tick;
       default:
-        return Icons.credit_card_rounded;
+        return Iconsax.card;
     }
   }
 
@@ -52,7 +56,7 @@ class WalletCardItem extends StatelessWidget {
         curve: Curves.easeOutCubic,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
-          width: 230,
+          width: width,
           decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: config.gradient,
@@ -84,7 +88,6 @@ class WalletCardItem extends StatelessWidget {
                     painter: CardWatermarkPainter(config: config),
                   ),
                 ),
-                // Diagonal Glass Sheen Reflection
                 Positioned.fill(
                   child: IgnorePointer(
                     child: DecoratedBox(
@@ -120,7 +123,7 @@ class WalletCardItem extends StatelessWidget {
                             onTap: onMoreTap,
                             borderRadius: BorderRadius.circular(12),
                             child: Container(
-                              padding: const EdgeInsets.all(4),
+                              padding: const EdgeInsets.all(5),
                               decoration: BoxDecoration(
                                 color: Colors.black.withValues(alpha: 0.28),
                                 borderRadius: BorderRadius.circular(10),
@@ -129,9 +132,9 @@ class WalletCardItem extends StatelessWidget {
                                 ),
                               ),
                               child: const Icon(
-                                Icons.more_horiz_rounded,
+                                Iconsax.more_copy,
                                 color: Colors.white,
-                                size: 16,
+                                size: 15,
                               ),
                             ),
                           ),
@@ -159,15 +162,17 @@ class WalletCardItem extends StatelessWidget {
                             ),
                             const SizedBox(width: 6),
                             Icon(
-                              Icons.wifi_rounded,
+                              wallet.walletType == 'nfc_card'
+                                  ? LucideIcons.nfc
+                                  : LucideIcons.wifi,
                               size: 15,
-                              color: Colors.white.withValues(alpha: 0.72),
+                              color: Colors.white.withValues(alpha: 0.76),
                             ),
                           ] else
                             Icon(
                               _fallbackTypeIcon(wallet.walletType),
                               size: 18,
-                              color: Colors.white.withValues(alpha: 0.78),
+                              color: Colors.white.withValues(alpha: 0.82),
                             ),
                           if (wallet.isCredit) ...[
                             const SizedBox(width: 6),

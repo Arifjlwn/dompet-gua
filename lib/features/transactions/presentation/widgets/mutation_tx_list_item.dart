@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/tx_category_helper.dart';
 import '../../../wallets/models/wallet_model.dart';
 import '../../models/transaction_model.dart';
 import '../sheets/edit_transaction_sheet.dart';
@@ -96,6 +97,10 @@ class MutationTxListItem extends StatelessWidget {
         : (isOjol ? pal.primary : pal.secondary);
     final sign = isExpense ? '-' : '+';
     final wallet = walletMap[transaction.walletId];
+    final visual = TxCategoryVisual.resolve(
+      note: transaction.note,
+      type: transaction.type,
+    );
 
     return InkWell(
       onTap: wallets.isEmpty
@@ -119,20 +124,17 @@ class MutationTxListItem extends StatelessWidget {
         child: Row(
           children: [
             Container(
-              width: 40,
-              height: 40,
+              width: 42,
+              height: 42,
               decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(12),
+                color: color.withValues(alpha: 0.13),
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(color: color.withValues(alpha: 0.24)),
               ),
               child: Icon(
-                isExpense
-                    ? Icons.north_east_rounded
-                    : (isOjol
-                        ? Icons.two_wheeler_rounded
-                        : Icons.south_west_rounded),
+                visual.icon,
                 color: color,
-                size: 20,
+                size: 19,
               ),
             ),
             const SizedBox(width: 12),
@@ -140,15 +142,42 @@ class MutationTxListItem extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    transaction.note,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: pal.textPrimary,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14,
-                    ),
+                  Row(
+                    children: [
+                      if (visual.tag != null) ...[
+                        Container(
+                          margin: const EdgeInsets.only(right: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: color.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            visual.tag!,
+                            style: TextStyle(
+                              color: color,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                      Expanded(
+                        child: Text(
+                          visual.cleanTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: pal.textPrimary,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13.5,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 4),
                   Text(

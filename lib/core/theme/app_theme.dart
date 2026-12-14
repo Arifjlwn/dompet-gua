@@ -27,6 +27,31 @@ class AppTheme {
     );
   }
 
+  static TextTheme _fintechTextTheme(TextTheme base, AppPalette p) {
+    final jakarta = GoogleFonts.plusJakartaSansTextTheme(base).apply(
+      bodyColor: p.textPrimary,
+      displayColor: p.textPrimary,
+    );
+    const tabular = [FontFeature.tabularFigures()];
+    return jakarta.copyWith(
+      displayLarge: jakarta.displayLarge?.copyWith(fontFeatures: tabular),
+      displayMedium: jakarta.displayMedium?.copyWith(fontFeatures: tabular),
+      displaySmall: jakarta.displaySmall?.copyWith(fontFeatures: tabular),
+      headlineLarge: jakarta.headlineLarge?.copyWith(fontFeatures: tabular),
+      headlineMedium: jakarta.headlineMedium?.copyWith(fontFeatures: tabular),
+      headlineSmall: jakarta.headlineSmall?.copyWith(fontFeatures: tabular),
+      titleLarge: jakarta.titleLarge?.copyWith(fontFeatures: tabular),
+      titleMedium: jakarta.titleMedium?.copyWith(fontFeatures: tabular),
+      titleSmall: jakarta.titleSmall?.copyWith(fontFeatures: tabular),
+      bodyLarge: jakarta.bodyLarge?.copyWith(fontFeatures: tabular),
+      bodyMedium: jakarta.bodyMedium?.copyWith(fontFeatures: tabular),
+      bodySmall: jakarta.bodySmall?.copyWith(fontFeatures: tabular),
+      labelLarge: jakarta.labelLarge?.copyWith(fontFeatures: tabular),
+      labelMedium: jakarta.labelMedium?.copyWith(fontFeatures: tabular),
+      labelSmall: jakarta.labelSmall?.copyWith(fontFeatures: tabular),
+    );
+  }
+
   static ThemeData get darkTheme {
     const p = AppPalette.dark;
     final base = ThemeData.dark(useMaterial3: true);
@@ -40,10 +65,7 @@ class AppTheme {
         surface: p.surface,
         error: p.danger,
       ),
-      textTheme: GoogleFonts.plusJakartaSansTextTheme(base.textTheme).apply(
-        bodyColor: p.textPrimary,
-        displayColor: p.textPrimary,
-      ),
+      textTheme: _fintechTextTheme(base.textTheme, p),
       inputDecorationTheme: _inputTheme(p),
       appBarTheme: AppBarTheme(
         backgroundColor: p.background,
@@ -79,10 +101,7 @@ class AppTheme {
         surface: p.surface,
         error: p.danger,
       ),
-      textTheme: GoogleFonts.plusJakartaSansTextTheme(base.textTheme).apply(
-        bodyColor: p.textPrimary,
-        displayColor: p.textPrimary,
-      ),
+      textTheme: _fintechTextTheme(base.textTheme, p),
       inputDecorationTheme: _inputTheme(p),
       appBarTheme: AppBarTheme(
         backgroundColor: p.background,

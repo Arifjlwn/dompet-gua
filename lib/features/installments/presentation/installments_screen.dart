@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -119,7 +120,7 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                     borderRadius: BorderRadius.circular(14)),
               ),
               onPressed: _openAdd,
-              icon: const Icon(Icons.add_rounded, size: 18),
+              icon: const Icon(Iconsax.add, size: 18),
               label: Text(tr.addBtn.replaceAll('+ ', ''),
                   style: const TextStyle(
                       fontWeight: FontWeight.w800, fontSize: 12)),
@@ -237,9 +238,21 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(color: pal.border),
                   ),
-                  child: Text(
-                    tr.emptyBills,
-                    style: TextStyle(color: pal.textSecondary, fontSize: 13),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Iconsax.receipt_item_copy,
+                        size: 30,
+                        color: pal.textSecondary,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        tr.emptyBills,
+                        textAlign: TextAlign.center,
+                        style:
+                            TextStyle(color: pal.textSecondary, fontSize: 13),
+                      ),
+                    ],
                   ),
                 )
               else if (_filter == 'grouped')
@@ -387,11 +400,25 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                               color: pal.primary.withValues(alpha: 0.16),
                               borderRadius: BorderRadius.circular(10),
                             ),
-                            child: Text(tr.paidLabel.toUpperCase(),
-                                style: TextStyle(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Iconsax.tick_circle,
+                                  size: 13,
+                                  color: pal.primary,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  tr.paidLabel.toUpperCase(),
+                                  style: TextStyle(
                                     color: pal.primary,
                                     fontWeight: FontWeight.w800,
-                                    fontSize: 11)),
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),

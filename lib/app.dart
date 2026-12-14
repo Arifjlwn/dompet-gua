@@ -2,21 +2,21 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:intl/intl.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/constants/app_colors.dart';
-import 'core/constants/app_icons.dart';
 import 'core/localization/app_strings.dart';
 import 'core/providers/user_prefs_provider.dart';
 import 'core/services/app_update_service.dart';
 import 'core/services/device_session_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/utils/cycle_date_helper.dart';
-import 'core/widgets/app_svg_icon.dart';
-import 'core/widgets/dompet_gua_logo.dart';
 import 'core/widgets/branded_splash_screen.dart';
+import 'core/widgets/dompet_gua_logo.dart';
 import 'features/analytics/presentation/analytics_screen.dart';
 import 'features/auth/presentation/maintenance_screen.dart';
 import 'features/auth/presentation/onboarding_setup_screen.dart';
@@ -137,8 +137,8 @@ class _DompetGuaAppState extends ConsumerState<DompetGuaApp>
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Icon(
-                                        Icons.shield_rounded,
-                                        size: 14,
+                                        Iconsax.shield_tick,
+                                        size: 15,
                                         color: AppColors.primary,
                                       ),
                                       SizedBox(width: 6),
@@ -459,7 +459,11 @@ class _MainShellState extends ConsumerState<MainShell> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                AppSvgIcon(AppIcons.calendar, size: 12, color: pal.primary),
+                Icon(
+                  Iconsax.calendar_1_copy,
+                  size: 13,
+                  color: pal.primary,
+                ),
                 const SizedBox(width: 6),
                 Text(
                   '${fmt.format(c.start)} – ${fmt.format(c.displayEnd)}',
@@ -574,7 +578,7 @@ class _MainShellState extends ConsumerState<MainShell> {
                 );
               },
               icon: Container(
-                padding: const EdgeInsets.all(7),
+                padding: const EdgeInsets.all(7.5),
                 decoration: BoxDecoration(
                   color: pal.primary.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
@@ -583,7 +587,7 @@ class _MainShellState extends ConsumerState<MainShell> {
                   ),
                 ),
                 child: Icon(
-                  Icons.contactless_rounded,
+                  LucideIcons.nfc,
                   color: pal.primary,
                   size: 18,
                 ),
@@ -600,14 +604,14 @@ class _MainShellState extends ConsumerState<MainShell> {
                   );
                 },
                 icon: Container(
-                  padding: const EdgeInsets.all(7),
+                  padding: const EdgeInsets.all(7.5),
                   decoration: BoxDecoration(
                     color: pal.surface,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: pal.border),
                   ),
-                  child: AppSvgIcon(
-                    AppIcons.settings,
+                  child: Icon(
+                    Iconsax.setting_2_copy,
                     color: pal.textPrimary,
                     size: 18,
                   ),
@@ -674,18 +678,58 @@ class _MainShellState extends ConsumerState<MainShell> {
               child: Row(
                 children: isOjolEnabled
                     ? [
-                        _navItem(0, AppIcons.home, tr.navHome, safeIndex),
                         _navItem(
-                            1, AppIcons.calendar, tr.navInstallments, safeIndex),
+                          0,
+                          Iconsax.home_2,
+                          Iconsax.home_2_copy,
+                          tr.navHome,
+                          safeIndex,
+                        ),
+                        _navItem(
+                          1,
+                          Iconsax.calendar_1,
+                          Iconsax.calendar_1_copy,
+                          tr.navInstallments,
+                          safeIndex,
+                        ),
                         _centerAddButton(pal),
-                        _navItem(2, AppIcons.bike, tr.navOjol, safeIndex),
-                        _navItem(3, AppIcons.chart, tr.navAnalytics, safeIndex),
+                        _navItem(
+                          2,
+                          LucideIcons.bike,
+                          LucideIcons.bike,
+                          tr.navOjol,
+                          safeIndex,
+                        ),
+                        _navItem(
+                          3,
+                          Iconsax.chart_2,
+                          Iconsax.chart_2_copy,
+                          tr.navAnalytics,
+                          safeIndex,
+                        ),
                       ]
                     : [
-                        _navItem(0, AppIcons.home, tr.navHome, safeIndex),
                         _navItem(
-                            1, AppIcons.calendar, tr.navInstallments, safeIndex),
-                        _navItem(2, AppIcons.chart, tr.navAnalytics, safeIndex),
+                          0,
+                          Iconsax.home_2,
+                          Iconsax.home_2_copy,
+                          tr.navHome,
+                          safeIndex,
+                        ),
+                        _navItem(
+                          1,
+                          Iconsax.calendar_1,
+                          Iconsax.calendar_1_copy,
+                          tr.navInstallments,
+                          safeIndex,
+                        ),
+                        _navItem(
+                          2,
+                          Iconsax.chart_2,
+                          Iconsax.chart_2_copy,
+                          tr.navAnalytics,
+                          safeIndex,
+                        ),
                         _centerAddButton(pal, compact: true),
                       ],
               ),
@@ -723,9 +767,9 @@ class _MainShellState extends ConsumerState<MainShell> {
             ],
           ),
           alignment: Alignment.center,
-          child: const AppSvgIcon(
-            AppIcons.plus,
-            size: 22,
+          child: const Icon(
+            Iconsax.add,
+            size: 24,
             color: Color(0xFF090D16),
           ),
         ),
@@ -733,7 +777,13 @@ class _MainShellState extends ConsumerState<MainShell> {
     );
   }
 
-  Widget _navItem(int idx, String svg, String label, int currentIdx) {
+  Widget _navItem(
+    int idx,
+    IconData activeIcon,
+    IconData inactiveIcon,
+    String label,
+    int currentIdx,
+  ) {
     final pal = context.colors;
     final active = currentIdx == idx;
     final color = active ? pal.primary : pal.textSecondary;
@@ -757,7 +807,11 @@ class _MainShellState extends ConsumerState<MainShell> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              AppSvgIcon(svg, size: 19, color: color),
+              Icon(
+                active ? activeIcon : inactiveIcon,
+                size: 20,
+                color: color,
+              ),
               const SizedBox(height: 3),
               Text(
                 label,
