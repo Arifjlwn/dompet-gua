@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -49,11 +50,11 @@ class _AddShiftExpenseSheetState extends ConsumerState<_AddShiftExpenseSheet> {
   bool _initializedWalletDefaults = false;
 
   static const _categories = [
-    ('Bensin', 'Bensin', Icons.local_gas_station_rounded),
-    ('Tol', 'Tol', Icons.add_road_rounded),
+    ('Bensin', 'Bensin', LucideIcons.fuel),
+    ('Tol', 'Tol', LucideIcons.nfc),
     ('Parkir', 'Parkir', Icons.local_parking_rounded),
-    ('Makan / Minum', 'Makan', Icons.restaurant_rounded),
-    ('Lainnya', 'Lainnya', Icons.receipt_long_rounded),
+    ('Makan / Minum', 'Makan', LucideIcons.utensils),
+    ('Lainnya', 'Lainnya', LucideIcons.receipt),
   ];
 
   @override
@@ -137,7 +138,7 @@ class _AddShiftExpenseSheetState extends ConsumerState<_AddShiftExpenseSheet> {
                     visualDensity: VisualDensity.compact,
                     onPressed: () => Navigator.pop(context),
                     icon: Icon(
-                      Icons.close_rounded,
+                      LucideIcons.x,
                       color: pal.textSecondary,
                       size: 20,
                     ),

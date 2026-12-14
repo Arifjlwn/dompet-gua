@@ -1,7 +1,10 @@
+import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/providers/custom_presets_provider.dart';
 import '../../../../core/theme/card_brand_theme.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/thousands_formatter.dart';
@@ -16,7 +19,9 @@ import '../widgets/paylater_installment_fields.dart';
 import '../widgets/tx_datetime_selector.dart';
 
 class AddTransactionSheet extends ConsumerStatefulWidget {
-  const AddTransactionSheet({super.key});
+  final bool ojolQuickMode;
+
+  const AddTransactionSheet({super.key, this.ojolQuickMode = false});
 
   @override
   ConsumerState<AddTransactionSheet> createState() =>
@@ -29,6 +34,7 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
   final _customMonthlyCtrl = TextEditingController();
   String _type = 'expense';
   String _selectedCategory = 'Makan & Minum';
+  bool _syncedInitialCategory = false;
   String? _walletId;
   String? _toWalletId;
   int _creditTenor = 1;
@@ -41,6 +47,9 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
   @override
   void initState() {
     super.initState();
+    if (widget.ojolQuickMode) {
+      _type = 'side_income';
+    }
     _amountCtrl.addListener(_onInputChanged);
     _customMonthlyCtrl.addListener(_onInputChanged);
   }
@@ -59,13 +68,21 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
     super.dispose();
   }
 
+  String _firstAvailableCategory(String type, CustomPresetsState presets) {
+    final defaults = CategoryChipSelector.defaultCategories[type] ?? const [];
+    for (final item in defaults) {
+      final lbl = item['label'] as String;
+      if (!presets.isHidden(type, lbl)) return lbl;
+    }
+    final custom = presets.categoriesFor(type);
+    return custom.isNotEmpty ? custom.first : '';
+  }
+
   void _changeType(String newType) {
+    final presets = ref.read(customPresetsProvider);
     setState(() {
       _type = newType;
-      final list = CategoryChipSelector.defaultCategories[newType];
-      if (list != null && list.isNotEmpty) {
-        _selectedCategory = list.first['label'] as String;
-      }
+      _selectedCategory = _firstAvailableCategory(newType, presets);
     });
   }
 
@@ -160,9 +177,14 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
         final isPayLaterExpense =
             fromWallet.isPayLater && _type == 'expense';
         final tenorSuffix = isPayLaterExpense ? ' • ${_creditTenor}x' : '';
-        final formattedNote = rawNote.isEmpty
-            ? '[$_selectedCategory$tenorSuffix]'
-            : '[$_selectedCategory$tenorSuffix] $rawNote';
+        final cleanCat = _selectedCategory.trim();
+        final catPrefix = cleanCat.isNotEmpty
+            ? '[$cleanCat$tenorSuffix]'
+            : (tenorSuffix.isNotEmpty ? '[PayLater$tenorSuffix]' : '');
+
+        final formattedNote = catPrefix.isEmpty
+            ? rawNote
+            : (rawNote.isEmpty ? catPrefix : '$catPrefix $rawNote');
 
         await ref.read(transactionsProvider.notifier).addTransaction(
               walletId: fromWallet.id,
@@ -190,7 +212,7 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
           }
 
           final contractTitle = rawNote.isEmpty
-              ? '${fromWallet.name} ($_selectedCategory)'
+              ? '${fromWallet.name} (${cleanCat.isNotEmpty ? cleanCat : 'PayLater'})'
               : '${fromWallet.name} - $rawNote';
 
           await ref.read(installmentsProvider.notifier).addInstallment(
@@ -216,8 +238,14 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
   Widget build(BuildContext context) {
     final pal = context.colors;
     final tr = ref.watch(appStringsProvider);
+    final presets = ref.watch(customPresetsProvider);
     final allWallets = ref.watch(walletsProvider).valueOrNull ?? [];
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    if (!_syncedInitialCategory) {
+      _syncedInitialCategory = true;
+      _selectedCategory = _firstAvailableCategory(_type, presets);
+    }
 
     final wallets = _type == 'expense'
         ? allWallets.where((w) => !w.isCashLoan).toList()
@@ -257,6 +285,12 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
         activeWallet != null &&
         requiredBalance > activeWallet.balance;
 
+    final headerTitle = widget.ojolQuickMode
+        ? (tr.isEn
+            ? 'Quick Ojol Bonus / Tips'
+            : 'Catat Insentif / Tips Ojol')
+        : tr.recordTxTitle;
+
     return AnimatedPadding(
       duration: const Duration(milliseconds: 120),
       curve: Curves.easeOut,
@@ -269,26 +303,63 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SheetDragHandle(),
-              Text(
-                tr.recordTxTitle,
-                style: TextStyle(
-                  color: pal.textPrimary,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 14),
               Row(
                 children: [
-                  _typeChip('expense', tr.filterOut, pal.danger),
-                  const SizedBox(width: 6),
-                  _typeChip('income', tr.filterIn, pal.secondary),
-                  const SizedBox(width: 6),
-                  _typeChip('side_income', tr.filterOjol, pal.primary),
-                  const SizedBox(width: 6),
-                  _typeChip('transfer', 'Transfer', const Color(0xFFA855F7)),
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: pal.primary.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      widget.ojolQuickMode
+                          ? LucideIcons.bike
+                          : Iconsax.receipt_item,
+                      size: 17,
+                      color: pal.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      headerTitle,
+                      style: TextStyle(
+                        color: pal.textPrimary,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
                 ],
               ),
+              if (!widget.ojolQuickMode) ...[
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    _typeChip(
+                      'expense',
+                      tr.filterOut,
+                      pal.danger,
+                      LucideIcons.arrowUpRight,
+                    ),
+                    const SizedBox(width: 8),
+                    _typeChip(
+                      'income',
+                      tr.filterIn,
+                      pal.secondary,
+                      LucideIcons.arrowDownLeft,
+                    ),
+                    const SizedBox(width: 8),
+                    _typeChip(
+                      'transfer',
+                      'Transfer',
+                      const Color(0xFFA855F7),
+                      LucideIcons.arrowLeftRight,
+                    ),
+                  ],
+                ),
+              ],
               if (_type != 'transfer') ...[
                 const SizedBox(height: 14),
                 CategoryChipSelector(
@@ -406,7 +477,7 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
               SizedBox(
                 width: double.infinity,
                 height: 48,
-                child: ElevatedButton(
+                child: ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: pal.primary,
                     foregroundColor: const Color(0xFF090D16),
@@ -419,7 +490,8 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
                           (_type == 'transfer' && otherWallets.isEmpty))
                       ? null
                       : _submit,
-                  child: Text(
+                  icon: const Icon(Iconsax.tick_circle, size: 18),
+                  label: Text(
                     _saving ? tr.savingText : tr.saveTxBtn,
                     style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
@@ -432,30 +504,43 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
     );
   }
 
-  Widget _typeChip(String value, String label, Color color) {
+  Widget _typeChip(String value, String label, Color color, IconData icon) {
     final pal = context.colors;
     final selected = _type == value;
     return Expanded(
       child: InkWell(
         onTap: () => _changeType(value),
         borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
           decoration: BoxDecoration(
             color: selected ? color.withValues(alpha: 0.2) : pal.surfaceLight,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: selected ? color : pal.border),
           ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: selected ? color : pal.textSecondary,
-              fontWeight: FontWeight.w700,
-              fontSize: 12,
-            ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 14,
+                color: selected ? color : pal.textSecondary,
+              ),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: selected ? color : pal.textSecondary,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

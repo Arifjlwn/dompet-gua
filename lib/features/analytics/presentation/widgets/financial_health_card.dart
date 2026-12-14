@@ -1,3 +1,4 @@
+import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -36,14 +37,20 @@ class FinancialHealthCard extends ConsumerWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                tr.healthScoreHeader,
-                style: TextStyle(
-                  color: pal.textSecondary,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.0,
-                ),
+              Row(
+                children: [
+                  Icon(Iconsax.shield_tick, size: 15, color: scoreColor),
+                  const SizedBox(width: 6),
+                  Text(
+                    tr.healthScoreHeader,
+                    style: TextStyle(
+                      color: pal.textSecondary,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                ],
               ),
               Container(
                 padding:
@@ -103,6 +110,7 @@ class FinancialHealthCard extends ConsumerWidget {
               Expanded(
                 child: _statCell(
                   pal,
+                  Iconsax.wallet_3,
                   tr.liquidAssetsLabel,
                   CurrencyFormatter.format(summary.totalLiquidAssets),
                   pal.primary,
@@ -112,6 +120,7 @@ class FinancialHealthCard extends ConsumerWidget {
               Expanded(
                 child: _statCell(
                   pal,
+                  Iconsax.calendar_1_copy,
                   tr.bills30Days,
                   CurrencyFormatter.format(summary.dueNext30Days),
                   pal.warning,
@@ -165,7 +174,7 @@ class FinancialHealthCard extends ConsumerWidget {
   }
 
   Widget _statCell(
-      AppPalette pal, String label, String value, Color color) {
+      AppPalette pal, IconData icon, String label, String value, Color color) {
     return Container(
       padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(
@@ -176,8 +185,21 @@ class FinancialHealthCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: TextStyle(color: pal.textSecondary, fontSize: 10)),
-          const SizedBox(height: 3),
+          Row(
+            children: [
+              Icon(icon, size: 11, color: color),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: pal.textSecondary, fontSize: 10),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,

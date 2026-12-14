@@ -1,3 +1,5 @@
+import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -165,7 +167,7 @@ class SettingsBudgetCard extends ConsumerWidget {
       children: [
         SettingsSectionCard(
           title: tr.secCycle,
-          icon: Icons.calendar_month_rounded,
+          icon: Iconsax.calendar_1,
           children: [
             if (isFullOjol) ...[
               Container(
@@ -180,8 +182,7 @@ class SettingsBudgetCard extends ConsumerWidget {
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.two_wheeler_rounded,
-                        size: 18, color: pal.primary),
+                    Icon(LucideIcons.bike, size: 18, color: pal.primary),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -213,7 +214,7 @@ class SettingsBudgetCard extends ConsumerWidget {
                       return Padding(
                         padding: const EdgeInsets.only(left: 6),
                         child: _miniChip(pal, '$d', previewPayday == d, () {
-                          paydayCtrl.text = '$d';
+                          paydayCtrl.text = d.toString();
                           onChanged();
                         }),
                       );
@@ -271,7 +272,7 @@ class SettingsBudgetCard extends ConsumerWidget {
         const SizedBox(height: 16),
         SettingsSectionCard(
           title: tr.secTarget,
-          icon: Icons.notifications_active_outlined,
+          icon: LucideIcons.bell,
           children: [
             if (isOjolMode) ...[
               Row(
@@ -288,7 +289,7 @@ class SettingsBudgetCard extends ConsumerWidget {
                         padding: const EdgeInsets.only(left: 6),
                         child: _miniChip(
                             pal, '$p%', ojolPctCtrl.text.trim() == '$p', () {
-                          ojolPctCtrl.text = '$p';
+                          ojolPctCtrl.text = p.toString();
                           onChanged();
                         }),
                       );
@@ -360,7 +361,7 @@ class SettingsBudgetCard extends ConsumerWidget {
                       padding: const EdgeInsets.only(left: 6),
                       child: _miniChip(
                           pal, 'H-$h', reminderCtrl.text.trim() == '$h', () {
-                        reminderCtrl.text = '$h';
+                        reminderCtrl.text = h.toString();
                         onChanged();
                       }),
                     );
@@ -394,7 +395,7 @@ class SettingsBudgetCard extends ConsumerWidget {
                   ),
                 ),
                 onPressed: () => _handleTestNotification(context, pal, lang),
-                icon: const Icon(Icons.notifications_active_rounded, size: 17),
+                icon: const Icon(LucideIcons.bellRing, size: 16),
                 label: Text(
                   tr.isEn
                       ? 'Test Notification on Device'
@@ -429,7 +430,7 @@ class SettingsBudgetCard extends ConsumerWidget {
                 onPressed: saving
                     ? null
                     : () => _handleSendMonthlyReport(context, ref, pal),
-                icon: const Icon(Icons.mark_email_read_rounded, size: 17),
+                icon: const Icon(LucideIcons.mailCheck, size: 16),
                 label: Text(
                   tr.isEn
                       ? 'Send Monthly Report Now'
@@ -453,7 +454,7 @@ class SettingsBudgetCard extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(14)),
                 ),
                 onPressed: saving ? null : onSave,
-                icon: const Icon(Icons.check_circle_rounded, size: 18),
+                icon: const Icon(Iconsax.tick_circle, size: 18),
                 label: Text(
                   saving ? tr.savingText : tr.saveConfig,
                   style: const TextStyle(fontWeight: FontWeight.w800),

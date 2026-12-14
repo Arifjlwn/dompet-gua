@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/app_colors.dart';
 
@@ -31,13 +32,16 @@ class SettingsSectionCard extends StatelessWidget {
           Row(
             children: [
               Container(
-                width: 26,
-                height: 26,
+                width: 28,
+                height: 28,
                 decoration: BoxDecoration(
                   color: pal.primary.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(
+                    color: pal.primary.withValues(alpha: 0.25),
+                  ),
                 ),
-                child: Icon(icon, size: 14, color: pal.primary),
+                child: Icon(icon, size: 15, color: pal.primary),
               ),
               const SizedBox(width: 9),
               Expanded(
@@ -131,8 +135,8 @@ class SettingsActionTile extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Icon(
-              Icons.chevron_right_rounded,
-              size: 20,
+              LucideIcons.chevronRight,
+              size: 18,
               color: isDanger ? pal.danger : pal.textSecondary,
             ),
           ],

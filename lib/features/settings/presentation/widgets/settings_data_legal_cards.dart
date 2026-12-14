@@ -1,4 +1,6 @@
 import 'package:flutter/services.dart';
+import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -85,10 +87,10 @@ class SettingsDataLegalCards extends ConsumerWidget {
       children: [
         SettingsSectionCard(
           title: tr.secData,
-          icon: Icons.storage_rounded,
+          icon: LucideIcons.database,
           children: [
             SettingsActionTile(
-              icon: Icons.table_chart_rounded,
+              icon: LucideIcons.fileSpreadsheet,
               accentColor: pal.secondary,
               title: tr.exportCsvTitle,
               subtitle: tr.exportCsvSub,
@@ -99,7 +101,7 @@ class SettingsDataLegalCards extends ConsumerWidget {
             ),
             Divider(color: pal.border, height: 16),
             SettingsActionTile(
-              icon: Icons.delete_sweep_rounded,
+              icon: Iconsax.trash_copy,
               accentColor: pal.danger,
               title: tr.resetTxTitle,
               subtitle: tr.resetTxSub,
@@ -111,10 +113,10 @@ class SettingsDataLegalCards extends ConsumerWidget {
         const SizedBox(height: 16),
         SettingsSectionCard(
           title: tr.secLegal,
-          icon: Icons.shield_outlined,
+          icon: Iconsax.shield_tick,
           children: [
             SettingsActionTile(
-              icon: Icons.privacy_tip_outlined,
+              icon: LucideIcons.shieldCheck,
               accentColor: pal.primary,
               title: tr.privacyTitle,
               subtitle: tr.privacySub,
@@ -129,7 +131,7 @@ class SettingsDataLegalCards extends ConsumerWidget {
             ),
             Divider(color: pal.border, height: 16),
             SettingsActionTile(
-              icon: Icons.description_outlined,
+              icon: LucideIcons.fileText,
               accentColor: pal.secondary,
               title: tr.termsTitle,
               subtitle: tr.termsSub,

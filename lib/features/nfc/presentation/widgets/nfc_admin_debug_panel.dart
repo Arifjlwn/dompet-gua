@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../models/nfc_card_models.dart';
@@ -38,7 +39,7 @@ class NfcAdminDebugPanel extends ConsumerWidget {
             children: [
               Row(
                 children: [
-                  Icon(Icons.bug_report_rounded, color: pal.warning, size: 17),
+                  Icon(LucideIcons.bug, color: pal.warning, size: 17),
                   const SizedBox(width: 6),
                   Text(
                     'ADMIN NFC DEBUG & TESTER',
@@ -74,7 +75,7 @@ class NfcAdminDebugPanel extends ConsumerWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.copy_rounded, size: 12, color: pal.primary),
+                        Icon(LucideIcons.copy, size: 12, color: pal.primary),
                         const SizedBox(width: 4),
                         Text(
                           'Salin Log Bug',

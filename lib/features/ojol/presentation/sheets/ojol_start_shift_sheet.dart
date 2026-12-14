@@ -1,4 +1,6 @@
 import 'package:flutter/services.dart';
+import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -186,7 +188,7 @@ class _StartShiftSheetState extends ConsumerState<_StartShiftSheet> {
                       ),
                     ),
                     child: Icon(
-                      Icons.two_wheeler_rounded,
+                      LucideIcons.bike,
                       color: pal.primary,
                       size: 20,
                     ),
@@ -222,7 +224,7 @@ class _StartShiftSheetState extends ConsumerState<_StartShiftSheet> {
                     visualDensity: VisualDensity.compact,
                     onPressed: () => Navigator.pop(context),
                     icon: Icon(
-                      Icons.close_rounded,
+                      LucideIcons.x,
                       color: pal.textSecondary,
                       size: 20,
                     ),
@@ -326,9 +328,7 @@ class _StartShiftSheetState extends ConsumerState<_StartShiftSheet> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            _addingAccount
-                                ? Icons.close_rounded
-                                : Icons.add_rounded,
+                            _addingAccount ? LucideIcons.x : Iconsax.add,
                             size: 14,
                             color: pal.primary,
                           ),
@@ -442,14 +442,14 @@ class _StartShiftSheetState extends ConsumerState<_StartShiftSheet> {
                     ),
                     _compactTimeBtn(
                       pal: pal,
-                      icon: Icons.calendar_today_rounded,
+                      icon: Iconsax.calendar_1_copy,
                       label: tr.isEn ? 'Date' : 'Tgl',
                       onTap: _pickDate,
                     ),
                     const SizedBox(width: 6),
                     _compactTimeBtn(
                       pal: pal,
-                      icon: Icons.access_time_rounded,
+                      icon: Iconsax.clock,
                       label: tr.isEn ? 'Time' : 'Jam',
                       onTap: _pickTime,
                     ),
@@ -491,7 +491,7 @@ class _StartShiftSheetState extends ConsumerState<_StartShiftSheet> {
               ),
               const SizedBox(height: 8),
               OjolCapitalInputCard(
-                icon: Icons.payments_rounded,
+                icon: Iconsax.money_4,
                 accent: pal.primary,
                 title: tr.isEn ? 'Cash in Hand' : 'Modal Tunai di Tangan',
                 subtitle: tr.isEn
@@ -502,7 +502,7 @@ class _StartShiftSheetState extends ConsumerState<_StartShiftSheet> {
               ),
               const SizedBox(height: 10),
               OjolCapitalInputCard(
-                icon: Icons.account_balance_wallet_rounded,
+                icon: Iconsax.wallet_2,
                 accent: pal.secondary,
                 title:
                     tr.isEn ? 'Driver App Credit' : 'Modal di Aplikasi (Saldo)',

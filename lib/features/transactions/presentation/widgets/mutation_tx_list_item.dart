@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/providers/custom_presets_provider.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/tx_category_helper.dart';
 import '../../../wallets/models/wallet_model.dart';
@@ -72,7 +73,7 @@ class MutationDayHeader extends ConsumerWidget {
   }
 }
 
-class MutationTxListItem extends StatelessWidget {
+class MutationTxListItem extends ConsumerWidget {
   final TransactionModel transaction;
   final List<WalletModel> wallets;
   final Map<String, WalletModel> walletMap;
@@ -85,10 +86,13 @@ class MutationTxListItem extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final pal = context.colors;
     final local = transaction.createdAt.toLocal();
     final timeFmt = DateFormat('HH:mm');
+    final iconMap = ref.watch(
+      customPresetsProvider.select((s) => s.categoryIcons),
+    );
 
     final isExpense = transaction.type == 'expense';
     final isOjol = transaction.type == 'side_income';
@@ -100,6 +104,7 @@ class MutationTxListItem extends StatelessWidget {
     final visual = TxCategoryVisual.resolve(
       note: transaction.note,
       type: transaction.type,
+      customIconMap: iconMap,
     );
 
     return InkWell(

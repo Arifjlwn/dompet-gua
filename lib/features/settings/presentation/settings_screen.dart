@@ -1,4 +1,6 @@
 import 'package:flutter/services.dart';
+import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
@@ -40,8 +42,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _isOjolMode = true;
   bool _initialized = false;
   bool _saving = false;
-  String? _statusMsg;
-  bool _isError = false;
 
   SettingsController get _ctrl => SettingsController(ref);
 
@@ -55,20 +55,80 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     super.dispose();
   }
 
-  void _setStatus(String msg, {bool isError = false}) {
+  String _localizeNotice(String raw, bool isEn) {
+    switch (raw) {
+      case 'PIN Active':
+        return isEn ? '6-Digit PIN Enabled' : 'Kunci PIN 6-Digit Aktif';
+      case 'PIN Disabled':
+        return isEn ? '6-Digit PIN Disabled' : 'Kunci PIN 6-Digit Dinonaktifkan';
+      case 'PIN Updated':
+        return isEn ? '6-Digit PIN Updated' : 'Kunci PIN Berhasil Diperbarui';
+      case 'Biometric failed':
+        return isEn
+            ? 'Biometric authentication failed'
+            : 'Verifikasi biometrik gagal';
+      case 'Cleared':
+        return isEn
+            ? 'Transaction history cleared'
+            : 'Riwayat mutasi berhasil dibersihkan';
+      case 'Empty':
+        return isEn ? 'No transactions to export' : 'Belum ada data mutasi';
+      default:
+        return raw;
+    }
+  }
+
+  void _showFloatingNotice(String msg, {bool isError = false}) {
     if (!mounted) return;
-    setState(() {
-      _statusMsg = msg;
-      _isError = isError;
-    });
+    final pal = context.colors;
+    final isEn = ref.read(appStringsProvider).isEn;
+    final displayMsg = _localizeNotice(msg, isEn);
+
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.clearSnackBars();
+    messenger.showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        duration: Duration(milliseconds: isError ? 3200 : 2200),
+        backgroundColor:
+            isError ? pal.danger : const Color(0xFF0F292E),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: isError
+                ? Colors.white.withValues(alpha: 0.25)
+                : pal.primary.withValues(alpha: 0.55),
+          ),
+        ),
+        content: Row(
+          children: [
+            Icon(
+              isError ? LucideIcons.circleAlert : Iconsax.tick_circle,
+              size: 18,
+              color: isError ? Colors.white : pal.primary,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                displayMsg,
+                style: TextStyle(
+                  color: isError ? Colors.white : pal.textPrimary,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _handleSave(AppSettingsModel current) async {
     HapticFeedback.mediumImpact();
-    setState(() {
-      _saving = true;
-      _statusMsg = null;
-    });
+    setState(() => _saving = true);
     try {
       final msg = await _ctrl.saveAll(
         current: current,
@@ -81,10 +141,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         weeklyDivider: _divider,
       );
       if (mounted) setState(() => _saving = false);
-      _setStatus(msg);
+      _showFloatingNotice(msg);
     } catch (e) {
       if (mounted) setState(() => _saving = false);
-      _setStatus('Error: $e', isError: true);
+      _showFloatingNotice('Error: $e', isError: true);
     }
   }
 
@@ -175,6 +235,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ? prefs.fullName
         : ((authUser?.userMetadata?['full_name'] as String?) ?? '');
 
+    final planLabel = prefs.isPro ? tr.planProActive : tr.planFreeActive;
+
     return Scaffold(
       appBar: AppBar(
         elevation: 0,
@@ -206,7 +268,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   try {
                     await _ctrl.connectGoogleFromGuest();
                   } catch (e) {
-                    _setStatus('Error: $e', isError: true);
+                    _showFloatingNotice('Error: $e', isError: true);
                   }
                 },
                 onSignOutTap: _confirmSignOut,
@@ -215,10 +277,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const SizedBox(height: 16),
                 SettingsSectionCard(
                   title: tr.secAdmin,
-                  icon: Icons.admin_panel_settings_rounded,
+                  icon: Iconsax.shield_tick,
                   children: [
                     SettingsActionTile(
-                      icon: Icons.public_rounded,
+                      icon: LucideIcons.globe,
                       accentColor: pal.warning,
                       title: tr.adminCenterTitle,
                       subtitle: tr.adminCenterSub,
@@ -231,10 +293,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                     Divider(color: pal.border, height: 14),
                     SettingsActionTile(
-                      icon: Icons.stars_rounded,
+                      icon: LucideIcons.crown,
                       accentColor: prefs.isPro ? pal.primary : pal.warning,
-                      title:
-                          '${prefs.isPro ? tr.planProActive : tr.planFreeActive} (Debug)',
+                      title: '$planLabel (Debug)',
                       subtitle: tr.planSub,
                       onTap: () => ProPlanSheet.show(context),
                     ),
@@ -242,7 +303,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ],
               const SizedBox(height: 16),
-              SettingsSecurityCard(onStatus: _setStatus),
+              SettingsSecurityCard(onStatus: _showFloatingNotice),
               const SizedBox(height: 16),
               SettingsAppearanceCard(
                 nameController: _nameCtrl,
@@ -264,55 +325,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 onDividerChanged: (v) => setState(() => _divider = v),
                 onSave: () => _handleSave(s),
               ),
-              if (_statusMsg != null) ...[
-                const SizedBox(height: 14),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(13),
-                  decoration: BoxDecoration(
-                    color: (_isError ? pal.danger : pal.primary)
-                        .withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(14),
-                    border:
-                        Border.all(color: _isError ? pal.danger : pal.primary),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        _isError
-                            ? Icons.error_outline_rounded
-                            : Icons.check_circle_rounded,
-                        size: 18,
-                        color: _isError ? pal.danger : pal.primary,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _statusMsg!,
-                          style: TextStyle(
-                            color: _isError ? pal.danger : pal.primary,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
               const SizedBox(height: 16),
               SettingsDataLegalCards(
                 onExportCsv: () async {
                   final res = await _ctrl.exportCsvToClipboard();
                   if (res == null) {
-                    _setStatus('Empty', isError: true);
+                    _showFloatingNotice('Empty', isError: true);
                   } else {
-                    _setStatus(res);
+                    _showFloatingNotice(res);
                   }
                 },
                 onResetTransactions: () async {
                   await _ctrl.resetTransactions();
-                  _setStatus('Cleared');
+                  _showFloatingNotice('Cleared');
                 },
               ),
             ],

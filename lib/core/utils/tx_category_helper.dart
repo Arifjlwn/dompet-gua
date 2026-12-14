@@ -1,5 +1,56 @@
+import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+
+class CategoryIconOption {
+  final String key;
+  final String label;
+  final IconData icon;
+
+  const CategoryIconOption(this.key, this.label, this.icon);
+}
+
+class CategoryIconCatalog {
+  static const List<CategoryIconOption> options = [
+    CategoryIconOption('utensils', 'Makan', LucideIcons.utensils),
+    CategoryIconOption('coffee', 'Kopi', Icons.local_cafe_rounded),
+    CategoryIconOption('fuel', 'Bensin', LucideIcons.fuel),
+    CategoryIconOption('bike', 'Motor/Ojol', LucideIcons.bike),
+    CategoryIconOption('car', 'Mobil/Tol', Icons.directions_car_rounded),
+    CategoryIconOption('parking', 'Parkir', Icons.local_parking_rounded),
+    CategoryIconOption('nfc', 'Kartu NFC', LucideIcons.nfc),
+    CategoryIconOption('shopping', 'Belanja', LucideIcons.shoppingBag),
+    CategoryIconOption('receipt', 'Tagihan', LucideIcons.receipt),
+    CategoryIconOption('zap', 'Listrik/Net', LucideIcons.zap),
+    CategoryIconOption('phone', 'Pulsa/HP', Icons.phone_android_rounded),
+    CategoryIconOption('house', 'Rumah/Kost', LucideIcons.house),
+    CategoryIconOption('gift', 'Keluarga/Hadiah', LucideIcons.gift),
+    CategoryIconOption('heart', 'Kesehatan', LucideIcons.heartPulse),
+    CategoryIconOption('service', 'Servis/Alat', Icons.build_rounded),
+    CategoryIconOption('fashion', 'Pakaian', Icons.checkroom_rounded),
+    CategoryIconOption('wallet', 'Gaji/Dompet', Iconsax.wallet_2),
+    CategoryIconOption('money', 'Tunai/Bonus', Iconsax.money_4),
+    CategoryIconOption('savings', 'Tabungan', Icons.savings_rounded),
+    CategoryIconOption('chart', 'Investasi', Iconsax.chart_2),
+    CategoryIconOption('education', 'Pendidikan', Icons.school_rounded),
+    CategoryIconOption('travel', 'Liburan', Icons.flight_rounded),
+    CategoryIconOption('movie', 'Hiburan', Icons.movie_rounded),
+    CategoryIconOption('game', 'Game', Icons.sports_esports_rounded),
+    CategoryIconOption('sport', 'Olahraga', Icons.fitness_center_rounded),
+    CategoryIconOption('pet', 'Peliharaan', Icons.pets_rounded),
+    CategoryIconOption('baby', 'Anak', Icons.child_care_rounded),
+    CategoryIconOption('tag', 'Umum', Icons.label_outline_rounded),
+  ];
+
+  static final Map<String, IconData> _byKey = {
+    for (final opt in options) opt.key: opt.icon,
+  };
+
+  static IconData? byKey(String? key) {
+    if (key == null || key.isEmpty) return null;
+    return _byKey[key];
+  }
+}
 
 class TxCategoryVisual {
   final IconData icon;
@@ -15,6 +66,7 @@ class TxCategoryVisual {
   static TxCategoryVisual resolve({
     required String note,
     required String type,
+    Map<String, String> customIconMap = const {},
   }) {
     final trimmed = note.trim();
     final bracket = RegExp(r'^\[([^\]]+)\]\s*(.*)$').firstMatch(trimmed);
@@ -23,6 +75,21 @@ class TxCategoryVisual {
         ? bracket!.group(2)!.trim()
         : (rawTag ?? trimmed);
 
+    if (rawTag != null && rawTag.isNotEmpty) {
+      final baseTag = rawTag.replaceAll(RegExp(r'\s*•\s*\d+x$'), '').trim();
+      final customKey = customIconMap['$type::$baseTag'] ??
+          customIconMap[baseTag] ??
+          customIconMap[baseTag.toLowerCase()];
+      final customIcon = CategoryIconCatalog.byKey(customKey);
+      if (customIcon != null) {
+        return TxCategoryVisual(
+          icon: customIcon,
+          tag: rawTag,
+          cleanTitle: cleanTitle,
+        );
+      }
+    }
+
     final hay = '${rawTag ?? ''} $trimmed'.toLowerCase();
 
     if (type == 'side_income' ||
@@ -30,7 +97,7 @@ class TxCategoryVisual {
         hay.contains('grab') ||
         hay.contains('gojek') ||
         hay.contains('maxim') ||
-        hay.contains('shopee food')) {
+        hay.contains('tarikan')) {
       return TxCategoryVisual(
         icon: LucideIcons.bike,
         tag: rawTag,
@@ -62,13 +129,25 @@ class TxCategoryVisual {
         cleanTitle: cleanTitle,
       );
     }
+    if (hay.contains('kopi') || hay.contains('cafe')) {
+      return TxCategoryVisual(
+        icon: Icons.local_cafe_rounded,
+        tag: rawTag,
+        cleanTitle: cleanTitle,
+      );
+    }
     if (hay.contains('makan') ||
         hay.contains('minum') ||
-        hay.contains('kopi') ||
-        hay.contains('cafe') ||
         hay.contains('food')) {
       return TxCategoryVisual(
         icon: LucideIcons.utensils,
+        tag: rawTag,
+        cleanTitle: cleanTitle,
+      );
+    }
+    if (hay.contains('servis') || hay.contains('oli')) {
+      return TxCategoryVisual(
+        icon: Icons.build_rounded,
         tag: rawTag,
         cleanTitle: cleanTitle,
       );

@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -142,8 +143,8 @@ class AccountSyncCard extends ConsumerWidget {
                       children: [
                         Icon(
                           hasPending
-                              ? Icons.cloud_upload_rounded
-                              : Icons.sync_rounded,
+                              ? LucideIcons.cloudUpload
+                              : LucideIcons.refreshCw,
                           size: 14,
                           color: hasPending ? pal.warning : pal.primary,
                         ),
@@ -190,7 +191,7 @@ class AccountSyncCard extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(12)),
                 ),
                 onPressed: onGoogleConnectTap,
-                icon: const Icon(Icons.g_mobiledata_rounded, size: 24),
+                icon: const Icon(LucideIcons.link, size: 17),
                 label: Text(
                   tr.linkGoogleBtn,
                   style: const TextStyle(
@@ -211,7 +212,7 @@ class AccountSyncCard extends ConsumerWidget {
                     borderRadius: BorderRadius.circular(12)),
               ),
               onPressed: onSignOutTap,
-              icon: const Icon(Icons.logout_rounded, size: 16),
+              icon: const Icon(LucideIcons.logOut, size: 15),
               label: Text(
                 isGuestMode ? tr.signOutGuestBtn : tr.signOutGoogleBtn,
                 style:

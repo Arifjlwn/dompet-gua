@@ -1,3 +1,5 @@
+import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -164,13 +166,33 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SheetDragHandle(),
-            Text(
-              isEdit ? tr.editWalletTitle : tr.addWalletTitle,
-              style: TextStyle(
-                color: pal.textPrimary,
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-              ),
+            Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: pal.primary.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    Iconsax.wallet_3,
+                    size: 17,
+                    color: pal.primary,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    isEdit ? tr.editWalletTitle : tr.addWalletTitle,
+                    style: TextStyle(
+                      color: pal.textPrimary,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 14),
             AppDropdownField<String>(
@@ -181,20 +203,19 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                   value: 'bank',
                   label: tr.isEn ? 'Bank Account' : 'Rekening Bank',
                   subtitle: 'BCA, Mandiri, Jago, SeaBank, dll.',
-                  leading: _typeIcon(pal, Icons.account_balance_rounded),
+                  leading: _typeIcon(pal, LucideIcons.landmark),
                 ),
                 AppDropdownOption(
                   value: 'ewallet',
                   label: 'E-Wallet',
                   subtitle: 'GoPay, OVO, DANA, ShopeePay, dll.',
-                  leading:
-                      _typeIcon(pal, Icons.account_balance_wallet_rounded),
+                  leading: _typeIcon(pal, Iconsax.wallet_2),
                 ),
                 AppDropdownOption(
                   value: 'nfc_card',
                   label: tr.isEn ? 'NFC Card' : 'Kartu NFC / Uang Elektronik',
                   subtitle: 'e-Money, Flazz, TapCash, Brizzi, dll.',
-                  leading: _typeIcon(pal, Icons.nfc_rounded),
+                  leading: _typeIcon(pal, LucideIcons.nfc),
                 ),
                 AppDropdownOption(
                   value: 'credit',
@@ -202,13 +223,13 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                       ? 'Credit, PayLater & Loans'
                       : 'Kredit, PayLater & Pinjaman',
                   subtitle: 'SPayLater, SPinjam, YUP, Kredivo, dll.',
-                  leading: _typeIcon(pal, Icons.credit_score_rounded),
+                  leading: _typeIcon(pal, Iconsax.card_tick),
                 ),
                 AppDropdownOption(
                   value: 'cash',
                   label: tr.isEn ? 'Cash' : 'Uang Tunai / Cash',
                   subtitle: tr.isEn ? 'Physical wallet cash' : 'Dompet fisik',
-                  leading: _typeIcon(pal, Icons.payments_rounded),
+                  leading: _typeIcon(pal, Iconsax.money_4),
                 ),
               ],
               onChanged: (v) => setState(() => _type = v),
@@ -228,10 +249,8 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                   ),
                   onPressed: _scanningNfc ? null : _scanNfc,
                   icon: Icon(
-                    _scanningNfc
-                        ? Icons.wifi_tethering_rounded
-                        : Icons.nfc_rounded,
-                    size: 20,
+                    _scanningNfc ? LucideIcons.radio : LucideIcons.nfc,
+                    size: 19,
                   ),
                   label: Text(
                     _scanningNfc ? tr.scanningNfcBtn : tr.scanNfcBtn,
@@ -335,7 +354,7 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
             SizedBox(
               width: double.infinity,
               height: 48,
-              child: ElevatedButton(
+              child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: pal.primary,
                   foregroundColor: const Color(0xFF090D16),
@@ -344,7 +363,8 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                   ),
                 ),
                 onPressed: _saving ? null : _submit,
-                child: Text(
+                icon: const Icon(Iconsax.tick_circle, size: 18),
+                label: Text(
                   _saving
                       ? tr.savingText
                       : (isEdit ? tr.saveChangesBtn : tr.saveWalletBtn),

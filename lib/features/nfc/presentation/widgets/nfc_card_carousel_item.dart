@@ -1,3 +1,5 @@
+import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -37,7 +39,7 @@ class NfcEmptyCardPlaceholder extends ConsumerWidget {
               color: pal.primary.withValues(alpha: 0.14),
               shape: BoxShape.circle,
             ),
-            child: Icon(Icons.contactless_rounded, color: pal.primary, size: 28),
+            child: Icon(LucideIcons.nfc, color: pal.primary, size: 26),
           ),
           const SizedBox(height: 14),
           Text(
@@ -112,9 +114,9 @@ class NfcCardCarouselItem extends ConsumerWidget {
                 height: 38,
                 decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
                 child: const Icon(
-                  Icons.contactless_rounded,
+                  LucideIcons.nfc,
                   color: Color(0xFF090D16),
-                  size: 22,
+                  size: 20,
                 ),
               ),
               const SizedBox(width: 12),
@@ -142,7 +144,7 @@ class NfcCardCarouselItem extends ConsumerWidget {
                           ),
                           const SizedBox(width: 5),
                           const Icon(
-                            Icons.edit_rounded,
+                            Iconsax.edit_2_copy,
                             size: 13,
                             color: AppColors.textSecondary,
                           ),
@@ -189,10 +191,9 @@ class NfcCardCarouselItem extends ConsumerWidget {
               IconButton(
                 onPressed: onToggleHide,
                 icon: Icon(
-                  hideBalance
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
+                  hideBalance ? Iconsax.eye_slash : Iconsax.eye,
                   color: AppColors.textSecondary,
+                  size: 20,
                 ),
               ),
             ],
@@ -201,8 +202,8 @@ class NfcCardCarouselItem extends ConsumerWidget {
           Row(
             children: [
               const Icon(
-                Icons.access_time_rounded,
-                size: 14,
+                Iconsax.clock,
+                size: 13,
                 color: AppColors.textSecondary,
               ),
               const SizedBox(width: 6),

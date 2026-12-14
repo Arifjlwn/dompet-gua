@@ -1,3 +1,5 @@
+import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -199,12 +201,18 @@ class ProviderBillCard extends ConsumerWidget {
             ),
           ] else ...[
             const SizedBox(height: 10),
-            Text(
-              '100% ${tr.paidLabel.toUpperCase()}',
-              style: TextStyle(
-                  color: pal.primary,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 12),
+            Row(
+              children: [
+                Icon(Iconsax.tick_circle, size: 14, color: pal.primary),
+                const SizedBox(width: 5),
+                Text(
+                  '100% ${tr.paidLabel.toUpperCase()}',
+                  style: TextStyle(
+                      color: pal.primary,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12),
+                ),
+              ],
             ),
           ],
           const SizedBox(height: 10),
@@ -227,12 +235,14 @@ class ProviderBillCard extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(width: 4),
-                  Icon(
-                    isExpanded
-                        ? Icons.keyboard_arrow_up_rounded
-                        : Icons.keyboard_arrow_down_rounded,
-                    size: 16,
-                    color: pal.primary,
+                  AnimatedRotation(
+                    turns: isExpanded ? 0.5 : 0.0,
+                    duration: const Duration(milliseconds: 200),
+                    child: Icon(
+                      LucideIcons.chevronDown,
+                      size: 15,
+                      color: pal.primary,
+                    ),
                   ),
                 ],
               ),
@@ -278,8 +288,8 @@ class ProviderBillCard extends ConsumerWidget {
                     ),
                     IconButton(
                       visualDensity: VisualDensity.compact,
-                      icon: Icon(Icons.delete_outline_rounded,
-                          color: pal.danger, size: 18),
+                      icon: Icon(Iconsax.trash_copy,
+                          color: pal.danger, size: 17),
                       onPressed: () => onDeleteContract(
                           first.contractId, first.contractTitle),
                     ),

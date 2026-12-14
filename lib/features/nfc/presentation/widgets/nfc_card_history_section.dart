@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -122,17 +123,18 @@ class NfcCardHistorySection extends ConsumerWidget {
                       Row(
                         children: [
                           Container(
-                            width: 34,
-                            height: 34,
+                            width: 36,
+                            height: 36,
                             decoration: BoxDecoration(
-                              color: pal.surfaceLight,
-                              shape: BoxShape.circle,
+                              color: (isPositive ? pal.primary : pal.textPrimary)
+                                  .withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(11),
                               border: Border.all(color: pal.border),
                             ),
                             child: Icon(
                               isPositive
-                                  ? Icons.south_west_rounded
-                                  : Icons.north_east_rounded,
+                                  ? LucideIcons.arrowDownLeft
+                                  : LucideIcons.arrowUpRight,
                               size: 16,
                               color: isPositive ? pal.primary : pal.textPrimary,
                             ),

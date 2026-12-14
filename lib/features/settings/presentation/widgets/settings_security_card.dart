@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -19,7 +20,7 @@ class SettingsSecurityCard extends ConsumerWidget {
 
     return SettingsSectionCard(
       title: tr.secSecurity,
-      icon: Icons.fingerprint_rounded,
+      icon: LucideIcons.fingerprint,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -90,7 +91,7 @@ class SettingsSecurityCard extends ConsumerWidget {
           ],
           Divider(color: pal.border, height: 18),
           SettingsActionTile(
-            icon: Icons.password_rounded,
+            icon: LucideIcons.keyRound,
             accentColor: pal.primary,
             title: tr.changePinTitle,
             subtitle: tr.changePinSub,
@@ -101,7 +102,7 @@ class SettingsSecurityCard extends ConsumerWidget {
           ),
           Divider(color: pal.border, height: 14),
           SettingsActionTile(
-            icon: Icons.phonelink_lock_rounded,
+            icon: LucideIcons.lock,
             accentColor: pal.warning,
             title: tr.lockNowTitle,
             subtitle: tr.lockNowSub,

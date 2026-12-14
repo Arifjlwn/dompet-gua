@@ -1,4 +1,6 @@
 import 'package:flutter/services.dart';
+import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -6,6 +8,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/providers/custom_presets_provider.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../transactions/presentation/sheets/add_transaction_sheet.dart';
 import '../../controllers/ojol_shift_controller.dart';
 import '../sheets/ojol_add_expense_sheet.dart';
 import '../sheets/ojol_finish_shift_sheet.dart';
@@ -30,6 +33,22 @@ class OjolShiftControlCard extends ConsumerWidget {
           modalAplikasi: res.modalAplikasi,
           activePlatforms: res.activePlatforms,
         );
+  }
+
+  void _openQuickOjolBonus(BuildContext context) {
+    HapticFeedback.lightImpact();
+    final pal = context.colors;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: pal.surface,
+      constraints: const BoxConstraints(maxWidth: 430),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => const AddTransactionSheet(ojolQuickMode: true),
+    );
   }
 
   Future<void> _addExpense(
@@ -90,14 +109,20 @@ class OjolShiftControlCard extends ConsumerWidget {
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  tr.shiftModeHeader,
-                  style: TextStyle(
-                    color: pal.textSecondary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.0,
-                  ),
+                Row(
+                  children: [
+                    Icon(LucideIcons.bike, size: 15, color: pal.primary),
+                    const SizedBox(width: 7),
+                    Text(
+                      tr.shiftModeHeader,
+                      style: TextStyle(
+                        color: pal.textSecondary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.0,
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -121,6 +146,33 @@ class OjolShiftControlCard extends ConsumerWidget {
                     label: Text(
                       tr.startShiftBtn,
                       style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  height: 40,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: pal.primary,
+                      side: BorderSide(
+                        color: pal.primary.withValues(alpha: 0.4),
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: () => _openQuickOjolBonus(context),
+                    icon: const Icon(LucideIcons.zap, size: 15),
+                    label: Text(
+                      tr.isEn
+                          ? 'Quick Log Bonus / Tips (No Shift)'
+                          : 'Catat Insentif / Tips (Tanpa Shift)',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),
@@ -169,13 +221,20 @@ class OjolShiftControlCard extends ConsumerWidget {
                         color: pal.primary.withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: Text(
-                        shift.elapsedLabel,
-                        style: TextStyle(
-                          color: pal.primary,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Iconsax.clock, size: 11, color: pal.primary),
+                          const SizedBox(width: 4),
+                          Text(
+                            shift.elapsedLabel,
+                            style: TextStyle(
+                              color: pal.primary,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -301,7 +360,7 @@ class OjolShiftControlCard extends ConsumerWidget {
                       ref,
                       'Bensin',
                       'Bensin',
-                      Icons.local_gas_station_rounded,
+                      LucideIcons.fuel,
                     ),
                     const SizedBox(width: 6),
                     _quickExpenseBtn(
@@ -309,7 +368,7 @@ class OjolShiftControlCard extends ConsumerWidget {
                       ref,
                       'Tol',
                       'Tol',
-                      Icons.add_road_rounded,
+                      LucideIcons.nfc,
                     ),
                     const SizedBox(width: 6),
                     _quickExpenseBtn(
@@ -325,7 +384,7 @@ class OjolShiftControlCard extends ConsumerWidget {
                       ref,
                       'Makan',
                       'Makan / Minum',
-                      Icons.restaurant_rounded,
+                      LucideIcons.utensils,
                     ),
                   ],
                 ),
@@ -376,8 +435,8 @@ class OjolShiftControlCard extends ConsumerWidget {
                           InkWell(
                             onTap: () => ctrl.removeExpenseAt(idx),
                             child: Icon(
-                              Icons.close_rounded,
-                              size: 16,
+                              LucideIcons.x,
+                              size: 15,
                               color: pal.textSecondary,
                             ),
                           ),
@@ -491,7 +550,7 @@ class OjolShiftControlCard extends ConsumerWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(icon, size: 13, color: pal.primary),
-              const SizedBox(width: 3),
+              const SizedBox(width: 4),
               Flexible(
                 child: Text(
                   chipLabel,

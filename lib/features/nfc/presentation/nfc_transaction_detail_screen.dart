@@ -1,4 +1,6 @@
 import 'dart:ui' as ui;
+import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -168,7 +170,7 @@ class _NfcTransactionDetailScreenState
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: () => _previewCapturedReceipt(tr),
-                  icon: const Icon(Icons.image_outlined, size: 18),
+                  icon: const Icon(LucideIcons.image, size: 17),
                   label: Text(tr.receiptImageBtn),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: pal.textPrimary,
@@ -192,7 +194,7 @@ class _NfcTransactionDetailScreenState
                       ),
                     );
                   },
-                  icon: const Icon(Icons.share_outlined, size: 18),
+                  icon: const Icon(LucideIcons.copy, size: 17),
                   label: Text(tr.copyReceiptBtn),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: pal.textPrimary,
@@ -274,7 +276,7 @@ class _NfcTransactionDetailScreenState
                     notifier,
                     tr,
                   ),
-                  icon: Icon(Icons.edit_rounded, color: pal.primary, size: 20),
+                  icon: Icon(Iconsax.edit_2_copy, color: pal.primary, size: 19),
                 ),
               ],
             ),

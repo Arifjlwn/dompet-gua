@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter/services.dart';
+import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../models/legal_document_data.dart';
@@ -146,11 +148,9 @@ class _LegalDocumentSheetState extends State<LegalDocumentSheet> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
-                    _isPrivacy
-                        ? Icons.privacy_tip_rounded
-                        : Icons.gavel_rounded,
+                    _isPrivacy ? LucideIcons.shieldCheck : LucideIcons.fileText,
                     color: accent,
-                    size: 20,
+                    size: 19,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -198,9 +198,7 @@ class _LegalDocumentSheetState extends State<LegalDocumentSheet> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
-                          _copied
-                              ? Icons.check_rounded
-                              : Icons.copy_all_rounded,
+                          _copied ? LucideIcons.check : LucideIcons.copy,
                           size: 14,
                           color: _copied ? pal.primary : pal.textSecondary,
                         ),
@@ -223,7 +221,7 @@ class _LegalDocumentSheetState extends State<LegalDocumentSheet> {
                 IconButton(
                   onPressed: () => Navigator.pop(context),
                   icon: Icon(
-                    Icons.close_rounded,
+                    LucideIcons.x,
                     color: pal.textSecondary,
                     size: 20,
                   ),
@@ -247,7 +245,7 @@ class _LegalDocumentSheetState extends State<LegalDocumentSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Icon(
-                        Icons.verified_user_rounded,
+                        Iconsax.shield_tick,
                         size: 18,
                         color: accent,
                       ),

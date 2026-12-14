@@ -8,21 +8,40 @@ class CustomPresetsState {
   final List<String> expenseCategories;
   final List<String> incomeCategories;
   final List<String> sideIncomeCategories;
+  final List<String> hiddenCategories;
+  final Map<String, String> categoryIcons;
 
   const CustomPresetsState({
     this.ojolPlatforms = const [],
     this.expenseCategories = const [],
     this.incomeCategories = const [],
     this.sideIncomeCategories = const [],
+    this.hiddenCategories = const [],
+    this.categoryIcons = const {},
   });
 
   factory CustomPresetsState.fromJson(Map<String, dynamic> json) {
+    final rawIcons = json['category_icons'];
+    final iconMap = <String, String>{};
+    if (rawIcons is Map) {
+      rawIcons.forEach((k, v) {
+        if (k != null && v != null) {
+          iconMap[k.toString()] = v.toString();
+        }
+      });
+    }
+
     return CustomPresetsState(
       ojolPlatforms: List<String>.from(json['ojol_platforms'] ?? const []),
-      expenseCategories: List<String>.from(json['expense_categories'] ?? const []),
-      incomeCategories: List<String>.from(json['income_categories'] ?? const []),
+      expenseCategories:
+          List<String>.from(json['expense_categories'] ?? const []),
+      incomeCategories:
+          List<String>.from(json['income_categories'] ?? const []),
       sideIncomeCategories:
           List<String>.from(json['side_income_categories'] ?? const []),
+      hiddenCategories:
+          List<String>.from(json['hidden_categories'] ?? const []),
+      categoryIcons: iconMap,
     );
   }
 
@@ -31,6 +50,8 @@ class CustomPresetsState {
         'expense_categories': expenseCategories,
         'income_categories': incomeCategories,
         'side_income_categories': sideIncomeCategories,
+        'hidden_categories': hiddenCategories,
+        'category_icons': categoryIcons,
       };
 
   CustomPresetsState mergeWith(CustomPresetsState other) {
@@ -42,6 +63,8 @@ class CustomPresetsState {
       incomeCategories: union(incomeCategories, other.incomeCategories),
       sideIncomeCategories:
           union(sideIncomeCategories, other.sideIncomeCategories),
+      hiddenCategories: union(hiddenCategories, other.hiddenCategories),
+      categoryIcons: {...other.categoryIcons, ...categoryIcons},
     );
   }
 
@@ -50,6 +73,18 @@ class CustomPresetsState {
     if (type == 'income') return incomeCategories;
     if (type == 'side_income') return sideIncomeCategories;
     return const [];
+  }
+
+  bool isHidden(String type, String label) {
+    return hiddenCategories.contains('$type::$label');
+  }
+
+  bool hasHiddenIn(String type) {
+    return hiddenCategories.any((e) => e.startsWith('$type::'));
+  }
+
+  String? iconKeyFor(String type, String label) {
+    return categoryIcons['$type::$label'] ?? categoryIcons[label];
   }
 }
 
@@ -68,7 +103,6 @@ class CustomPresetsNotifier extends Notifier<CustomPresetsState> {
   }
 
   Future<void> _initAndSync() async {
-    // 1. Load cepat dari penyimpanan lokal (jalan walau offline)
     final prefs = await SharedPreferences.getInstance();
     CustomPresetsState local = const CustomPresetsState();
     final rawLocal = prefs.getString(_localKey);
@@ -80,7 +114,6 @@ class CustomPresetsNotifier extends Notifier<CustomPresetsState> {
       } catch (_) {}
     }
 
-    // 2. Coba tarik & gabung dengan Supabase (jika internet menyala)
     try {
       final res = await Supabase.instance.client
           .from('app_settings')
@@ -95,24 +128,19 @@ class CustomPresetsNotifier extends Notifier<CustomPresetsState> {
         final merged = local.mergeWith(cloud);
         state = merged;
 
-        // Simpan hasil gabungan ke lokal & push balik ke cloud jika ada tambahan lokal
         await prefs.setString(_localKey, jsonEncode(merged.toJson()));
         await Supabase.instance.client
             .from('app_settings')
             .update({'custom_presets': merged.toJson()}).eq('id', res['id']);
       }
-    } catch (_) {
-      // Offline / gagal koneksi: tetap aman pakai data lokal
-    }
+    } catch (_) {}
   }
 
   Future<void> _persist(CustomPresetsState next) async {
     state = next;
-    // Simpan lokal dulu (instan & offline-safe)
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_localKey, jsonEncode(next.toJson()));
 
-    // Sync ke Supabase di background
     try {
       final res = await Supabase.instance.client
           .from('app_settings')
@@ -124,9 +152,7 @@ class CustomPresetsNotifier extends Notifier<CustomPresetsState> {
             .from('app_settings')
             .update({'custom_presets': next.toJson()}).eq('id', res['id']);
       }
-    } catch (_) {
-      // Akan otomatis tersinkron saat internet menyala kembali di _initAndSync()
-    }
+    } catch (_) {}
   }
 
   Future<void> addOjolPlatform(String name) async {
@@ -137,35 +163,99 @@ class CustomPresetsNotifier extends Notifier<CustomPresetsState> {
       expenseCategories: state.expenseCategories,
       incomeCategories: state.incomeCategories,
       sideIncomeCategories: state.sideIncomeCategories,
+      hiddenCategories: state.hiddenCategories,
+      categoryIcons: state.categoryIcons,
     ));
   }
 
-  Future<void> addCategory(String type, String label) async {
+  Future<void> addCategory(
+    String type,
+    String label, {
+    String? iconKey,
+  }) async {
     final clean = label.trim();
     if (clean.isEmpty) return;
 
-    if (type == 'expense' && !state.expenseCategories.contains(clean)) {
-      await _persist(CustomPresetsState(
-        ojolPlatforms: state.ojolPlatforms,
-        expenseCategories: [...state.expenseCategories, clean],
-        incomeCategories: state.incomeCategories,
-        sideIncomeCategories: state.sideIncomeCategories,
-      ));
-    } else if (type == 'income' && !state.incomeCategories.contains(clean)) {
-      await _persist(CustomPresetsState(
-        ojolPlatforms: state.ojolPlatforms,
-        expenseCategories: state.expenseCategories,
-        incomeCategories: [...state.incomeCategories, clean],
-        sideIncomeCategories: state.sideIncomeCategories,
-      ));
-    } else if (type == 'side_income' &&
-        !state.sideIncomeCategories.contains(clean)) {
-      await _persist(CustomPresetsState(
-        ojolPlatforms: state.ojolPlatforms,
-        expenseCategories: state.expenseCategories,
-        incomeCategories: state.incomeCategories,
-        sideIncomeCategories: [...state.sideIncomeCategories, clean],
-      ));
+    final hiddenKey = '$type::$clean';
+    final nextHidden =
+        state.hiddenCategories.where((e) => e != hiddenKey).toList();
+    final nextIcons = Map<String, String>.from(state.categoryIcons);
+    if (iconKey != null && iconKey.isNotEmpty) {
+      nextIcons[hiddenKey] = iconKey;
+      nextIcons[clean] = iconKey;
     }
+
+    var nextExpense = state.expenseCategories;
+    var nextIncome = state.incomeCategories;
+    var nextSide = state.sideIncomeCategories;
+
+    if (type == 'expense' && !nextExpense.contains(clean)) {
+      nextExpense = [...nextExpense, clean];
+    } else if (type == 'income' && !nextIncome.contains(clean)) {
+      nextIncome = [...nextIncome, clean];
+    } else if (type == 'side_income' && !nextSide.contains(clean)) {
+      nextSide = [...nextSide, clean];
+    }
+
+    await _persist(CustomPresetsState(
+      ojolPlatforms: state.ojolPlatforms,
+      expenseCategories: nextExpense,
+      incomeCategories: nextIncome,
+      sideIncomeCategories: nextSide,
+      hiddenCategories: nextHidden,
+      categoryIcons: nextIcons,
+    ));
+  }
+
+  Future<void> removeCategory(
+    String type,
+    String label, {
+    required bool isDefault,
+  }) async {
+    final clean = label.trim();
+    if (clean.isEmpty) return;
+
+    final hiddenKey = '$type::$clean';
+    final nextHidden = isDefault
+        ? {...state.hiddenCategories, hiddenKey}.toList()
+        : state.hiddenCategories.where((e) => e != hiddenKey).toList();
+
+    final nextIcons = Map<String, String>.from(state.categoryIcons)
+      ..remove(hiddenKey);
+
+    var nextExpense = state.expenseCategories;
+    var nextIncome = state.incomeCategories;
+    var nextSide = state.sideIncomeCategories;
+
+    if (type == 'expense') {
+      nextExpense = nextExpense.where((e) => e != clean).toList();
+    } else if (type == 'income') {
+      nextIncome = nextIncome.where((e) => e != clean).toList();
+    } else if (type == 'side_income') {
+      nextSide = nextSide.where((e) => e != clean).toList();
+    }
+
+    await _persist(CustomPresetsState(
+      ojolPlatforms: state.ojolPlatforms,
+      expenseCategories: nextExpense,
+      incomeCategories: nextIncome,
+      sideIncomeCategories: nextSide,
+      hiddenCategories: nextHidden,
+      categoryIcons: nextIcons,
+    ));
+  }
+
+  Future<void> restoreDefaultCategories(String type) async {
+    final nextHidden = state.hiddenCategories
+        .where((e) => !e.startsWith('$type::'))
+        .toList();
+    await _persist(CustomPresetsState(
+      ojolPlatforms: state.ojolPlatforms,
+      expenseCategories: state.expenseCategories,
+      incomeCategories: state.incomeCategories,
+      sideIncomeCategories: state.sideIncomeCategories,
+      hiddenCategories: nextHidden,
+      categoryIcons: state.categoryIcons,
+    ));
   }
 }

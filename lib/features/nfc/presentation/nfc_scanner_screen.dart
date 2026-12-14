@@ -1,3 +1,4 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -48,15 +49,33 @@ class _NfcScannerScreenState extends ConsumerState<NfcScannerScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                SizedBox(
-                  width: 52,
-                  height: 52,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 4.5,
-                    color: pal.primary,
-                  ),
+                Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    SizedBox(
+                      width: 64,
+                      height: 64,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 3.5,
+                        color: pal.primary,
+                      ),
+                    ),
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: pal.primary.withValues(alpha: 0.14),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        LucideIcons.nfc,
+                        color: pal.primary,
+                        size: 22,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 22),
                 Text(
                   tr.readyToScanTitle,
                   style: TextStyle(
@@ -71,7 +90,7 @@ class _NfcScannerScreenState extends ConsumerState<NfcScannerScreen> {
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 14, color: pal.textSecondary),
                 ),
-                const SizedBox(height: 28),
+                const SizedBox(height: 26),
                 TextButton(
                   onPressed: () => Navigator.of(ctx).pop(),
                   child: Text(
@@ -223,7 +242,7 @@ class _NfcScannerScreenState extends ConsumerState<NfcScannerScreen> {
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  const Icon(Icons.contactless_rounded, size: 22),
+                  const Icon(LucideIcons.nfc, size: 21),
                 ],
               ),
             ),
@@ -239,7 +258,7 @@ class _NfcScannerScreenState extends ConsumerState<NfcScannerScreen> {
               ),
               child: Row(
                 children: [
-                  Icon(Icons.info_outline_rounded, size: 16, color: pal.primary),
+                  Icon(LucideIcons.info, size: 16, color: pal.primary),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(

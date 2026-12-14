@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter/services.dart';
+import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
@@ -232,8 +234,8 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
                                   children: [
                                     Icon(
                                       lockedOut
-                                          ? Icons.timer_outlined
-                                          : Icons.verified_user_rounded,
+                                          ? Iconsax.timer_1
+                                          : Iconsax.shield_tick,
                                       size: 13,
                                       color: accentColor,
                                     ),
@@ -285,10 +287,10 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
                               ),
                               child: Icon(
                                 lockedOut
-                                    ? Icons.lock_clock_rounded
+                                    ? Iconsax.lock_1
                                     : (_hasError
-                                        ? Icons.gpp_bad_rounded
-                                        : Icons.lock_rounded),
+                                        ? LucideIcons.info
+                                        : Iconsax.lock),
                                 color: accentColor,
                                 size: 30,
                               ),
@@ -354,8 +356,8 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
                                         children: [
                                           Icon(
                                             lockedOut
-                                                ? Icons.hourglass_bottom_rounded
-                                                : Icons.error_outline_rounded,
+                                                ? Iconsax.timer_1
+                                                : LucideIcons.info,
                                             size: 13,
                                             color: pal.danger,
                                           ),
@@ -395,7 +397,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
                           TextButton.icon(
                             onPressed: () => _confirmForgotPin(tr),
                             icon: Icon(
-                              Icons.help_outline_rounded,
+                              LucideIcons.info,
                               size: 14,
                               color: pal.textSecondary,
                             ),

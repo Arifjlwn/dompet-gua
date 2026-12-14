@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/tx_category_helper.dart';
 import '../../models/analytics_summary_model.dart';
 
 class CategoryBreakdownCard extends ConsumerWidget {
@@ -87,8 +88,13 @@ class CategoryBreakdownCard extends ConsumerWidget {
             ...List.generate(categories.length, (i) {
               final entry = categories[i];
               final color = _palette[i % _palette.length];
+              final catIcon = TxCategoryVisual.resolve(
+                note: '[${entry.name}]',
+                type: 'expense',
+              ).icon;
+
               return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.only(bottom: 11),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -99,12 +105,13 @@ class CategoryBreakdownCard extends ConsumerWidget {
                           child: Row(
                             children: [
                               Container(
-                                width: 10,
-                                height: 10,
+                                width: 24,
+                                height: 24,
                                 decoration: BoxDecoration(
-                                  color: color,
-                                  shape: BoxShape.circle,
+                                  color: color.withValues(alpha: 0.16),
+                                  borderRadius: BorderRadius.circular(7),
                                 ),
+                                child: Icon(catIcon, size: 13, color: color),
                               ),
                               const SizedBox(width: 8),
                               Flexible(
@@ -132,7 +139,7 @@ class CategoryBreakdownCard extends ConsumerWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 6),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(6),
                       child: LinearProgressIndicator(

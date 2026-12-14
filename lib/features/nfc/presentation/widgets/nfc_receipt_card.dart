@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/localization/app_strings.dart';
@@ -52,7 +53,7 @@ class NfcReceiptCard extends ConsumerWidget {
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Icon(
-                        Icons.contactless_rounded,
+                        LucideIcons.nfc,
                         color: Color(0xFF10B981),
                         size: 22,
                       ),

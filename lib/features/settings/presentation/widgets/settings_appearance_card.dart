@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -45,7 +46,7 @@ class SettingsAppearanceCard extends ConsumerWidget {
 
     return SettingsSectionCard(
       title: tr.secAppearance,
-      icon: Icons.palette_outlined,
+      icon: LucideIcons.palette,
       children: [
         TextField(
           controller: nameController,
@@ -55,8 +56,8 @@ class SettingsAppearanceCard extends ConsumerWidget {
           decoration: InputDecoration(
             labelText: tr.fullNameLabel,
             prefixIcon: Icon(
-              Icons.badge_outlined,
-              size: 18,
+              LucideIcons.userCheck,
+              size: 17,
               color: pal.textSecondary,
             ),
           ),
@@ -85,7 +86,7 @@ class SettingsAppearanceCard extends ConsumerWidget {
                 ref,
                 'system',
                 tr.themeSystem,
-                Icons.brightness_auto_rounded,
+                LucideIcons.monitor,
                 prefs.themeMode,
               ),
               _themeOption(
@@ -93,7 +94,7 @@ class SettingsAppearanceCard extends ConsumerWidget {
                 ref,
                 'dark',
                 tr.themeDark,
-                Icons.dark_mode_rounded,
+                LucideIcons.moon,
                 prefs.themeMode,
               ),
               _themeOption(
@@ -101,7 +102,7 @@ class SettingsAppearanceCard extends ConsumerWidget {
                 ref,
                 'light',
                 tr.themeLight,
-                Icons.light_mode_rounded,
+                LucideIcons.sun,
                 prefs.themeMode,
               ),
             ],

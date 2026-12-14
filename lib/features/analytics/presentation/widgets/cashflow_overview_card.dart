@@ -1,4 +1,6 @@
 import 'package:fl_chart/fl_chart.dart';
+import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -55,14 +57,31 @@ class CashflowOverviewCard extends ConsumerWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                tr.netCashflowHeader,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.0,
-                ),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(
+                      Iconsax.chart_2,
+                      size: 13,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                  Text(
+                    tr.netCashflowHeader,
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                ],
               ),
               Container(
                 padding:
@@ -84,7 +103,7 @@ class CashflowOverviewCard extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -104,6 +123,7 @@ class CashflowOverviewCard extends ConsumerWidget {
             children: [
               Expanded(
                 child: _miniPill(
+                  LucideIcons.arrowDownLeft,
                   tr.totalInLabel,
                   CurrencyFormatter.format(summary.totalIncome),
                   AppColors.secondary,
@@ -112,6 +132,7 @@ class CashflowOverviewCard extends ConsumerWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: _miniPill(
+                  LucideIcons.arrowUpRight,
                   tr.dailyBurnLabel,
                   CurrencyFormatter.format(summary.dailyBurnRate),
                   AppColors.danger,
@@ -183,7 +204,7 @@ class CashflowOverviewCard extends ConsumerWidget {
     );
   }
 
-  Widget _miniPill(String label, String value, Color color) {
+  Widget _miniPill(IconData icon, String label, String value, Color color) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
@@ -193,10 +214,24 @@ class CashflowOverviewCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label,
-              style: const TextStyle(
-                  color: AppColors.textSecondary, fontSize: 10)),
-          const SizedBox(height: 2),
+          Row(
+            children: [
+              Icon(icon, size: 11, color: color),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 10,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,

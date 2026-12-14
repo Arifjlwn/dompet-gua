@@ -1,3 +1,4 @@
+import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -125,6 +126,7 @@ class _FinancialSimulatorCardState
           const SizedBox(height: 14),
           _simResultTile(
             pal: pal,
+            icon: Iconsax.card_tick,
             title: tr.debtFreeEstTitle,
             subtitle: CurrencyFormatter.format(widget.totalDebt),
             badge: widget.totalDebt == 0
@@ -135,6 +137,7 @@ class _FinancialSimulatorCardState
           const SizedBox(height: 10),
           _simResultTile(
             pal: pal,
+            icon: Iconsax.shield_tick,
             title: tr.emergencyFundTitle,
             subtitle: CurrencyFormatter.format(emergencyTarget),
             badge: emergencyGap == 0
@@ -173,6 +176,7 @@ class _FinancialSimulatorCardState
 
   Widget _simResultTile({
     required AppPalette pal,
+    required IconData icon,
     required String title,
     required String subtitle,
     required String badge,
@@ -187,6 +191,16 @@ class _FinancialSimulatorCardState
         ),
         child: Row(
           children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: badgeColor.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, size: 17, color: badgeColor),
+            ),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

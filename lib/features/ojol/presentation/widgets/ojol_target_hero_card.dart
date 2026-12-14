@@ -1,10 +1,10 @@
+import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/constants/app_icons.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/currency_formatter.dart';
-import '../../../../core/widgets/app_svg_icon.dart';
 
 class OjolTargetHeroCard extends ConsumerWidget {
   final int cycleTotalOjol;
@@ -48,8 +48,18 @@ class OjolTargetHeroCard extends ConsumerWidget {
               Expanded(
                 child: Row(
                   children: [
-                    const AppSvgIcon(AppIcons.bike,
-                        size: 18, color: AppColors.primary),
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: const Icon(
+                        LucideIcons.bike,
+                        size: 15,
+                        color: AppColors.primary,
+                      ),
+                    ),
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
@@ -75,18 +85,29 @@ class OjolTargetHeroCard extends ConsumerWidget {
                   color: Colors.black.withValues(alpha: 0.35),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Text(
-                  '$cycleLabel • ${(progress * 100).toStringAsFixed(0)}%',
-                  style: const TextStyle(
-                    color: AppColors.primary,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Iconsax.calendar_1_copy,
+                      size: 11,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      '$cycleLabel • ${(progress * 100).toStringAsFixed(0)}%',
+                      style: const TextStyle(
+                        color: AppColors.primary,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -94,8 +115,9 @@ class OjolTargetHeroCard extends ConsumerWidget {
               CurrencyFormatter.format(cycleTotalOjol),
               style: const TextStyle(
                 fontSize: 30,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w900,
                 color: Colors.white,
+                letterSpacing: -0.5,
               ),
             ),
           ),
@@ -114,6 +136,7 @@ class OjolTargetHeroCard extends ConsumerWidget {
             children: [
               Expanded(
                 child: _miniStat(
+                  Iconsax.shield_tick,
                   tr.ojolTargetLabel,
                   CurrencyFormatter.format(monthlyTarget),
                 ),
@@ -121,6 +144,7 @@ class OjolTargetHeroCard extends ConsumerWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: _miniStat(
+                  Iconsax.wallet_3,
                   tr.ojolWeeklyTarget,
                   CurrencyFormatter.format(weeklyTarget),
                 ),
@@ -128,6 +152,7 @@ class OjolTargetHeroCard extends ConsumerWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: _miniStat(
+                  Iconsax.clock,
                   tr.isEn ? 'Daily Pace' : 'Target / Hari',
                   CurrencyFormatter.format(dailyTargetLeft),
                 ),
@@ -139,7 +164,7 @@ class OjolTargetHeroCard extends ConsumerWidget {
     );
   }
 
-  Widget _miniStat(String label, String value) => Container(
+  Widget _miniStat(IconData icon, String label, String value) => Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: Colors.black.withValues(alpha: 0.28),
@@ -148,14 +173,22 @@ class OjolTargetHeroCard extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 10,
-              ),
+            Row(
+              children: [
+                Icon(icon, size: 11, color: AppColors.primary),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 10,
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 3),
             FittedBox(
