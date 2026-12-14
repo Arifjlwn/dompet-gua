@@ -6,6 +6,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_icons.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/custom_presets_provider.dart';
+import '../../../core/providers/user_prefs_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/cycle_date_helper.dart';
 import '../../../core/utils/thousands_formatter.dart';
@@ -101,16 +102,35 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
     final tr = ref.watch(appStringsProvider);
     final txAsync = ref.watch(transactionsProvider);
     final settings = ref.watch(settingsProvider).valueOrNull;
+    final prefs = ref.watch(userPrefsProvider);
     final installments = ref.watch(installmentsProvider).valueOrNull ?? [];
     final wallets = ref.watch(walletsProvider).valueOrNull ?? [];
     final walletMap = {for (final w in wallets) w.id: w};
     final dateFmt = DateFormat('dd MMM, HH:mm');
+    final shortFmt = DateFormat('dd MMM');
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
-    final cycle = CycleDateHelper.getCycle(payday: settings?.paydayDate ?? 28);
-    final limitDate = DateTime.now().add(const Duration(days: 30));
-    final monthlyInstallment = installments
-        .where((e) => e.status == 'unpaid' && e.dueDate.isBefore(limitDate))
+    final payday = settings?.paydayDate ?? 28;
+    final isFullOjol = prefs.effectiveFullTimeOjol;
+    final cycle = CycleDateHelper.getCycle(
+      payday: payday,
+      isCalendarMonth: isFullOjol,
+    );
+    final cycleLabel =
+        '${shortFmt.format(cycle.start)} – ${shortFmt.format(cycle.displayEnd)}';
+    final daysRemaining = CycleDateHelper.daysLeft(
+      payday: payday,
+      isCalendarMonth: isFullOjol,
+    );
+
+    final cycleInstallment = installments
+        .where((e) =>
+            e.status == 'unpaid' &&
+            CycleDateHelper.isInCycle(
+              e.dueDate,
+              payday: payday,
+              isCalendarMonth: isFullOjol,
+            ))
         .fold<int>(0, (sum, e) => sum + e.amountDue);
 
     return txAsync.when(
@@ -120,9 +140,11 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
         final allOjolList =
             allTx.where((t) => t.type == 'side_income').toList();
         final cycleOjolList = allOjolList.where((t) {
-          final d = t.createdAt.toLocal();
-          return !d.isBefore(cycle.start) &&
-              d.isBefore(cycle.end.add(const Duration(days: 1)));
+          return CycleDateHelper.isInCycle(
+            t.createdAt.toLocal(),
+            payday: payday,
+            isCalendarMonth: isFullOjol,
+          );
         }).toList();
 
         final displayedList =
@@ -132,10 +154,12 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
 
         final divider = settings?.weeklyDivider ?? 4;
         final pct = settings?.sideIncomeTargetPct ?? 30;
-        final monthlyTarget = ((monthlyInstallment * pct) / 100).round();
+        final monthlyTarget = ((cycleInstallment * pct) / 100).round();
         final weeklyTarget =
             divider > 0 ? (monthlyTarget / divider).round() : monthlyTarget;
         final remaining = (monthlyTarget - cycleTotalOjol).clamp(0, 999999999);
+        final dailyTargetLeft =
+            daysRemaining > 0 ? (remaining / daysRemaining).ceil() : remaining;
         final progress = monthlyTarget > 0
             ? (cycleTotalOjol / monthlyTarget).clamp(0.0, 1.0)
             : 1.0;
@@ -202,10 +226,10 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
-                            '${(progress * 100).toStringAsFixed(0)}%',
+                            '$cycleLabel • ${(progress * 100).toStringAsFixed(0)}%',
                             style: const TextStyle(
                               color: AppColors.primary,
-                              fontSize: 11,
+                              fontSize: 10.5,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
@@ -242,10 +266,17 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                           child: _miniStat(tr.ojolTargetLabel,
                               CurrencyFormatter.format(monthlyTarget)),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: _miniStat(tr.ojolWeeklyTarget,
                               CurrencyFormatter.format(weeklyTarget)),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _miniStat(
+                            tr.isEn ? 'Daily Pace' : 'Target / Hari',
+                            CurrencyFormatter.format(dailyTargetLeft),
+                          ),
                         ),
                       ],
                     ),
@@ -478,8 +509,8 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
                       child: Text(
                         remaining == 0
                             ? (tr.isEn
-                                ? 'Monthly target 100% reached!'
-                                : 'Target bulan ini sudah tercapai 100%!')
+                                ? 'Cycle target 100% reached!'
+                                : 'Target periode ini sudah tercapai 100%!')
                             : (tr.isEn
                                 ? '${CurrencyFormatter.format(remaining)} left (~$estOrdersNeeded more orders)'
                                 : 'Kurang ${CurrencyFormatter.format(remaining)} lagi (sekitar $estOrdersNeeded orderan)'),
@@ -658,14 +689,20 @@ class _OjolScreenState extends ConsumerState<OjolScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                     color: AppColors.textSecondary, fontSize: 10)),
             const SizedBox(height: 3),
-            Text(value,
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800)),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(value,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800)),
+            ),
           ],
         ),
       );

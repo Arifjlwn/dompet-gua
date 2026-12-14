@@ -12,6 +12,7 @@ class UserPrefsState {
   final bool isSetupDone;
   final String fullName;
   final bool isOjolEnabled;
+  final bool isFullTimeOjol;
   final bool isAdmin;
   final String languageCode; // 'id' | 'en'
   final String currencyCode; // 'IDR' | 'USD' | 'SGD' | 'MYR'
@@ -25,6 +26,7 @@ class UserPrefsState {
     this.isSetupDone = false,
     this.fullName = '',
     this.isOjolEnabled = true,
+    this.isFullTimeOjol = false,
     this.isAdmin = false,
     this.languageCode = 'id',
     this.currencyCode = 'IDR',
@@ -34,6 +36,9 @@ class UserPrefsState {
   });
 
   bool get isPro => planTier == 'pro' || isAdmin;
+
+  /// Aktif hanya jika menu Ojol menyala DAN pengguna memilih mode Full-Time Ojol (tanpa gaji tetap).
+  bool get effectiveFullTimeOjol => isOjolEnabled && isFullTimeOjol;
 
   ThemeMode get flutterThemeMode {
     switch (themeMode) {
@@ -52,6 +57,7 @@ class UserPrefsState {
     bool? isSetupDone,
     String? fullName,
     bool? isOjolEnabled,
+    bool? isFullTimeOjol,
     bool? isAdmin,
     String? languageCode,
     String? currencyCode,
@@ -66,6 +72,7 @@ class UserPrefsState {
       isSetupDone: isSetupDone ?? this.isSetupDone,
       fullName: fullName ?? this.fullName,
       isOjolEnabled: isOjolEnabled ?? this.isOjolEnabled,
+      isFullTimeOjol: isFullTimeOjol ?? this.isFullTimeOjol,
       isAdmin: isAdmin ?? this.isAdmin,
       languageCode: languageCode ?? this.languageCode,
       currencyCode: currencyCode ?? this.currencyCode,
@@ -83,6 +90,7 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
   static const _kSetup = 'dg_pref_setup_v1';
   static const _kName = 'dg_pref_name_v1';
   static const _kOjol = 'dg_pref_ojol_v1';
+  static const _kFullOjol = 'dg_pref_full_ojol_v1';
   static const _kAdmin = 'dg_pref_admin_v1';
   static const _kLang = 'dg_pref_lang_v1';
   static const _kCurr = 'dg_pref_curr_v1';
@@ -106,6 +114,7 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
       isSetupDone: prefs.getBool(_kSetup) ?? false,
       fullName: prefs.getString(_kName) ?? '',
       isOjolEnabled: prefs.getBool(_kOjol) ?? true,
+      isFullTimeOjol: prefs.getBool(_kFullOjol) ?? false,
       isAdmin: prefs.getBool(_kAdmin) ?? false,
       languageCode: prefs.getString(_kLang) ?? 'id',
       currencyCode: curr,
@@ -124,6 +133,12 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kTheme, mode);
     if (mounted) state = state.copyWith(themeMode: mode);
+  }
+
+  Future<void> setFullTimeOjol(bool val) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kFullOjol, val);
+    if (mounted) state = state.copyWith(isFullTimeOjol: val);
   }
 
   Future<void> setLanguageImmediate(String lang) async {
@@ -237,6 +252,7 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
   Future<void> updateProfile({
     required String fullName,
     required bool isOjol,
+    bool? isFullTimeOjol,
     String? languageCode,
     String? currencyCode,
     String? themeMode,
@@ -245,11 +261,13 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
     final lang = languageCode ?? state.languageCode;
     final curr = currencyCode ?? state.currencyCode;
     final theme = themeMode ?? state.themeMode;
+    final fullOjol = isFullTimeOjol ?? state.isFullTimeOjol;
     CurrencyFormatter.currencyCode = curr;
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kName, cleanName);
     await prefs.setBool(_kOjol, isOjol);
+    await prefs.setBool(_kFullOjol, fullOjol);
     await prefs.setString(_kLang, lang);
     await prefs.setString(_kCurr, curr);
     await prefs.setString(_kTheme, theme);
@@ -258,6 +276,7 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
       state = state.copyWith(
         fullName: cleanName,
         isOjolEnabled: isOjol,
+        isFullTimeOjol: fullOjol,
         languageCode: lang,
         currencyCode: curr,
         themeMode: theme,
@@ -298,7 +317,6 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
       final remoteDeviceName =
           (existing?['active_device_name'] as String?)?.trim() ?? '';
 
-      // Validasi 1 Akun = 1 Perangkat: jika bukan proses login baru dan device ID berbeda -> auto-logout!
       if (!pendingClaim &&
           remoteDeviceId.isNotEmpty &&
           remoteDeviceId != myDeviceId) {
@@ -429,6 +447,7 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
     await prefs.remove(_kSetup);
     await prefs.remove(_kName);
     await prefs.remove(_kOjol);
+    await prefs.remove(_kFullOjol);
     await prefs.remove(_kAdmin);
     if (mounted) {
       state = UserPrefsState(

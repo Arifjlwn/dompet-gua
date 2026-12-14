@@ -94,20 +94,31 @@ class SettingsBudgetCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final pal = context.colors;
     final tr = ref.watch(appStringsProvider);
-    final lang = ref.watch(userPrefsProvider.select((s) => s.languageCode));
+    final prefs = ref.watch(userPrefsProvider);
+    final lang = prefs.languageCode;
+    final isFullOjol = isOjolMode && prefs.isFullTimeOjol;
+
     final previewPayday =
         (int.tryParse(paydayCtrl.text.trim()) ?? settings.paydayDate)
             .clamp(1, 31);
     final previewPct =
         (double.tryParse(ojolPctCtrl.text.trim().replaceAll(',', '.')) ??
                 settings.sideIncomeTargetPct)
-            .clamp(0.0, 500.0);
+            .clamp(0.0, 100.0);
 
-    final cycle = CycleDateHelper.getCycle(payday: previewPayday);
-    final daysLeft = CycleDateHelper.daysLeft(payday: previewPayday);
+    final cycle = CycleDateHelper.getCycle(
+      payday: previewPayday,
+      isCalendarMonth: isFullOjol,
+    );
+    final daysLeft = CycleDateHelper.daysLeft(
+      payday: previewPayday,
+      isCalendarMonth: isFullOjol,
+    );
     final dateFmt = DateFormat('dd MMM');
     final estimatedOjolTarget =
         ((monthlyInstallment * previewPct) / 100).round();
+    final estimatedSalaryPortion =
+        (monthlyInstallment - estimatedOjolTarget).clamp(0, monthlyInstallment);
 
     return Column(
       children: [
@@ -115,48 +126,82 @@ class SettingsBudgetCard extends ConsumerWidget {
           title: tr.secCycle,
           icon: Icons.calendar_month_rounded,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(tr.paydayLabel,
-                    style: TextStyle(
-                        color: pal.textPrimary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700)),
-                Row(
-                  children: [1, 25, 28].map((d) {
-                    return Padding(
-                      padding: const EdgeInsets.only(left: 6),
-                      child: _miniChip(pal, '$d', previewPayday == d, () {
-                        paydayCtrl.text = '$d';
-                        onChanged();
-                      }),
-                    );
-                  }).toList(),
+            if (isFullOjol) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: pal.primary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: pal.primary.withValues(alpha: 0.35),
+                  ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: paydayCtrl,
-              scrollPadding: const EdgeInsets.only(bottom: 140),
-              onChanged: (_) => onChanged(),
-              keyboardType: TextInputType.number,
-              style: TextStyle(color: pal.textPrimary),
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(2),
-              ],
-              decoration: InputDecoration(labelText: tr.paydayHint),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '${tr.cycleLabel}: ${dateFmt.format(cycle.start)} – ${dateFmt.format(cycle.end)} ($daysLeft ${tr.daysToPayday})',
-              style: TextStyle(
-                  color: pal.primary,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600),
-            ),
+                child: Row(
+                  children: [
+                    Icon(Icons.two_wheeler_rounded,
+                        size: 18, color: pal.primary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        tr.isEn
+                            ? 'Full-Time Ojol active: billing & target cycle follows calendar month (${dateFmt.format(cycle.start)} – ${dateFmt.format(cycle.displayEnd)}).'
+                            : 'Mode Full Ojol aktif: periode tagihan & target otomatis mengikuti bulan kalender (${dateFmt.format(cycle.start)} – ${dateFmt.format(cycle.displayEnd)}).',
+                        style: TextStyle(
+                          color: pal.textPrimary,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ] else ...[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(tr.paydayLabel,
+                      style: TextStyle(
+                          color: pal.textPrimary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700)),
+                  Row(
+                    children: [1, 25, 28].map((d) {
+                      return Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: _miniChip(pal, '$d', previewPayday == d, () {
+                          paydayCtrl.text = '$d';
+                          onChanged();
+                        }),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: paydayCtrl,
+                scrollPadding: const EdgeInsets.only(bottom: 140),
+                onChanged: (_) => onChanged(),
+                keyboardType: TextInputType.number,
+                style: TextStyle(color: pal.textPrimary),
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(2),
+                ],
+                decoration: InputDecoration(labelText: tr.paydayHint),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '${tr.cycleLabel}: ${dateFmt.format(cycle.start)} – ${dateFmt.format(cycle.displayEnd)} ($daysLeft ${tr.daysToPayday})',
+                style: TextStyle(
+                    color: pal.primary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700),
+              ),
+            ],
             const SizedBox(height: 14),
             Text(tr.weeklyDividerLabel,
                 style: TextStyle(
@@ -227,16 +272,35 @@ class SettingsBudgetCard extends ConsumerWidget {
               const SizedBox(height: 8),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.all(11),
                 decoration: BoxDecoration(
                   color: pal.surfaceLight,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: pal.border),
                 ),
-                child: Text(
-                  '${CurrencyFormatter.format(monthlyInstallment)} × ${previewPct.toStringAsFixed(0)}% = ${CurrencyFormatter.format(estimatedOjolTarget)}',
-                  style: TextStyle(
-                      color: pal.textSecondary, fontSize: 11, height: 1.4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${tr.isEn ? 'Cycle Bills' : 'Tagihan Siklus Ini'}: ${CurrencyFormatter.format(monthlyInstallment)}',
+                      style: TextStyle(
+                        color: pal.textSecondary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      isFullOjol
+                          ? '${tr.isEn ? 'Ojol Target' : 'Target Ojol'} (${previewPct.toStringAsFixed(0)}%): ${CurrencyFormatter.format(estimatedOjolTarget)}'
+                          : '${tr.isEn ? 'Ojol Target' : 'Target Ojol'}: ${CurrencyFormatter.format(estimatedOjolTarget)} • ${tr.isEn ? 'Salary' : 'Gaji'}: ${CurrencyFormatter.format(estimatedSalaryPortion)}',
+                      style: TextStyle(
+                        color: pal.primary,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 14),
@@ -337,7 +401,10 @@ class SettingsBudgetCard extends ConsumerWidget {
   Widget _miniChip(
       AppPalette pal, String label, bool active, VoidCallback onTap) {
     return InkWell(
-      onTap: onTap,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
       borderRadius: BorderRadius.circular(8),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -362,7 +429,10 @@ class SettingsBudgetCard extends ConsumerWidget {
       AppPalette pal, String label, bool active, VoidCallback onTap) {
     return Expanded(
       child: InkWell(
-        onTap: onTap,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
         borderRadius: BorderRadius.circular(9),
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 9),

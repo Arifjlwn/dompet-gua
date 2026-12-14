@@ -159,7 +159,6 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
       backgroundColor: pal.background,
       body: Stack(
         children: [
-          // Ambient Aurora Glow atas
           Positioned(
             top: -110,
             left: -60,
@@ -180,7 +179,6 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
               ),
             ),
           ),
-          // Ambient Glow sekunder bawah
           Positioned(
             bottom: -140,
             right: -90,
@@ -213,7 +211,6 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
                     child: IntrinsicHeight(
                       child: Column(
                         children: [
-                          // Top Header Bar
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
@@ -258,7 +255,6 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
                             ],
                           ),
                           const Spacer(flex: 2),
-                          // 3D Bezel Lock Emblem
                           AnimatedContainer(
                             duration: const Duration(milliseconds: 280),
                             width: 72,
@@ -326,7 +322,6 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
                             ),
                           ),
                           const SizedBox(height: 22),
-                          // Frosted Capsule 6-Dot Indicator + Shake Animation
                           AnimatedBuilder(
                             animation: _shakeCtrl,
                             builder: (context, child) {
@@ -364,8 +359,8 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
                                       : (filled ? pal.primary : pal.border);
                                   return AnimatedContainer(
                                     duration:
-                                        const Duration(milliseconds: 160),
-                                    curve: Curves.easeOutBack,
+                                        const Duration(milliseconds: 140),
+                                    curve: Curves.easeOutCubic,
                                     margin: EdgeInsets.only(
                                       right: i == 5 ? 0 : 14,
                                     ),
@@ -375,20 +370,19 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
                                       shape: BoxShape.circle,
                                       color: filled
                                           ? dotColor
-                                          : Colors.transparent,
+                                          : dotColor.withValues(alpha: 0.0),
                                       border: Border.all(
                                         color: dotColor,
                                         width: 1.8,
                                       ),
-                                      boxShadow: filled
-                                          ? [
-                                              BoxShadow(
-                                                color: dotColor.withValues(
-                                                    alpha: 0.55),
-                                                blurRadius: 10,
-                                              ),
-                                            ]
-                                          : const [],
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: dotColor.withValues(
+                                            alpha: filled ? 0.55 : 0.0,
+                                          ),
+                                          blurRadius: filled ? 10 : 0,
+                                        ),
+                                      ],
                                     ),
                                   );
                                 }),
@@ -396,7 +390,6 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
                             ),
                           ),
                           const SizedBox(height: 14),
-                          // Status / Lockout Pill
                           SizedBox(
                             height: 30,
                             child: Center(
@@ -445,7 +438,6 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
                             ),
                           ),
                           const Spacer(flex: 2),
-                          // Neobank Circular Dial Keypad
                           _buildKeypad(pal, tr, lockState, lockedOut),
                           const SizedBox(height: 8),
                           TextButton.icon(
@@ -569,7 +561,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
   }
 }
 
-class _NeobankDialButton extends StatefulWidget {
+class _NeobankDialButton extends StatelessWidget {
   final Widget child;
   final VoidCallback onTap;
   final bool disabled;
@@ -585,64 +577,33 @@ class _NeobankDialButton extends StatefulWidget {
   });
 
   @override
-  State<_NeobankDialButton> createState() => _NeobankDialButtonState();
-}
-
-class _NeobankDialButtonState extends State<_NeobankDialButton> {
-  bool _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
     final pal = context.colors;
-    final bgColor = widget.accent
-        ? pal.primary.withValues(alpha: _pressed ? 0.28 : 0.14)
-        : (widget.subtle
-            ? Colors.transparent
-            : (_pressed
-                ? pal.primary.withValues(alpha: 0.18)
-                : pal.surface.withValues(alpha: 0.9)));
+    final bgColor = accent
+        ? pal.primary.withValues(alpha: 0.14)
+        : (subtle
+            ? pal.surface.withValues(alpha: 0.0)
+            : pal.surface.withValues(alpha: 0.92));
 
-    final borderColor = _pressed
-        ? pal.primary.withValues(alpha: 0.7)
-        : (widget.accent
-            ? pal.primary.withValues(alpha: 0.45)
-            : (widget.subtle ? Colors.transparent : pal.border));
+    final borderSide = subtle
+        ? BorderSide.none
+        : BorderSide(
+            color: accent ? pal.primary.withValues(alpha: 0.45) : pal.border,
+            width: 1.2,
+          );
 
-    return GestureDetector(
-      onTapDown: widget.disabled ? null : (_) => setState(() => _pressed = true),
-      onTapUp: widget.disabled
-          ? null
-          : (_) {
-              setState(() => _pressed = false);
-              widget.onTap();
-            },
-      onTapCancel: () {
-        if (_pressed) setState(() => _pressed = false);
-      },
-      child: AnimatedScale(
-        scale: _pressed ? 0.92 : 1.0,
-        duration: const Duration(milliseconds: 90),
-        curve: Curves.easeOut,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
+    return Material(
+      color: bgColor,
+      shape: CircleBorder(side: borderSide),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        splashColor: pal.primary.withValues(alpha: 0.22),
+        highlightColor: pal.primary.withValues(alpha: 0.14),
+        onTap: disabled ? null : onTap,
+        child: SizedBox(
           width: 74,
           height: 74,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: bgColor,
-            border: Border.all(color: borderColor, width: 1.2),
-            boxShadow: (widget.subtle || !pal.isDark)
-                ? const []
-                : [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.28),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-          ),
-          alignment: Alignment.center,
-          child: widget.child,
+          child: Center(child: child),
         ),
       ),
     );

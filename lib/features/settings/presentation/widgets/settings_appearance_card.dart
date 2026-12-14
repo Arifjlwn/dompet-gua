@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -50,33 +51,59 @@ class SettingsAppearanceCard extends ConsumerWidget {
           controller: nameController,
           scrollPadding: const EdgeInsets.only(bottom: 140),
           textCapitalization: TextCapitalization.words,
-          style: TextStyle(color: pal.textPrimary),
-          decoration: InputDecoration(labelText: tr.fullNameLabel),
+          style: TextStyle(color: pal.textPrimary, fontWeight: FontWeight.w600),
+          decoration: InputDecoration(
+            labelText: tr.fullNameLabel,
+            prefixIcon: Icon(
+              Icons.badge_outlined,
+              size: 18,
+              color: pal.textSecondary,
+            ),
+          ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
         Text(
           tr.themeLabel,
           style: TextStyle(
-              color: pal.textPrimary,
-              fontSize: 13,
-              fontWeight: FontWeight.w700),
+            color: pal.textPrimary,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+          ),
         ),
         const SizedBox(height: 8),
         Container(
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
             color: pal.surfaceLight,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(color: pal.border),
           ),
           child: Row(
             children: [
               _themeOption(
-                  context, ref, 'system', tr.themeSystem, prefs.themeMode),
+                context,
+                ref,
+                'system',
+                tr.themeSystem,
+                Icons.brightness_auto_rounded,
+                prefs.themeMode,
+              ),
               _themeOption(
-                  context, ref, 'dark', tr.themeDark, prefs.themeMode),
+                context,
+                ref,
+                'dark',
+                tr.themeDark,
+                Icons.dark_mode_rounded,
+                prefs.themeMode,
+              ),
               _themeOption(
-                  context, ref, 'light', tr.themeLight, prefs.themeMode),
+                context,
+                ref,
+                'light',
+                tr.themeLight,
+                Icons.light_mode_rounded,
+                prefs.themeMode,
+              ),
             ],
           ),
         ),
@@ -98,8 +125,10 @@ class SettingsAppearanceCard extends ConsumerWidget {
               leading: _badge(pal, 'EN'),
             ),
           ],
-          onChanged: (v) =>
-              ref.read(userPrefsProvider.notifier).setLanguageImmediate(v),
+          onChanged: (v) {
+            HapticFeedback.selectionClick();
+            ref.read(userPrefsProvider.notifier).setLanguageImmediate(v);
+          },
         ),
         const SizedBox(height: 10),
         AppDropdownField<String>(
@@ -131,36 +160,172 @@ class SettingsAppearanceCard extends ConsumerWidget {
               leading: _badge(pal, 'RM'),
             ),
           ],
-          onChanged: (v) =>
-              ref.read(userPrefsProvider.notifier).setCurrencyImmediate(v),
+          onChanged: (v) {
+            HapticFeedback.selectionClick();
+            ref.read(userPrefsProvider.notifier).setCurrencyImmediate(v);
+          },
         ),
-        const SizedBox(height: 12),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(13),
+          decoration: BoxDecoration(
+            color: pal.surfaceLight,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isOjolMode
+                  ? pal.primary.withValues(alpha: 0.45)
+                  : pal.border,
+            ),
+          ),
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(tr.ojolToggleTitle,
-                      style: TextStyle(
-                          color: pal.textPrimary,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700)),
-                  Text(tr.ojolToggleSub,
-                      style:
-                          TextStyle(color: pal.textSecondary, fontSize: 11)),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          tr.ojolToggleTitle,
+                          style: TextStyle(
+                            color: pal.textPrimary,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          tr.ojolToggleSub,
+                          style: TextStyle(
+                            color: pal.textSecondary,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Switch(
+                    activeThumbColor: pal.primary,
+                    value: isOjolMode,
+                    onChanged: (v) {
+                      HapticFeedback.selectionClick();
+                      onOjolChanged(v);
+                    },
+                  ),
                 ],
               ),
-            ),
-            Switch(
-              activeThumbColor: pal.primary,
-              value: isOjolMode,
-              onChanged: onOjolChanged,
-            ),
-          ],
+              if (isOjolMode) ...[
+                Divider(color: pal.border, height: 18),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    tr.isEn
+                        ? 'INCOME & CYCLE PROFILE'
+                        : 'PROFIL PENGHASILAN & SIKLUS',
+                    style: TextStyle(
+                      color: pal.primary,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    _incomeModeChip(
+                      pal: pal,
+                      active: !prefs.isFullTimeOjol,
+                      title: tr.isEn
+                          ? 'Hybrid (Salary + Ojol)'
+                          : 'Hybrid (Gaji + Ojol)',
+                      subtitle: tr.isEn
+                          ? 'Follows payday cycle'
+                          : 'Ikut siklus tgl gajian',
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        ref
+                            .read(userPrefsProvider.notifier)
+                            .setFullTimeOjol(false);
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                    _incomeModeChip(
+                      pal: pal,
+                      active: prefs.isFullTimeOjol,
+                      title: tr.isEn ? 'Full-Time Ojol' : 'Full Ojol Harian',
+                      subtitle: tr.isEn
+                          ? 'Calendar month (1–31)'
+                          : 'Tanpa tgl gajian tetap',
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        ref
+                            .read(userPrefsProvider.notifier)
+                            .setFullTimeOjol(true);
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
         ),
       ],
+    );
+  }
+
+  Widget _incomeModeChip({
+    required AppPalette pal,
+    required bool active,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: active
+                ? pal.primary.withValues(alpha: 0.16)
+                : pal.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: active ? pal.primary : pal.border,
+              width: active ? 1.3 : 1.0,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: active ? pal.primary : pal.textPrimary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: pal.textSecondary,
+                  fontSize: 9.5,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -169,28 +334,48 @@ class SettingsAppearanceCard extends ConsumerWidget {
     WidgetRef ref,
     String value,
     String label,
+    IconData icon,
     String current,
   ) {
     final pal = context.colors;
     final active = value == current;
     return Expanded(
       child: InkWell(
-        onTap: () => ref.read(userPrefsProvider.notifier).setThemeMode(value),
-        borderRadius: BorderRadius.circular(9),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 9),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          ref.read(userPrefsProvider.notifier).setThemeMode(value);
+        },
+        borderRadius: BorderRadius.circular(10),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
           decoration: BoxDecoration(
             color: active ? pal.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(9),
+            borderRadius: BorderRadius.circular(10),
           ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              color: active ? const Color(0xFF090D16) : pal.textSecondary,
-            ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 13,
+                color: active ? const Color(0xFF090D16) : pal.textSecondary,
+              ),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color:
+                        active ? const Color(0xFF090D16) : pal.textSecondary,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

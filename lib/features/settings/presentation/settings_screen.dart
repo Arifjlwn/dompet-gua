@@ -1,9 +1,11 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/offline_sync_provider.dart';
 import '../../../core/providers/user_prefs_provider.dart';
+import '../../../core/utils/cycle_date_helper.dart';
 import '../../admin/presentation/admin_dashboard_screen.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../installments/providers/installment_provider.dart';
@@ -62,6 +64,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _handleSave(AppSettingsModel current) async {
+    HapticFeedback.mediumImpact();
     setState(() {
       _saving = true;
       _statusMsg = null;
@@ -148,9 +151,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _initialized = true;
     }
 
-    final limitDate = DateTime.now().add(const Duration(days: 30));
-    final monthlyInstallment = installments
-        .where((e) => e.status == 'unpaid' && e.dueDate.isBefore(limitDate))
+    final previewPayday =
+        (int.tryParse(_paydayCtrl.text.trim()) ?? s.paydayDate).clamp(1, 31);
+    final isFullOjol = _isOjolMode && prefs.isFullTimeOjol;
+
+    final cycleInstallment = installments
+        .where((e) =>
+            e.status == 'unpaid' &&
+            CycleDateHelper.isInCycle(
+              e.dueDate,
+              payday: previewPayday,
+              isCalendarMonth: isFullOjol,
+            ))
         .fold<int>(0, (sum, e) => sum + e.amountDue);
 
     final authUser = ref.read(authRepositoryProvider).currentUser;
@@ -170,7 +182,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 430),
           child: ListView(
-            padding: EdgeInsets.fromLTRB(16, 6, 16, 40 + bottomInset),
+            padding: EdgeInsets.fromLTRB(16, 6, 16, 44 + bottomInset),
             children: [
               AccountSyncCard(
                 isGuestMode: prefs.isGuestMode,
@@ -245,7 +257,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 emailsCtrl: _emailsCtrl,
                 weeklyDivider: _divider,
                 isOjolMode: _isOjolMode,
-                monthlyInstallment: monthlyInstallment,
+                monthlyInstallment: cycleInstallment,
                 saving: _saving,
                 onChanged: () => setState(() {}),
                 onDividerChanged: (v) => setState(() => _divider = v),
@@ -255,21 +267,35 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const SizedBox(height: 14),
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(13),
                   decoration: BoxDecoration(
                     color: (_isError ? pal.danger : pal.primary)
                         .withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                     border:
                         Border.all(color: _isError ? pal.danger : pal.primary),
                   ),
-                  child: Text(
-                    _statusMsg!,
-                    style: TextStyle(
-                      color: _isError ? pal.danger : pal.primary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        _isError
+                            ? Icons.error_outline_rounded
+                            : Icons.check_circle_rounded,
+                        size: 18,
+                        color: _isError ? pal.danger : pal.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _statusMsg!,
+                          style: TextStyle(
+                            color: _isError ? pal.danger : pal.primary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
