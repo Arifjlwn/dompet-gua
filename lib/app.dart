@@ -16,6 +16,7 @@ import 'core/theme/app_theme.dart';
 import 'core/utils/cycle_date_helper.dart';
 import 'core/widgets/app_svg_icon.dart';
 import 'core/widgets/dompet_gua_logo.dart';
+import 'core/widgets/branded_splash_screen.dart';
 import 'features/analytics/presentation/analytics_screen.dart';
 import 'features/auth/presentation/maintenance_screen.dart';
 import 'features/auth/presentation/onboarding_setup_screen.dart';
@@ -185,6 +186,7 @@ class _RootNavigationGateState extends ConsumerState<_RootNavigationGate>
   RealtimeChannel? _deviceGuardChannel;
   DateTime? _pausedAt;
   bool _adminBypassToLogin = false;
+  bool _splashAnimDone = false;
 
   @override
   void initState() {
@@ -248,11 +250,6 @@ class _RootNavigationGateState extends ConsumerState<_RootNavigationGate>
     final prefs = ref.watch(userPrefsProvider);
     final pinState = ref.watch(pinLockProvider);
     final sysStatus = ref.watch(systemStatusProvider).valueOrNull;
-
-    if (!prefs.loaded || !pinState.loaded) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
-
     final sessionAsync = ref.watch(authSessionProvider);
     final session = sessionAsync.valueOrNull;
     final currentUserId = session?.user.id;
@@ -274,32 +271,47 @@ class _RootNavigationGateState extends ConsumerState<_RootNavigationGate>
       _detachDeviceWatcher();
     }
 
-    if (sysStatus != null && sysStatus.isMaintenance && !prefs.isAdmin) {
-      if (_adminBypassToLogin && session == null) {
-        return const WelcomeAuthScreen();
-      }
-      return MaintenanceScreen(
-        status: sysStatus,
-        onAdminLoginTap: session == null
-            ? () => setState(() => _adminBypassToLogin = true)
-            : null,
+    final isBooting = !_splashAnimDone ||
+        !prefs.loaded ||
+        !pinState.loaded ||
+        (session == null && !prefs.isGuestMode && sessionAsync.isLoading);
+
+    late final Widget targetScreen;
+    if (isBooting) {
+      targetScreen = BrandedSplashScreen(
+        key: const ValueKey('branded_splash'),
+        onCompleted: () {
+          if (mounted && !_splashAnimDone) {
+            setState(() => _splashAnimDone = true);
+          }
+        },
       );
-    }
-
-    if (session == null && !prefs.isGuestMode) {
-      if (sessionAsync.isLoading) {
-        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    } else if (sysStatus != null && sysStatus.isMaintenance && !prefs.isAdmin) {
+      if (_adminBypassToLogin && session == null) {
+        targetScreen = const WelcomeAuthScreen(key: ValueKey('welcome_admin'));
+      } else {
+        targetScreen = MaintenanceScreen(
+          key: const ValueKey('maintenance'),
+          status: sysStatus,
+          onAdminLoginTap: session == null
+              ? () => setState(() => _adminBypassToLogin = true)
+              : null,
+        );
       }
-      return const WelcomeAuthScreen();
+    } else if (session == null && !prefs.isGuestMode) {
+      targetScreen = const WelcomeAuthScreen(key: ValueKey('welcome'));
+    } else if (!prefs.isSetupDone) {
+      targetScreen = const OnboardingSetupScreen(key: ValueKey('onboarding'));
+    } else {
+      targetScreen = (pinState.isPinEnabled && !pinState.isUnlocked)
+          ? const PinLockScreen(key: ValueKey('pin_lock'))
+          : const MainShell(key: ValueKey('main_shell'));
     }
 
-    if (!prefs.isSetupDone) {
-      return const OnboardingSetupScreen();
-    }
-
-    return (pinState.isPinEnabled && !pinState.isUnlocked)
-        ? const PinLockScreen()
-        : const MainShell();
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 320),
+      child: targetScreen,
+    );
   }
 }
 
