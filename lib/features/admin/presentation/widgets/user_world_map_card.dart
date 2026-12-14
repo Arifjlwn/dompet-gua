@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -13,7 +14,13 @@ class UserWorldMapCard extends ConsumerStatefulWidget {
 }
 
 class _UserWorldMapCardState extends ConsumerState<UserWorldMapCard> {
-  double _zoom = 1.0;
+  static const double _defaultLat = -2.2;
+  static const double _defaultLng = 117.5;
+  static const int _defaultZoom = 4;
+
+  double _centerLat = _defaultLat;
+  double _centerLng = _defaultLng;
+  int _zoom = _defaultZoom;
 
   ({double lat, double lng}) _coordsForUser(AdminUserModel u, int index) {
     final city = u.city.toLowerCase();
@@ -59,9 +66,44 @@ class _UserWorldMapCardState extends ConsumerState<UserWorldMapCard> {
       lng = 101.6869;
     }
 
-    final dLat = ((index % 5) - 2) * 0.18;
-    final dLng = ((index % 3) - 1) * 0.18;
+    final dLat = ((index % 5) - 2) * 0.14;
+    final dLng = ((index % 3) - 1) * 0.14;
     return (lat: lat + dLat, lng: lng + dLng);
+  }
+
+  double _lngToTileX(double lng, int z) => ((lng + 180.0) / 360.0) * (1 << z);
+
+  double _latToTileY(double lat, int z) {
+    final rad = lat.clamp(-85.0511, 85.0511) * math.pi / 180.0;
+    return (1.0 -
+            (math.log(math.tan(rad) + (1.0 / math.cos(rad))) / math.pi)) *
+        0.5 *
+        (1 << z);
+  }
+
+  double _tileXToLng(double tx, int z) => (tx / (1 << z)) * 360.0 - 180.0;
+
+  double _tileYToLat(double ty, int z) {
+    final n = math.pi - (2.0 * math.pi * ty) / (1 << z);
+    final expN = math.exp(n);
+    final expNegN = math.exp(-n);
+    final sinhN = (expN - expNegN) * 0.5;
+    return (180.0 / math.pi) * math.atan(sinhN);
+  }
+
+  String _esriBaseUrl(bool isDark, int z, int x, int y) {
+    final n = 1 << z;
+    final wx = ((x % n) + n) % n;
+    final service = isDark
+        ? 'Canvas/World_Dark_Gray_Base'
+        : 'World_Topo_Map';
+    return 'https://server.arcgisonline.com/ArcGIS/rest/services/$service/MapServer/tile/$z/$y/$wx';
+  }
+
+  String _esriLabelUrl(int z, int x, int y) {
+    final n = 1 << z;
+    final wx = ((x % n) + n) % n;
+    return 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/$z/$y/$wx';
   }
 
   @override
@@ -77,16 +119,6 @@ class _UserWorldMapCardState extends ConsumerState<UserWorldMapCard> {
     }
     final sortedRegions = regionCounts.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
-
-    final pins = List.generate(users.length, (i) {
-      final u = users[i];
-      final c = _coordsForUser(u, i);
-      return _UserPin(
-        label: u.city.isNotEmpty ? u.city : u.fullName,
-        lat: c.lat,
-        lng: c.lng,
-      );
-    });
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -137,86 +169,206 @@ class _UserWorldMapCardState extends ConsumerState<UserWorldMapCard> {
           ),
           const SizedBox(height: 12),
           SizedBox(
-            height: 210,
+            height: 220,
             width: double.infinity,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(16),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: pal.isDark
-                      ? const Color(0xFF070B12)
-                      : const Color(0xFFEEF3F9),
-                  border: Border.all(color: pal.border),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: Transform.scale(
-                        scale: _zoom,
-                        child: CustomPaint(
-                          painter: _ArchipelagoMapPainter(
-                            pins: pins,
-                            accentColor: pal.primary,
-                            landColor: pal.isDark
-                                ? const Color(0xFF162033)
-                                : const Color(0xFFD5E1F0),
-                            landBorderColor: pal.isDark
-                                ? const Color(0xFF263654)
-                                : const Color(0xFFB5C7DF),
-                            gridColor: pal.isDark
-                                ? Colors.white.withValues(alpha: 0.04)
-                                : Colors.black.withValues(alpha: 0.05),
-                            labelColor: pal.textPrimary,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  const tileSize = 256.0;
+                  final w = constraints.maxWidth;
+                  final h = constraints.maxHeight;
+                  final maxTiles = 1 << _zoom;
+
+                  final cx = _lngToTileX(_centerLng, _zoom) * tileSize;
+                  final cy = _latToTileY(_centerLat, _zoom) * tileSize;
+                  final leftPx = cx - (w * 0.5);
+                  final topPx = cy - (h * 0.5);
+
+                  final minTx = (leftPx / tileSize).floor();
+                  final maxTx = ((leftPx + w) / tileSize).floor();
+                  final minTy = (topPx / tileSize).floor();
+                  final maxTy = ((topPx + h) / tileSize).floor();
+
+                  final tiles = <Widget>[];
+                  for (int ty = minTy; ty <= maxTy; ty++) {
+                    if (ty < 0 || ty >= maxTiles) continue;
+                    for (int tx = minTx; tx <= maxTx; tx++) {
+                      final dx = tx * tileSize - leftPx;
+                      final dy = ty * tileSize - topPx;
+                      tiles.add(
+                        Positioned(
+                          left: dx,
+                          top: dy,
+                          width: tileSize,
+                          height: tileSize,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Image.network(
+                                _esriBaseUrl(pal.isDark, _zoom, tx, ty),
+                                fit: BoxFit.fill,
+                                gaplessPlayback: true,
+                                errorBuilder: (_, __, ___) => const SizedBox(),
+                              ),
+                              if (pal.isDark)
+                                Image.network(
+                                  _esriLabelUrl(_zoom, tx, ty),
+                                  fit: BoxFit.fill,
+                                  gaplessPlayback: true,
+                                  errorBuilder: (_, __, ___) =>
+                                      const SizedBox(),
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }
+                  }
+
+                  final markers = <Widget>[];
+                  for (int i = 0; i < users.length; i++) {
+                    final u = users[i];
+                    final c = _coordsForUser(u, i);
+                    final px = _lngToTileX(c.lng, _zoom) * tileSize - leftPx;
+                    final py = _latToTileY(c.lat, _zoom) * tileSize - topPx;
+                    if (px < -24 || px > w + 24 || py < -24 || py > h + 24) {
+                      continue;
+                    }
+                    markers.add(
+                      Positioned(
+                        left: px - 16,
+                        top: py - 16,
+                        child: Tooltip(
+                          message: '${u.fullName} • ${u.city}',
+                          child: Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: pal.primary.withValues(alpha: 0.24),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: pal.primary,
+                                width: 1.6,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: pal.primary.withValues(alpha: 0.45),
+                                  blurRadius: 10,
+                                ),
+                              ],
+                            ),
+                            alignment: Alignment.center,
+                            child: Container(
+                              width: 9,
+                              height: 9,
+                              decoration: BoxDecoration(
+                                color: pal.primary,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    Positioned(
-                      left: 10,
-                      bottom: 10,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: pal.surface.withValues(alpha: 0.88),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: pal.border),
-                        ),
-                        child: Text(
-                          'ID • SEA LIVE NODES (${users.length})',
-                          style: TextStyle(
-                            color: pal.textSecondary,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.6,
-                          ),
-                        ),
+                    );
+                  }
+
+                  return GestureDetector(
+                    onPanUpdate: (details) {
+                      setState(() {
+                        final nextCx = cx - details.delta.dx;
+                        final nextCy = cy - details.delta.dy;
+                        _centerLng = _tileXToLng(nextCx / tileSize, _zoom)
+                            .clamp(-175.0, 175.0);
+                        _centerLat = _tileYToLat(nextCy / tileSize, _zoom)
+                            .clamp(-75.0, 75.0);
+                      });
+                    },
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: pal.isDark
+                            ? const Color(0xFF141820)
+                            : const Color(0xFFE5ECF4),
+                        border: Border.all(color: pal.border),
+                        borderRadius: BorderRadius.circular(16),
                       ),
-                    ),
-                    Positioned(
-                      right: 8,
-                      bottom: 8,
-                      child: Column(
+                      child: Stack(
                         children: [
-                          _mapBtn(pal, Icons.my_location_rounded, () {
-                            setState(() => _zoom = 1.0);
-                          }),
-                          const SizedBox(height: 6),
-                          _mapBtn(pal, Icons.add_rounded, () {
-                            setState(
-                                () => _zoom = (_zoom + 0.35).clamp(1.0, 2.4));
-                          }),
-                          const SizedBox(height: 6),
-                          _mapBtn(pal, Icons.remove_rounded, () {
-                            setState(
-                                () => _zoom = (_zoom - 0.35).clamp(1.0, 2.4));
-                          }),
+                          Positioned.fill(
+                            child: CustomPaint(
+                              painter: _MapGridPainter(isDark: pal.isDark),
+                            ),
+                          ),
+                          ...tiles,
+                          ...markers,
+                          Positioned(
+                            left: 10,
+                            bottom: 10,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: pal.surface.withValues(alpha: 0.90),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: pal.border),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 6,
+                                    height: 6,
+                                    decoration: BoxDecoration(
+                                      color: pal.primary,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    'ESRI GIS • Z$_zoom',
+                                    style: TextStyle(
+                                      color: pal.textSecondary,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.5,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            right: 8,
+                            bottom: 8,
+                            child: Column(
+                              children: [
+                                _mapBtn(pal, Icons.my_location_rounded, () {
+                                  setState(() {
+                                    _centerLat = _defaultLat;
+                                    _centerLng = _defaultLng;
+                                    _zoom = _defaultZoom;
+                                  });
+                                }),
+                                const SizedBox(height: 6),
+                                _mapBtn(pal, Icons.add_rounded, () {
+                                  setState(
+                                      () => _zoom = (_zoom + 1).clamp(3, 8));
+                                }),
+                                const SizedBox(height: 6),
+                                _mapBtn(pal, Icons.remove_rounded, () {
+                                  setState(
+                                      () => _zoom = (_zoom - 1).clamp(3, 8));
+                                }),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                  ],
-                ),
+                  );
+                },
               ),
             ),
           ),
@@ -240,18 +392,20 @@ class _UserWorldMapCardState extends ConsumerState<UserWorldMapCard> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                                color: pal.textPrimary,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700),
+                              color: pal.textPrimary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Text(
                           '${e.value} ${tr.usersUnit} (${(ratio * 100).toStringAsFixed(0)}%)',
                           style: TextStyle(
-                              color: pal.primary,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800),
+                            color: pal.primary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ],
                     ),
@@ -292,126 +446,25 @@ class _UserWorldMapCardState extends ConsumerState<UserWorldMapCard> {
   }
 }
 
-class _UserPin {
-  final String label;
-  final double lat;
-  final double lng;
-  const _UserPin({required this.label, required this.lat, required this.lng});
-}
-
-class _ArchipelagoMapPainter extends CustomPainter {
-  final List<_UserPin> pins;
-  final Color accentColor;
-  final Color landColor;
-  final Color landBorderColor;
-  final Color gridColor;
-  final Color labelColor;
-
-  const _ArchipelagoMapPainter({
-    required this.pins,
-    required this.accentColor,
-    required this.landColor,
-    required this.landBorderColor,
-    required this.gridColor,
-    required this.labelColor,
-  });
-
-  Offset _project(double lat, double lng, Size size) {
-    final x = ((lng - 94.0) / 48.0).clamp(0.04, 0.96) * size.width;
-    final y = ((8.0 - lat) / 20.0).clamp(0.06, 0.94) * size.height;
-    return Offset(x, y);
-  }
+class _MapGridPainter extends CustomPainter {
+  final bool isDark;
+  const _MapGridPainter({required this.isDark});
 
   @override
   void paint(Canvas canvas, Size size) {
-    final gridPaint = Paint()
-      ..color = gridColor
+    final p = Paint()
+      ..color = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.04)
       ..strokeWidth = 1;
-
-    for (int i = 1; i < 6; i++) {
-      final y = size.height * (i / 6);
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+    const step = 32.0;
+    for (double x = 0; x < size.width; x += step) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), p);
     }
-    for (int i = 1; i < 8; i++) {
-      final x = size.width * (i / 8);
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
-    }
-
-    final landFill = Paint()
-      ..color = landColor
-      ..style = PaintingStyle.fill;
-    final landStroke = Paint()
-      ..color = landBorderColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.1;
-
-    const islands = <List<(double, double)>>[
-      // Malay Peninsula & Singapore
-      [(6.5, 100.2), (4.2, 103.4), (1.3, 103.8), (2.2, 102.2), (5.4, 100.3)],
-      // Sumatra
-      [(5.5, 95.3), (3.6, 98.8), (-0.8, 103.5), (-5.9, 105.8), (-4.2, 102.2), (1.5, 98.5)],
-      // Java
-      [(-5.9, 105.3), (-6.2, 107.2), (-6.9, 110.5), (-7.3, 112.9), (-8.5, 114.4), (-8.2, 111.0), (-7.4, 107.5), (-6.8, 105.4)],
-      // Kalimantan
-      [(1.5, 108.9), (4.1, 117.6), (1.0, 118.9), (-3.5, 116.2), (-3.4, 111.5), (-1.2, 109.3)],
-      // Sulawesi
-      [(1.4, 125.1), (-0.8, 123.2), (-3.8, 122.4), (-5.5, 120.2), (-5.1, 119.4), (-1.8, 119.3), (0.9, 120.8)],
-      // Bali & Nusa Tenggara
-      [(-8.2, 114.6), (-8.5, 116.5), (-8.7, 118.8), (-8.6, 122.5), (-10.1, 123.6), (-9.6, 120.0), (-8.8, 115.2)],
-      // Maluku
-      [(1.8, 127.8), (-0.5, 128.1), (-3.6, 130.5), (-3.7, 128.1), (-1.5, 127.4)],
-      // Papua
-      [(-0.9, 131.2), (-1.5, 134.2), (-2.6, 140.8), (-8.8, 140.9), (-7.5, 138.2), (-4.5, 135.0), (-2.5, 132.2)],
-    ];
-
-    for (final poly in islands) {
-      final path = Path();
-      for (int i = 0; i < poly.length; i++) {
-        final pt = _project(poly[i].$1, poly[i].$2, size);
-        if (i == 0) {
-          path.moveTo(pt.dx, pt.dy);
-        } else {
-          path.lineTo(pt.dx, pt.dy);
-        }
-      }
-      path.close();
-      canvas.drawPath(path, landFill);
-      canvas.drawPath(path, landStroke);
-    }
-
-    final haloPaint = Paint()..color = accentColor.withValues(alpha: 0.24);
-    final ringPaint = Paint()
-      ..color = accentColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4;
-    final corePaint = Paint()..color = accentColor;
-
-    final drawnLabels = <String>{};
-    for (final pin in pins) {
-      final pos = _project(pin.lat, pin.lng, size);
-      canvas.drawCircle(pos, 11, haloPaint);
-      canvas.drawCircle(pos, 6.5, ringPaint);
-      canvas.drawCircle(pos, 3.2, corePaint);
-
-      if (drawnLabels.add(pin.label)) {
-        final tp = TextPainter(
-          text: TextSpan(
-            text: pin.label,
-            style: TextStyle(
-              color: labelColor,
-              fontSize: 9.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout(maxWidth: 90);
-        final dx = (pos.dx + 9).clamp(6.0, size.width - tp.width - 6.0);
-        final dy = (pos.dy - tp.height / 2).clamp(4.0, size.height - tp.height - 4.0);
-        tp.paint(canvas, Offset(dx, dy));
-      }
+    for (double y = 0; y < size.height; y += step) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), p);
     }
   }
 
   @override
-  bool shouldRepaint(covariant _ArchipelagoMapPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _MapGridPainter oldDelegate) =>
+      oldDelegate.isDark != isDark;
 }

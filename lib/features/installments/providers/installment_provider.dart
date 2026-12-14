@@ -18,6 +18,8 @@ final installmentsProvider =
 );
 
 class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
+  static const int _maxSafeMoney = 90000000000000;
+
   void _rescheduleNotifications(ScheduleList schedules) {
     final daysBefore =
         ref.read(settingsProvider).valueOrNull?.reminderDaysBefore ?? 3;
@@ -124,7 +126,8 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
 
     if (creditLimitWallet != null && (limitUsedAmount ?? disbursedAmount) > 0) {
       final used = limitUsedAmount ?? disbursedAmount;
-      final nextLimit = (creditLimitWallet.balance - used).clamp(0, 1 << 60);
+      final nextLimit =
+          (creditLimitWallet.balance - used).clamp(0, _maxSafeMoney);
       await ref
           .read(walletsProvider.notifier)
           .adjustBalance(creditLimitWallet.id, nextLimit);
@@ -170,10 +173,11 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
     }
 
     if (restoreCreditWallet != null) {
-      final maxLim = restoreCreditWallet.effectiveMaxLimit;
+      final maxLim = restoreCreditWallet.creditLimit;
       final nextLimit = maxLim > 0
           ? (restoreCreditWallet.balance + totalAmount).clamp(0, maxLim)
-          : (restoreCreditWallet.balance + totalAmount);
+          : (restoreCreditWallet.balance + totalAmount)
+              .clamp(0, _maxSafeMoney);
       await ref
           .read(walletsProvider.notifier)
           .adjustBalance(restoreCreditWallet.id, nextLimit);
@@ -185,12 +189,68 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
+  /// Dipanggil otomatis saat transaksi [Pinjaman Cair] dihapus dari riwayat transaksi.
+  Future<void> removeContractByTitle(String cleanContractTitle) async {
+    final repo = ref.read(installmentRepositoryProvider);
+    final current = state.valueOrNull ?? await repo.readCachedSchedules();
+    final targetLower = cleanContractTitle.trim().toLowerCase();
+
+    final matches = current
+        .where((s) => s.contractTitle.trim().toLowerCase() == targetLower)
+        .toList();
+    if (matches.isEmpty) return;
+
+    final contractIdToRemove = matches.last.contractId;
+    await repo.deleteContract(contractIdToRemove);
+    final updated = await repo.readCachedSchedules();
+    state = AsyncData(updated);
+    _rescheduleNotifications(updated);
+    ref.read(offlineSyncProvider.notifier).refreshCount();
+  }
+
+  /// Menghapus kontrak cicilan sekaligus menghapus transaksi pencairan terkait & memulihkan limit.
   Future<void> removeContract(String contractId) async {
     final repo = ref.read(installmentRepositoryProvider);
+    final current = state.valueOrNull ?? await repo.readCachedSchedules();
+    final contractItems =
+        current.where((s) => s.contractId == contractId).toList();
+
     await repo.deleteContract(contractId);
     final updated = await repo.readCachedSchedules();
     state = AsyncData(updated);
     _rescheduleNotifications(updated);
+
+    if (contractItems.isNotEmpty) {
+      final first = contractItems.first;
+      final refundedDisbursement = await ref
+          .read(transactionsProvider.notifier)
+          .removeDisbursementByContractTitle(first.contractTitle);
+
+      if (refundedDisbursement > 0) {
+        final wallets = ref.read(walletsProvider).valueOrNull ?? [];
+        final pLower = first.providerName.trim().toLowerCase();
+        final tLower = first.contractTitle.trim().toLowerCase();
+        final creditWallet = wallets.where((w) {
+          if (!w.isCredit) return false;
+          final wLower = w.name.trim().toLowerCase();
+          return wLower == pLower ||
+              tLower.startsWith(wLower) ||
+              pLower.contains(wLower);
+        }).firstOrNull;
+
+        if (creditWallet != null) {
+          final maxLim = creditWallet.creditLimit;
+          final nextLimit = maxLim > 0
+              ? (creditWallet.balance + refundedDisbursement).clamp(0, maxLim)
+              : (creditWallet.balance + refundedDisbursement)
+                  .clamp(0, _maxSafeMoney);
+          await ref
+              .read(walletsProvider.notifier)
+              .adjustBalance(creditWallet.id, nextLimit);
+        }
+      }
+    }
+
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 }

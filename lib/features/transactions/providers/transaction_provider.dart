@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/offline_sync_provider.dart';
 import '../../../core/services/offline_sync_service.dart';
+import '../../installments/providers/installment_provider.dart';
 import '../../wallets/models/wallet_model.dart';
 import '../../wallets/providers/wallet_provider.dart';
 import '../models/transaction_model.dart';
@@ -14,6 +15,8 @@ final transactionsProvider =
 );
 
 class TransactionsNotifier extends AsyncNotifier<List<TransactionModel>> {
+  static const int _maxSafeMoney = 90000000000000;
+
   @override
   Future<List<TransactionModel>> build() async {
     final repo = ref.read(transactionRepositoryProvider);
@@ -148,6 +151,40 @@ class TransactionsNotifier extends AsyncNotifier<List<TransactionModel>> {
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
+  /// Dipanggil otomatis saat kontrak pinjaman dihapus dari menu Cicilan.
+  Future<int> removeDisbursementByContractTitle(
+      String cleanContractTitle) async {
+    final repo = ref.read(transactionRepositoryProvider);
+    final allTx = state.valueOrNull ?? await repo.readCachedTransactions();
+    final expectedNote =
+        '[pinjaman cair] ${cleanContractTitle.trim().toLowerCase()}';
+
+    final matched = allTx
+        .where(
+          (t) =>
+              t.type == 'income' &&
+              t.note.trim().toLowerCase() == expectedNote,
+        )
+        .firstOrNull;
+    if (matched == null) return 0;
+
+    await repo.deleteTransaction(matched.id);
+
+    final wallets = ref.read(walletsProvider).valueOrNull ?? [];
+    final targetWallet =
+        wallets.where((w) => w.id == matched.walletId).firstOrNull;
+    if (targetWallet != null) {
+      final nextBal =
+          (targetWallet.balance - matched.amount).clamp(0, _maxSafeMoney);
+      await ref
+          .read(walletsProvider.notifier)
+          .adjustBalance(targetWallet.id, nextBal);
+    }
+
+    state = AsyncData(await repo.readCachedTransactions());
+    return matched.amount;
+  }
+
   Future<void> deleteTransaction(
     TransactionModel tx,
     int currentWalletBalance,
@@ -155,9 +192,41 @@ class TransactionsNotifier extends AsyncNotifier<List<TransactionModel>> {
     final repo = ref.read(transactionRepositoryProvider);
     await repo.deleteTransaction(tx.id);
     final refundDelta = tx.type == 'expense' ? tx.amount : -tx.amount;
-    await ref
-        .read(walletsProvider.notifier)
-        .adjustBalance(tx.walletId, currentWalletBalance + refundDelta);
+    await ref.read(walletsProvider.notifier).adjustBalance(
+          tx.walletId,
+          (currentWalletBalance + refundDelta).clamp(0, _maxSafeMoney),
+        );
+
+    final trimmedNote = tx.note.trim();
+    if (trimmedNote.startsWith('[Pinjaman Cair]')) {
+      final cleanTitle =
+          trimmedNote.replaceFirst('[Pinjaman Cair]', '').trim();
+
+      await ref
+          .read(installmentsProvider.notifier)
+          .removeContractByTitle(cleanTitle);
+
+      final wallets = ref.read(walletsProvider).valueOrNull ?? [];
+      final tLower = cleanTitle.toLowerCase();
+      final creditWallet = wallets.where((w) {
+        if (!w.isCredit) return false;
+        final wLower = w.name.trim().toLowerCase();
+        return tLower == wLower ||
+            tLower.startsWith(wLower) ||
+            tLower.contains(wLower);
+      }).firstOrNull;
+
+      if (creditWallet != null) {
+        final maxLim = creditWallet.creditLimit;
+        final restored = maxLim > 0
+            ? (creditWallet.balance + tx.amount).clamp(0, maxLim)
+            : (creditWallet.balance + tx.amount).clamp(0, _maxSafeMoney);
+        await ref
+            .read(walletsProvider.notifier)
+            .adjustBalance(creditWallet.id, restored);
+      }
+    }
+
     state = AsyncData(await repo.readCachedTransactions());
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }

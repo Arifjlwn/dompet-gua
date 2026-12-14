@@ -24,6 +24,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
   final _subNoteCtrl = TextEditingController();
   final _amountCtrl = TextEditingController();
   final _disbursedCtrl = TextEditingController();
+  final _netReceivedCtrl = TextEditingController();
   final _tenorCtrl = TextEditingController(text: '3');
   final _dueDayCtrl = TextEditingController(text: '29');
   final _startNoCtrl = TextEditingController(text: '2');
@@ -50,6 +51,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
     super.initState();
     _amountCtrl.addListener(_onInputChanged);
     _disbursedCtrl.addListener(_onInputChanged);
+    _netReceivedCtrl.addListener(_onInputChanged);
     _tenorCtrl.addListener(_onInputChanged);
     _dueDayCtrl.addListener(_onInputChanged);
     _startNoCtrl.addListener(_onOngoingChanged);
@@ -97,6 +99,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
   void dispose() {
     _amountCtrl.removeListener(_onInputChanged);
     _disbursedCtrl.removeListener(_onInputChanged);
+    _netReceivedCtrl.removeListener(_onInputChanged);
     _tenorCtrl.removeListener(_onInputChanged);
     _dueDayCtrl.removeListener(_onInputChanged);
     _startNoCtrl.removeListener(_onOngoingChanged);
@@ -105,6 +108,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
     _subNoteCtrl.dispose();
     _amountCtrl.dispose();
     _disbursedCtrl.dispose();
+    _netReceivedCtrl.dispose();
     _tenorCtrl.dispose();
     _dueDayCtrl.dispose();
     _startNoCtrl.dispose();
@@ -154,6 +158,19 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
     return List<int>.filled(count, monthly);
   }
 
+  int get _resolvedPrincipal =>
+      ThousandsSeparatorFormatter.parseNumber(_disbursedCtrl.text);
+
+  int get _resolvedNetReceived {
+    final principal = _resolvedPrincipal;
+    final rawNet =
+        ThousandsSeparatorFormatter.parseNumber(_netReceivedCtrl.text);
+    if (_netReceivedCtrl.text.trim().isEmpty || rawNet <= 0) {
+      return principal;
+    }
+    return rawNet;
+  }
+
   Future<void> _submit() async {
     final providerTitle = _titleCtrl.text.trim();
     final subNote = _subNoteCtrl.text.trim();
@@ -178,9 +195,10 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
     final cashWallets = allWallets.where((w) => !w.isCredit).toList();
     final creditWallets = allWallets.where((w) => w.isCredit).toList();
 
-    final disbursed =
-        ThousandsSeparatorFormatter.parseNumber(_disbursedCtrl.text);
-    if (_isNewDisbursement && (cashWallets.isEmpty || disbursed <= 0)) {
+    final principal = _resolvedPrincipal;
+    final netReceived = _resolvedNetReceived;
+    if (_isNewDisbursement &&
+        (cashWallets.isEmpty || principal <= 0 || netReceived <= 0)) {
       setState(() => _errorMsg = 'Invalid disbursement');
       return;
     }
@@ -210,13 +228,13 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
 
         await ref.read(installmentsProvider.notifier).disburseLoan(
               title: fullTitle,
-              disbursedAmount: disbursed,
+              disbursedAmount: netReceived,
               targetWallet: targetWallet,
               monthlyAmounts: amounts,
               dueDay: dueDay,
               startNextMonth: _startNextMonth,
               creditLimitWallet: creditWallet,
-              limitUsedAmount: disbursed,
+              limitUsedAmount: principal,
             );
       } else {
         await ref.read(installmentsProvider.notifier).addCustomInstallment(
@@ -424,6 +442,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
               const SizedBox(height: 12),
               LoanDisbursementFields(
                 disbursedController: _disbursedCtrl,
+                netReceivedController: _netReceivedCtrl,
                 cashWallets: cashWallets,
                 creditWallets: creditWallets,
                 selectedTargetWalletId: activeTargetId,
@@ -440,6 +459,10 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
             const SizedBox(height: 14),
             InstallmentSchemeSection(
               isOngoing: _isOngoing,
+              isNewDisbursement: _isNewDisbursement,
+              principalAmount: _resolvedPrincipal,
+              netReceivedAmount: _resolvedNetReceived,
+              tenorCount: amounts.length,
               variableMonthly: _variableMonthly,
               startNextMonth: _startNextMonth,
               variableMonths: _variableMonths,

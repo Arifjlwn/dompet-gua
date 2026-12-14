@@ -10,6 +10,10 @@ import 'variable_installment_fields.dart';
 
 class InstallmentSchemeSection extends ConsumerWidget {
   final bool isOngoing;
+  final bool isNewDisbursement;
+  final int principalAmount;
+  final int netReceivedAmount;
+  final int tenorCount;
   final bool variableMonthly;
   final bool startNextMonth;
   final int variableMonths;
@@ -32,6 +36,10 @@ class InstallmentSchemeSection extends ConsumerWidget {
   const InstallmentSchemeSection({
     super.key,
     required this.isOngoing,
+    this.isNewDisbursement = false,
+    this.principalAmount = 0,
+    this.netReceivedAmount = 0,
+    this.tenorCount = 1,
     required this.variableMonthly,
     required this.startNextMonth,
     required this.variableMonths,
@@ -57,6 +65,20 @@ class InstallmentSchemeSection extends ConsumerWidget {
     final pal = context.colors;
     final tr = ref.watch(appStringsProvider);
     final dateFmt = DateFormat('dd MMM yyyy');
+    final monthlyAmt = ThousandsSeparatorFormatter.parseNumber(amountCtrl.text);
+    final isAmountEmpty = monthlyAmt <= 0;
+
+    final showLoanMetrics =
+        isNewDisbursement && principalAmount > 0 && totalCommitment > 0;
+    final safeNet =
+        netReceivedAmount > 0 ? netReceivedAmount : principalAmount;
+    final adminFee = (principalAmount - safeNet).clamp(0, principalAmount);
+    final interestAmount = totalCommitment - principalAmount;
+    final totalCost = totalCommitment - safeNet;
+    final months = tenorCount.clamp(1, 240);
+    final effectiveTotalPct =
+        safeNet > 0 ? (totalCost / safeNet) * 100 : 0.0;
+    final effectiveMonthlyPct = effectiveTotalPct / months;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -103,16 +125,76 @@ class InstallmentSchemeSection extends ConsumerWidget {
             ],
             style: TextStyle(
               color: pal.textPrimary,
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
+              fontSize: 18,
+              fontWeight: FontWeight.w900,
             ),
             decoration: InputDecoration(
               labelText: tr.monthlyBillLabel,
+              labelStyle: TextStyle(
+                color: pal.primary,
+                fontWeight: FontWeight.w800,
+              ),
+              hintText: '0',
+              hintStyle: TextStyle(
+                color: pal.textSecondary.withValues(alpha: 0.45),
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+              ),
+              filled: true,
+              fillColor:
+                  pal.primary.withValues(alpha: isAmountEmpty ? 0.11 : 0.06),
               prefixText: CurrencyFormatter.symbol,
               prefixStyle: TextStyle(
                 color: pal.primary,
-                fontWeight: FontWeight.w800,
-                fontSize: 17,
+                fontWeight: FontWeight.w900,
+                fontSize: 18,
+              ),
+              suffixIcon: isAmountEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: pal.primary.withValues(alpha: 0.20),
+                              borderRadius: BorderRadius.circular(7),
+                              border: Border.all(
+                                color: pal.primary.withValues(alpha: 0.6),
+                              ),
+                            ),
+                            child: Text(
+                              tr.isEn ? 'REQUIRED' : 'WAJIB',
+                              style: TextStyle(
+                                color: pal.primary,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : null,
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(
+                  color:
+                      pal.primary.withValues(alpha: isAmountEmpty ? 0.85 : 0.45),
+                  width: isAmountEmpty ? 1.6 : 1.2,
+                ),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(
+                  color: pal.primary,
+                  width: 2.2,
+                ),
               ),
             ),
           ),
@@ -251,55 +333,168 @@ class InstallmentSchemeSection extends ConsumerWidget {
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: pal.border),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    tr.totalCommitmentHeader,
-                    style: TextStyle(
-                      color: pal.textSecondary,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.8,
-                    ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr.totalCommitmentHeader,
+                        style: TextStyle(
+                          color: pal.textSecondary,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        CurrencyFormatter.format(totalCommitment),
+                        style: TextStyle(
+                          color: pal.primary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    CurrencyFormatter.format(totalCommitment),
-                    style: TextStyle(
-                      color: pal.primary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                    ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        tr.nearestDueHeader,
+                        style: TextStyle(
+                          color: pal.textSecondary,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        dateFmt.format(firstDueDate),
+                        style: TextStyle(
+                          color: pal.textPrimary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    tr.nearestDueHeader,
-                    style: TextStyle(
-                      color: pal.textSecondary,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.8,
+              if (showLoanMetrics) ...[
+                Divider(color: pal.border, height: 18),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      tr.isEn ? 'Net Cash Received' : 'Dana Diterima Bersih',
+                      style: TextStyle(
+                        color: pal.textSecondary,
+                        fontSize: 11,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    dateFmt.format(firstDueDate),
-                    style: TextStyle(
-                      color: pal.textPrimary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
+                    Text(
+                      CurrencyFormatter.format(safeNet),
+                      style: TextStyle(
+                        color: pal.textPrimary,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
+                  ],
+                ),
+                if (adminFee > 0) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        tr.isEn
+                            ? 'Upfront Service Fee'
+                            : 'Biaya Layanan / Admin',
+                        style: TextStyle(
+                          color: pal.textSecondary,
+                          fontSize: 11,
+                        ),
+                      ),
+                      Text(
+                        CurrencyFormatter.format(adminFee),
+                        style: TextStyle(
+                          color: pal.warning,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
-              ),
+                const SizedBox(height: 4),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      tr.isEn ? 'Installment Interest' : 'Bunga Cicilan',
+                      style: TextStyle(
+                        color: pal.textSecondary,
+                        fontSize: 11,
+                      ),
+                    ),
+                    Text(
+                      CurrencyFormatter.format(
+                          interestAmount > 0 ? interestAmount : 0),
+                      style: TextStyle(
+                        color: pal.textPrimary,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: (totalCost > 0 ? pal.warning : pal.primary)
+                        .withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        tr.isEn
+                            ? 'Total Cost & Interest'
+                            : 'Total Biaya & Bunga',
+                        style: TextStyle(
+                          color: totalCost > 0 ? pal.warning : pal.primary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        totalCost > 0
+                            ? '${CurrencyFormatter.format(totalCost)} (${effectiveTotalPct.toStringAsFixed(1)}% • ${effectiveMonthlyPct.toStringAsFixed(2)}%/bln)'
+                            : (tr.isEn ? '0% (No Interest)' : '0% (Tanpa Bunga)'),
+                        style: TextStyle(
+                          color: totalCost > 0 ? pal.warning : pal.primary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
         ),
