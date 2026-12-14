@@ -8,6 +8,7 @@ import '../../../../core/providers/user_prefs_provider.dart';
 import '../../../../core/services/bill_notification_service.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/cycle_date_helper.dart';
+import '../../controllers/settings_controller.dart';
 import '../../models/app_settings_model.dart';
 import 'settings_section_card.dart';
 
@@ -88,6 +89,46 @@ class SettingsBudgetCard extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _handleSendMonthlyReport(
+    BuildContext context,
+    WidgetRef ref,
+    AppPalette pal,
+  ) async {
+    HapticFeedback.lightImpact();
+    try {
+      final msg = await SettingsController(ref).sendMonthlyReportNow();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: pal.surfaceLight,
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            msg,
+            style: TextStyle(
+              color: pal.primary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: pal.danger,
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            e.toString().replaceFirst('Exception: ', ''),
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      );
+    }
   }
 
   @override
@@ -372,6 +413,33 @@ class SettingsBudgetCard extends ConsumerWidget {
               style: TextStyle(color: pal.textPrimary),
               keyboardType: TextInputType.emailAddress,
               decoration: InputDecoration(labelText: tr.reportEmailsLabel),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: pal.secondary,
+                  side: BorderSide(color: pal.secondary.withValues(alpha: 0.45)),
+                  padding: const EdgeInsets.symmetric(vertical: 11),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: saving
+                    ? null
+                    : () => _handleSendMonthlyReport(context, ref, pal),
+                icon: const Icon(Icons.mark_email_read_rounded, size: 17),
+                label: Text(
+                  tr.isEn
+                      ? 'Send Monthly Report Now'
+                      : 'Kirim Laporan Sekarang (Tes Email)',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
             ),
             const SizedBox(height: 16),
             SizedBox(

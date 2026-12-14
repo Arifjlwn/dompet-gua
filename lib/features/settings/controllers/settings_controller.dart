@@ -85,6 +85,25 @@ class SettingsController {
     return 'Semua pengaturan berhasil disimpan ke Cloud!';
   }
 
+  Future<String> sendMonthlyReportNow() async {
+    if (ref.read(userPrefsProvider).isGuestMode) {
+      throw Exception(
+        'Masuk dengan Google terlebih dahulu untuk mengirim laporan email.',
+      );
+    }
+    final res = await Supabase.instance.client.functions.invoke(
+      'send-monthly-report',
+    );
+    final data = res.data;
+    if (data is Map && data['error'] != null) {
+      throw Exception(data['error'].toString());
+    }
+    final sentTo = (data is Map && data['sent_to'] is List)
+        ? (data['sent_to'] as List).join(', ')
+        : 'email terdaftar';
+    return 'Laporan berhasil dikirim ke $sentTo!';
+  }
+
   Future<void> connectGoogleFromGuest() async {
     await ref.read(userPrefsProvider.notifier).exitGuestForLogin();
     await ref.read(authRepositoryProvider).signInWithGoogle();
