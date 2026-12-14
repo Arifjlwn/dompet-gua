@@ -28,6 +28,7 @@ class ProPlanSheet extends ConsumerWidget {
     final pal = context.colors;
     final tr = ref.watch(appStringsProvider);
     final prefs = ref.watch(userPrefsProvider);
+    if (!prefs.isAdmin) return const SizedBox.shrink();
     final isPro = prefs.isPro;
 
     return SafeArea(
@@ -42,7 +43,7 @@ class ProPlanSheet extends ConsumerWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  tr.planSheetTitle,
+                  '${tr.planSheetTitle} (Admin)',
                   style: TextStyle(
                     color: pal.textPrimary,
                     fontSize: 18,
@@ -84,7 +85,7 @@ class ProPlanSheet extends ConsumerWidget {
             _planCard(
               pal: pal,
               title: 'DompetGua PRO',
-              price: 'Rp 19.000 / mo (Midtrans)',
+              price: 'Rp 19.000 / mo (Preview)',
               active: isPro,
               isHighlighted: true,
               features: const [

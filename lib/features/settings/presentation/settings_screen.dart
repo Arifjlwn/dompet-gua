@@ -100,9 +100,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         title: Text(
           isGuest ? tr.signOutGuestBtn : tr.signOutGoogleBtn,
           style: TextStyle(
-              color: pal.textPrimary,
-              fontSize: 16,
-              fontWeight: FontWeight.w800),
+            color: pal.textPrimary,
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+          ),
         ),
         content: Text(
           isGuest ? tr.localModeSub : tr.verifiedGoogleTitle,
@@ -116,8 +117,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: pal.danger),
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(tr.delete,
-                style: const TextStyle(fontWeight: FontWeight.w800)),
+            child: Text(
+              tr.delete,
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
           ),
         ],
       ),
@@ -175,8 +178,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return Scaffold(
       appBar: AppBar(
         elevation: 0,
-        title: Text(tr.settingsTitle,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        title: Text(
+          tr.settingsTitle,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        ),
       ),
       body: Center(
         child: ConstrainedBox(
@@ -220,26 +225,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       onTap: () => Navigator.push(
                         context,
                         MaterialPageRoute(
-                            builder: (_) => const AdminDashboardScreen()),
+                          builder: (_) => const AdminDashboardScreen(),
+                        ),
                       ),
+                    ),
+                    Divider(color: pal.border, height: 14),
+                    SettingsActionTile(
+                      icon: Icons.stars_rounded,
+                      accentColor: prefs.isPro ? pal.primary : pal.warning,
+                      title:
+                          '${prefs.isPro ? tr.planProActive : tr.planFreeActive} (Debug)',
+                      subtitle: tr.planSub,
+                      onTap: () => ProPlanSheet.show(context),
                     ),
                   ],
                 ),
               ],
-              const SizedBox(height: 16),
-              SettingsSectionCard(
-                title: tr.secPlan,
-                icon: Icons.workspace_premium_rounded,
-                children: [
-                  SettingsActionTile(
-                    icon: Icons.stars_rounded,
-                    accentColor: prefs.isPro ? pal.primary : pal.warning,
-                    title: prefs.isPro ? tr.planProActive : tr.planFreeActive,
-                    subtitle: tr.planSub,
-                    onTap: () => ProPlanSheet.show(context),
-                  ),
-                ],
-              ),
               const SizedBox(height: 16),
               SettingsSecurityCard(onStatus: _setStatus),
               const SizedBox(height: 16),
