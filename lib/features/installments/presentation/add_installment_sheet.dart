@@ -73,6 +73,16 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
     }
   }
 
+  void _fillAllVariableFromFirst() {
+    if (_monthCtrls.length <= 1) return;
+    final template = _monthCtrls.first.text.trim();
+    if (template.isEmpty) return;
+    for (int i = 1; i < _monthCtrls.length; i++) {
+      _monthCtrls[i].text = template;
+    }
+    setState(() {});
+  }
+
   void _onInputChanged() {
     if (mounted) setState(() {});
   }
@@ -80,7 +90,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
   void _onOngoingChanged() {
     if (!mounted) return;
     if (_isOngoing && _variableMonthly) {
-      _variableMonths = _ongoingRemainingCount.clamp(1, 12);
+      _variableMonths = _ongoingRemainingCount.clamp(1, 240);
       _syncMonthControllers(_variableMonths);
     }
     setState(() {});
@@ -257,6 +267,14 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
     final totalCommitment = amounts.fold<int>(0, (s, a) => s + a);
     final dueDay = (int.tryParse(_dueDayCtrl.text.trim()) ?? 29).clamp(1, 31);
 
+    final startNo = _isOngoing
+        ? (int.tryParse(_startNoCtrl.text.trim()) ?? 1).clamp(1, 240)
+        : 1;
+    final totalTenorOverride = _isOngoing
+        ? (int.tryParse(_contractTotalTenorCtrl.text.trim()) ?? startNo)
+            .clamp(startNo, 240)
+        : null;
+
     final now = DateTime.now();
     final offset = _startNextMonth ? 1 : 0;
     final firstMonth = DateTime(now.year, now.month + offset, 1);
@@ -332,7 +350,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                     _isOngoing = true;
                     _startNextMonth = false;
                     if (_variableMonthly) {
-                      _variableMonths = _ongoingRemainingCount.clamp(1, 12);
+                      _variableMonths = _ongoingRemainingCount.clamp(1, 240);
                       _syncMonthControllers(_variableMonths);
                     }
                   }),
@@ -446,9 +464,15 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                         _variableMonthly = true;
                         if (_isOngoing) {
                           _variableMonths =
-                              _ongoingRemainingCount.clamp(1, 12);
-                          _syncMonthControllers(_variableMonths);
+                              _ongoingRemainingCount.clamp(1, 240);
+                        } else {
+                          final typedTenor =
+                              (int.tryParse(_tenorCtrl.text.trim()) ??
+                                      _variableMonths)
+                                  .clamp(1, 240);
+                          _variableMonths = typedTenor;
                         }
+                        _syncMonthControllers(_variableMonths);
                       }),
                     ),
                   ],
@@ -502,7 +526,8 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                           FilteringTextInputFormatter.digitsOnly,
                           LengthLimitingTextInputFormatter(3),
                         ],
-                        decoration: InputDecoration(labelText: tr.tenorMonthsLabel),
+                        decoration:
+                            InputDecoration(labelText: tr.tenorMonthsLabel),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -522,13 +547,13 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                 ),
                 const SizedBox(height: 10),
                 Row(
-                  children: [1, 3, 6, 12].map((t) {
+                  children: [1, 3, 6, 12, 24, 30].map((t) {
                     final currentTenor =
                         int.tryParse(_tenorCtrl.text.trim()) ?? 0;
                     final active = currentTenor == t;
                     return Expanded(
                       child: Padding(
-                        padding: EdgeInsets.only(right: t == 12 ? 0 : 8),
+                        padding: EdgeInsets.only(right: t == 30 ? 0 : 6),
                         child: InkWell(
                           onTap: () => setState(() => _tenorCtrl.text = '$t'),
                           borderRadius: BorderRadius.circular(10),
@@ -562,6 +587,9 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
               VariableInstallmentFields(
                 monthCount: _variableMonths,
                 monthOffset: offset,
+                startInstallmentNo: startNo,
+                totalTenorDisplay: totalTenorOverride,
+                isOngoing: _isOngoing,
                 monthControllers: _monthCtrls,
                 dueDayController: _dueDayCtrl,
                 onDecrementMonths: () => setState(() {
@@ -572,6 +600,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                   _variableMonths++;
                   _syncMonthControllers(_variableMonths);
                 }),
+                onFillAllFromFirst: _fillAllVariableFromFirst,
               ),
             const SizedBox(height: 12),
             Row(
