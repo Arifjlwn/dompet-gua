@@ -1,15 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../core/localization/app_strings.dart';
-import '../../../core/utils/currency_formatter.dart';
-import '../../../core/utils/nfc_card_reader.dart';
-import '../../../core/utils/thousands_formatter.dart';
-import '../../../core/widgets/app_dropdown_field.dart';
-import '../../../core/widgets/smooth_motion.dart';
-import '../models/wallet_model.dart';
-import '../providers/wallet_provider.dart';
+import '../../../../core/constants/app_colors.dart';
+import '../../../../core/localization/app_strings.dart';
+import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/nfc_card_reader.dart';
+import '../../../../core/utils/thousands_formatter.dart';
+import '../../../../core/widgets/app_dropdown_field.dart';
+import '../../../../core/widgets/smooth_motion.dart';
+import '../../models/wallet_model.dart';
+import '../../providers/wallet_provider.dart';
 
 class AddWalletSheet extends ConsumerStatefulWidget {
   final WalletModel? existing;
@@ -167,9 +167,10 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
             Text(
               isEdit ? tr.editWalletTitle : tr.addWalletTitle,
               style: TextStyle(
-                  color: pal.textPrimary,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800),
+                color: pal.textPrimary,
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+              ),
             ),
             const SizedBox(height: 14),
             AppDropdownField<String>(
@@ -222,7 +223,8 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                     foregroundColor: pal.primary,
                     side: BorderSide(color: pal.primary),
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   onPressed: _scanningNfc ? null : _scanNfc,
                   icon: Icon(
@@ -242,9 +244,10 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                 Text(
                   _nfcStatus!,
                   style: TextStyle(
-                      color: pal.primary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700),
+                    color: pal.primary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ],
             ],
@@ -275,9 +278,10 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                   ThousandsSeparatorFormatter(),
                 ],
                 style: TextStyle(
-                    color: pal.textPrimary,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700),
+                  color: pal.textPrimary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
                 decoration: InputDecoration(
                   labelText: tr.maxLimitLabel,
                   prefixText: CurrencyFormatter.symbol,
@@ -336,7 +340,8 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                   backgroundColor: pal.primary,
                   foregroundColor: const Color(0xFF090D16),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                 ),
                 onPressed: _saving ? null : _submit,
                 child: Text(

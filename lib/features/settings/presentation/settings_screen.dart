@@ -9,7 +9,7 @@ import '../../../core/utils/cycle_date_helper.dart';
 import '../../admin/presentation/admin_dashboard_screen.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../installments/providers/installment_provider.dart';
-import '../../monetization/presentation/pro_plan_sheet.dart';
+import '../../monetization/presentation/sheets/pro_plan_sheet.dart';
 import '../../transactions/providers/transaction_provider.dart';
 import '../../wallets/providers/wallet_provider.dart';
 import '../controllers/settings_controller.dart';

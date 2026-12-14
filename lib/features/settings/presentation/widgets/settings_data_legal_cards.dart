@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
-import 'legal_document_sheet.dart';
+import '../sheets/legal_document_sheet.dart';
 import 'settings_section_card.dart';
 
 class SettingsDataLegalCards extends ConsumerWidget {

@@ -13,6 +13,8 @@ class NetBalanceCard extends ConsumerStatefulWidget {
   final int unpaidInstallments;
   final int weeklyDivider;
   final int daysUntilPayday;
+  final String? cycleBillLabel;
+  final String? countdownLabel;
 
   const NetBalanceCard({
     super.key,
@@ -20,6 +22,8 @@ class NetBalanceCard extends ConsumerStatefulWidget {
     required this.unpaidInstallments,
     required this.weeklyDivider,
     this.daysUntilPayday = 15,
+    this.cycleBillLabel,
+    this.countdownLabel,
   });
 
   @override
@@ -37,8 +41,10 @@ class _NetBalanceCardState extends ConsumerState<NetBalanceCard> {
     final dailySafe = safe > 0 ? (safe ~/ daysLeft) : 0;
     final weeklySafe =
         safe > 0 ? (safe ~/ widget.weeklyDivider.clamp(1, 10)) : 0;
+    final billTitle = widget.cycleBillLabel ?? tr.bills30Days;
+    final countdownText =
+        widget.countdownLabel ?? '$daysLeft ${tr.daysToPayday}';
 
-    // 3D Bezel outer shell
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(1.3),
@@ -65,7 +71,6 @@ class _NetBalanceCardState extends ConsumerState<NetBalanceCard> {
         borderRadius: BorderRadius.circular(26.7),
         child: Stack(
           children: [
-            // Base rich gradient
             Positioned.fill(
               child: Container(
                 decoration: const BoxDecoration(
@@ -81,7 +86,6 @@ class _NetBalanceCardState extends ConsumerState<NetBalanceCard> {
                 ),
               ),
             ),
-            // Ambient light orb kanan atas
             Positioned(
               top: -45,
               right: -35,
@@ -235,14 +239,19 @@ class _NetBalanceCardState extends ConsumerState<NetBalanceCard> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        '${tr.bills30Days}: ${_hideBalance ? '••••' : CurrencyFormatter.format(widget.unpaidInstallments)}',
-                        style: const TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
+                      Expanded(
+                        child: Text(
+                          '$billTitle: ${_hideBalance ? '••••' : CurrencyFormatter.format(widget.unpaidInstallments)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
@@ -253,7 +262,7 @@ class _NetBalanceCardState extends ConsumerState<NetBalanceCard> {
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
-                          '$daysLeft ${tr.daysToPayday}',
+                          countdownText,
                           style: const TextStyle(
                             color: AppColors.primary,
                             fontSize: 10.5,

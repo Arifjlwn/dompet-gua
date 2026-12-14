@@ -6,7 +6,7 @@ import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../wallets/models/wallet_model.dart';
 import '../../models/transaction_model.dart';
-import 'edit_transaction_sheet.dart';
+import '../sheets/edit_transaction_sheet.dart';
 
 class MutationDayHeader extends ConsumerWidget {
   final DateTime date;

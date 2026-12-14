@@ -1,18 +1,15 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../core/localization/app_strings.dart';
-import '../../../core/utils/currency_formatter.dart';
-import '../../../core/utils/thousands_formatter.dart';
-import '../../../core/widgets/smooth_motion.dart';
-import '../../wallets/models/wallet_model.dart';
-import '../../wallets/providers/wallet_provider.dart';
-import '../providers/installment_provider.dart';
-import 'widgets/loan_disbursement_fields.dart';
-import 'widgets/ongoing_installment_fields.dart';
-import 'widgets/variable_installment_fields.dart';
+import '../../../../core/constants/app_colors.dart';
+import '../../../../core/localization/app_strings.dart';
+import '../../../../core/utils/thousands_formatter.dart';
+import '../../../../core/widgets/smooth_motion.dart';
+import '../../../wallets/models/wallet_model.dart';
+import '../../../wallets/providers/wallet_provider.dart';
+import '../../providers/installment_provider.dart';
+import '../widgets/installment_scheme_section.dart';
+import '../widgets/loan_disbursement_fields.dart';
+import '../widgets/ongoing_installment_fields.dart';
 
 class AddInstallmentSheet extends ConsumerStatefulWidget {
   const AddInstallmentSheet({super.key});
@@ -280,8 +277,10 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
     final firstMonth = DateTime(now.year, now.month + offset, 1);
     final maxDay = DateTime(firstMonth.year, firstMonth.month + 1, 0).day;
     final firstDueDate = DateTime(
-        firstMonth.year, firstMonth.month, dueDay > maxDay ? maxDay : dueDay);
-    final dateFmt = DateFormat('dd MMM yyyy');
+      firstMonth.year,
+      firstMonth.month,
+      dueDay > maxDay ? maxDay : dueDay,
+    );
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -301,9 +300,10 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                   ? tr.addLoanSheetTitle
                   : tr.addBillSheetTitle,
               style: TextStyle(
-                  color: pal.textPrimary,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800),
+                color: pal.textPrimary,
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+              ),
             ),
             const SizedBox(height: 12),
             Row(
@@ -370,14 +370,17 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                     borderRadius: BorderRadius.circular(10),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 6),
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: active
                             ? pal.primary.withValues(alpha: 0.18)
                             : pal.surfaceLight,
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                            color: active ? pal.primary : pal.border),
+                          color: active ? pal.primary : pal.border,
+                        ),
                       ),
                       child: Text(
                         '${w.name} (${w.dueDay})',
@@ -435,259 +438,46 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
               ),
             ],
             const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  tr.scheduleSchemeHeader,
-                  style: TextStyle(
-                    color: pal.textSecondary,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.9,
-                  ),
-                ),
-                Row(
-                  children: [
-                    _miniToggle(
-                      pal: pal,
-                      label: tr.fixedMonthlyLabel,
-                      active: !_variableMonthly,
-                      onTap: () => setState(() => _variableMonthly = false),
-                    ),
-                    const SizedBox(width: 6),
-                    _miniToggle(
-                      pal: pal,
-                      label: tr.variableMonthlyLabel,
-                      active: _variableMonthly,
-                      onTap: () => setState(() {
-                        _variableMonthly = true;
-                        if (_isOngoing) {
-                          _variableMonths =
-                              _ongoingRemainingCount.clamp(1, 240);
-                        } else {
-                          final typedTenor =
-                              (int.tryParse(_tenorCtrl.text.trim()) ??
-                                      _variableMonths)
-                                  .clamp(1, 240);
-                          _variableMonths = typedTenor;
-                        }
-                        _syncMonthControllers(_variableMonths);
-                      }),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            if (!_variableMonthly) ...[
-              TextField(
-                controller: _amountCtrl,
-                keyboardType: TextInputType.number,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  ThousandsSeparatorFormatter(),
-                ],
-                style: TextStyle(
-                    color: pal.textPrimary,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800),
-                decoration: InputDecoration(
-                  labelText: tr.monthlyBillLabel,
-                  prefixText: CurrencyFormatter.symbol,
-                  prefixStyle: TextStyle(
-                    color: pal.primary,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 17,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              if (_isOngoing)
-                TextField(
-                  controller: _dueDayCtrl,
-                  keyboardType: TextInputType.number,
-                  style: TextStyle(color: pal.textPrimary),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(2),
-                  ],
-                  decoration: InputDecoration(labelText: tr.dueDayLabel),
-                )
-              else ...[
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _tenorCtrl,
-                        keyboardType: TextInputType.number,
-                        style: TextStyle(color: pal.textPrimary),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                          LengthLimitingTextInputFormatter(3),
-                        ],
-                        decoration:
-                            InputDecoration(labelText: tr.tenorMonthsLabel),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextField(
-                        controller: _dueDayCtrl,
-                        keyboardType: TextInputType.number,
-                        style: TextStyle(color: pal.textPrimary),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                          LengthLimitingTextInputFormatter(2),
-                        ],
-                        decoration: InputDecoration(labelText: tr.dueDayLabel),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [1, 3, 6, 12, 24, 30].map((t) {
-                    final currentTenor =
-                        int.tryParse(_tenorCtrl.text.trim()) ?? 0;
-                    final active = currentTenor == t;
-                    return Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.only(right: t == 30 ? 0 : 6),
-                        child: InkWell(
-                          onTap: () => setState(() => _tenorCtrl.text = '$t'),
-                          borderRadius: BorderRadius.circular(10),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 7),
-                            decoration: BoxDecoration(
-                              color: active
-                                  ? pal.primary.withValues(alpha: 0.18)
-                                  : pal.surfaceLight,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                  color: active ? pal.primary : pal.border),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              '${t}x',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: active ? pal.primary : pal.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ],
-            ] else
-              VariableInstallmentFields(
-                monthCount: _variableMonths,
-                monthOffset: offset,
-                startInstallmentNo: startNo,
-                totalTenorDisplay: totalTenorOverride,
-                isOngoing: _isOngoing,
-                monthControllers: _monthCtrls,
-                dueDayController: _dueDayCtrl,
-                onDecrementMonths: () => setState(() {
-                  _variableMonths--;
+            InstallmentSchemeSection(
+              isOngoing: _isOngoing,
+              variableMonthly: _variableMonthly,
+              startNextMonth: _startNextMonth,
+              variableMonths: _variableMonths,
+              monthOffset: offset,
+              startInstallmentNo: startNo,
+              totalTenorOverride: totalTenorOverride,
+              totalCommitment: totalCommitment,
+              firstDueDate: firstDueDate,
+              amountCtrl: _amountCtrl,
+              tenorCtrl: _tenorCtrl,
+              dueDayCtrl: _dueDayCtrl,
+              monthCtrls: _monthCtrls,
+              onVariableMonthlyChanged: (isVar) => setState(() {
+                _variableMonthly = isVar;
+                if (isVar) {
+                  if (_isOngoing) {
+                    _variableMonths = _ongoingRemainingCount.clamp(1, 240);
+                  } else {
+                    _variableMonths =
+                        (int.tryParse(_tenorCtrl.text.trim()) ?? _variableMonths)
+                            .clamp(1, 240);
+                  }
                   _syncMonthControllers(_variableMonths);
-                }),
-                onIncrementMonths: () => setState(() {
-                  _variableMonths++;
-                  _syncMonthControllers(_variableMonths);
-                }),
-                onFillAllFromFirst: _fillAllVariableFromFirst,
-              ),
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  tr.firstBillStartHeader,
-                  style: TextStyle(
-                    color: pal.textSecondary,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.9,
-                  ),
-                ),
-                Row(
-                  children: [
-                    _miniToggle(
-                      pal: pal,
-                      label: tr.thisMonthLabel,
-                      active: !_startNextMonth,
-                      onTap: () => setState(() => _startNextMonth = false),
-                    ),
-                    const SizedBox(width: 6),
-                    _miniToggle(
-                      pal: pal,
-                      label: tr.nextMonthLabel,
-                      active: _startNextMonth,
-                      onTap: () => setState(() => _startNextMonth = true),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: pal.surfaceLight,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: pal.border),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(tr.totalCommitmentHeader,
-                          style: TextStyle(
-                              color: pal.textSecondary,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.8)),
-                      const SizedBox(height: 3),
-                      Text(
-                        CurrencyFormatter.format(totalCommitment),
-                        style: TextStyle(
-                          color: pal.primary,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(tr.nearestDueHeader,
-                          style: TextStyle(
-                              color: pal.textSecondary,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.8)),
-                      const SizedBox(height: 3),
-                      Text(
-                        dateFmt.format(firstDueDate),
-                        style: TextStyle(
-                          color: pal.textPrimary,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                }
+              }),
+              onStartNextMonthChanged: (v) =>
+                  setState(() => _startNextMonth = v),
+              onQuickTenorSelected: (t) =>
+                  setState(() => _tenorCtrl.text = '$t'),
+              onDecrementMonths: () => setState(() {
+                _variableMonths--;
+                _syncMonthControllers(_variableMonths);
+              }),
+              onIncrementMonths: () => setState(() {
+                _variableMonths++;
+                _syncMonthControllers(_variableMonths);
+              }),
+              onFillAllFromFirst: _fillAllVariableFromFirst,
             ),
             if (_errorMsg != null) ...[
               const SizedBox(height: 10),
@@ -703,7 +493,8 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                   backgroundColor: pal.primary,
                   foregroundColor: const Color(0xFF090D16),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                 ),
                 onPressed: _saving ? null : _submit,
                 child: Text(
@@ -752,35 +543,6 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
               fontWeight: FontWeight.w800,
               color: active ? pal.primary : pal.textSecondary,
             ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _miniToggle({
-    required AppPalette pal,
-    required String label,
-    required bool active,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color:
-              active ? pal.primary.withValues(alpha: 0.18) : pal.surfaceLight,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: active ? pal.primary : pal.border),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            color: active ? pal.primary : pal.textSecondary,
           ),
         ),
       ),

@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../security/presentation/pin_setup_sheet.dart';
+import '../../../security/presentation/sheets/pin_setup_sheet.dart';
 import '../../../security/providers/pin_lock_provider.dart';
 import 'settings_section_card.dart';
 

@@ -1,13 +1,13 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../core/localization/app_strings.dart';
-import '../../../core/widgets/smooth_motion.dart';
-import '../providers/pin_lock_provider.dart';
-import '../services/pin_lock_service.dart';
+import '../../../../core/constants/app_colors.dart';
+import '../../../../core/localization/app_strings.dart';
+import '../../../../core/widgets/smooth_motion.dart';
+import '../../providers/pin_lock_provider.dart';
+import '../../services/pin_lock_service.dart';
+import '../widgets/pin_keypad_widget.dart';
 
 class PinSetupSheet extends ConsumerStatefulWidget {
   final bool disableMode;
@@ -170,10 +170,8 @@ class _PinSetupSheetState extends ConsumerState<PinSetupSheet>
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
                     color: accentColor.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(20),
@@ -246,11 +244,7 @@ class _PinSetupSheetState extends ConsumerState<PinSetupSheet>
                   color: pal.surfaceLight,
                   shape: BoxShape.circle,
                 ),
-                child: Icon(
-                  emblemIcon,
-                  color: accentColor,
-                  size: 26,
-                ),
+                child: Icon(emblemIcon, color: accentColor, size: 26),
               ),
             ),
             const SizedBox(height: 12),
@@ -267,71 +261,14 @@ class _PinSetupSheetState extends ConsumerState<PinSetupSheet>
             Text(
               subtitle,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: pal.textSecondary,
-                fontSize: 12,
-              ),
+              style: TextStyle(color: pal.textSecondary, fontSize: 12),
             ),
             const SizedBox(height: 18),
-            AnimatedBuilder(
-              animation: _shakeCtrl,
-              builder: (context, child) {
-                final t = _shakeCtrl.value;
-                final dx = math.sin(t * math.pi * 4) * 10 * (1 - t);
-                return Transform.translate(
-                  offset: Offset(dx, 0),
-                  child: child,
-                );
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 13,
-                ),
-                decoration: BoxDecoration(
-                  color: pal.surfaceLight,
-                  borderRadius: BorderRadius.circular(26),
-                  border: Border.all(
-                    color: hasError
-                        ? pal.danger.withValues(alpha: 0.6)
-                        : (_currentInput.isNotEmpty
-                            ? accentColor.withValues(alpha: 0.5)
-                            : pal.border),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: List.generate(6, (i) {
-                    final filled = i < _currentInput.length;
-                    final dotColor = hasError
-                        ? pal.danger
-                        : (filled ? accentColor : pal.border);
-                    return AnimatedContainer(
-                      duration: const Duration(milliseconds: 140),
-                      curve: Curves.easeOutCubic,
-                      margin: EdgeInsets.only(right: i == 5 ? 0 : 13),
-                      width: filled ? 13 : 10,
-                      height: filled ? 13 : 10,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: filled
-                            ? dotColor
-                            : dotColor.withValues(alpha: 0.0),
-                        border: Border.all(color: dotColor, width: 1.7),
-                        boxShadow: [
-                          BoxShadow(
-                            color: dotColor.withValues(
-                              alpha: filled ? 0.5 : 0.0,
-                            ),
-                            blurRadius: filled ? 9 : 0,
-                          ),
-                        ],
-                      ),
-                    );
-                  }),
-                ),
-              ),
+            PinDotsCapsule(
+              filledCount: _currentInput.length,
+              accentColor: accentColor,
+              hasError: hasError,
+              shakeAnimation: _shakeCtrl,
             ),
             const SizedBox(height: 12),
             SizedBox(
@@ -374,117 +311,15 @@ class _PinSetupSheetState extends ConsumerState<PinSetupSheet>
               ),
             ),
             const SizedBox(height: 10),
-            _buildDialPad(pal, tr),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDialPad(AppPalette pal, AppStrings tr) {
-    Widget dialRow(List<String> digits) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: digits.asMap().entries.map((entry) {
-            final idx = entry.key;
-            final d = entry.value;
-            return Padding(
-              padding: EdgeInsets.only(right: idx == digits.length - 1 ? 0 : 20),
-              child: _SetupDialButton(
-                disabled: _processing,
-                onTap: () => _onDigit(d, tr),
-                child: Text(
-                  d,
-                  style: TextStyle(
-                    color: pal.textPrimary,
-                    fontSize: 23,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-      );
-    }
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        dialRow(['1', '2', '3']),
-        dialRow(['4', '5', '6']),
-        dialRow(['7', '8', '9']),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const SizedBox(width: 68, height: 68),
-            const SizedBox(width: 20),
-            _SetupDialButton(
+            PinDialPad(
+              buttonSize: 68,
+              spacing: 20,
               disabled: _processing,
-              onTap: () => _onDigit('0', tr),
-              child: Text(
-                '0',
-                style: TextStyle(
-                  color: pal.textPrimary,
-                  fontSize: 23,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            const SizedBox(width: 20),
-            _SetupDialButton(
-              disabled: _processing || _currentInput.isEmpty,
-              subtle: true,
-              onTap: _onBackspace,
-              child: Icon(
-                Icons.backspace_outlined,
-                size: 21,
-                color: _currentInput.isEmpty
-                    ? pal.textSecondary.withValues(alpha: 0.4)
-                    : pal.textPrimary,
-              ),
+              backspaceDisabled: _currentInput.isEmpty,
+              onDigitTap: (d) => _onDigit(d, tr),
+              onBackspaceTap: _onBackspace,
             ),
           ],
-        ),
-      ],
-    );
-  }
-}
-
-class _SetupDialButton extends StatelessWidget {
-  final Widget child;
-  final VoidCallback onTap;
-  final bool disabled;
-  final bool subtle;
-
-  const _SetupDialButton({
-    required this.child,
-    required this.onTap,
-    this.disabled = false,
-    this.subtle = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = context.colors;
-    return Material(
-      color: subtle ? pal.surfaceLight.withValues(alpha: 0.0) : pal.surfaceLight,
-      shape: CircleBorder(
-        side: subtle
-            ? BorderSide.none
-            : BorderSide(color: pal.border, width: 1.2),
-      ),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        splashColor: pal.primary.withValues(alpha: 0.22),
-        highlightColor: pal.primary.withValues(alpha: 0.14),
-        onTap: disabled ? null : onTap,
-        child: SizedBox(
-          width: 68,
-          height: 68,
-          child: Center(child: child),
         ),
       ),
     );

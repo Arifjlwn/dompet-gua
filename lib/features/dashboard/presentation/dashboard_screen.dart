@@ -5,13 +5,14 @@ import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/offline_sync_provider.dart';
+import '../../../core/providers/user_prefs_provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/cycle_date_helper.dart';
 import '../../../core/widgets/motion_widgets.dart';
 import '../../installments/providers/installment_provider.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../../transactions/presentation/mutation_history_screen.dart';
-import '../../transactions/presentation/widgets/edit_transaction_sheet.dart';
+import '../../transactions/presentation/sheets/edit_transaction_sheet.dart';
 import '../../transactions/providers/transaction_provider.dart';
 import '../../wallets/providers/wallet_provider.dart';
 import 'widgets/net_balance_card.dart';
@@ -66,6 +67,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
   Widget build(BuildContext context) {
     final pal = context.colors;
     final tr = ref.watch(appStringsProvider);
+    final prefs = ref.watch(userPrefsProvider);
     final walletsAsync = ref.watch(walletsProvider);
     final settings = ref.watch(settingsProvider).valueOrNull;
     final installments = ref.watch(installmentsProvider).valueOrNull ?? [];
@@ -73,11 +75,30 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     final syncState = ref.watch(offlineSyncProvider);
     final dateFmt = DateFormat('dd MMM, HH:mm');
 
-    final cycle = CycleDateHelper.getCycle(payday: settings?.paydayDate ?? 28);
-    final limitDate = DateTime.now().add(const Duration(days: 30));
-    final upcomingUnpaid = installments
-        .where((e) => e.status == 'unpaid' && e.dueDate.isBefore(limitDate))
-        .fold<int>(0, (sum, e) => sum + e.amountDue);
+    final payday = settings?.paydayDate ?? 28;
+    final isFullOjol = prefs.effectiveFullTimeOjol;
+    final cycle = CycleDateHelper.getCycle(
+      payday: payday,
+      isCalendarMonth: isFullOjol,
+    );
+    final daysLeft = CycleDateHelper.daysLeft(
+      payday: payday,
+      isCalendarMonth: isFullOjol,
+    );
+
+    // Tagihan aktif hingga akhir siklus berjalan (selaras dengan tab Cicilan)
+    final cycleUnpaid = installments.where((e) {
+      if (e.status == 'paid') return false;
+      final d = DateTime(e.dueDate.year, e.dueDate.month, e.dueDate.day);
+      return d.isBefore(cycle.end);
+    }).fold<int>(0, (sum, e) => sum + e.amountDue);
+
+    final cycleBillLabel = isFullOjol
+        ? (tr.isEn ? 'Due this month' : 'Tagihan bulan ini')
+        : (tr.isEn ? 'Due this cycle' : 'Tagihan siklus ini');
+    final countdownLabel = isFullOjol
+        ? (tr.isEn ? '$daysLeft days left' : '$daysLeft hari lagi')
+        : '$daysLeft ${tr.daysToPayday}';
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -167,10 +188,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
               ],
               NetBalanceCard(
                 totalBalance: total,
-                unpaidInstallments: upcomingUnpaid,
+                unpaidInstallments: cycleUnpaid,
                 weeklyDivider: settings?.weeklyDivider ?? 4,
-                daysUntilPayday:
-                    cycle.end.difference(DateTime.now()).inDays.clamp(1, 31),
+                daysUntilPayday: daysLeft,
+                cycleBillLabel: cycleBillLabel,
+                countdownLabel: countdownLabel,
               ),
               const SizedBox(height: 22),
               WalletCarousel(

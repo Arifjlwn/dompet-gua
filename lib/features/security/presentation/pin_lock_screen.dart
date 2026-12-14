@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +12,7 @@ import '../../settings/providers/settings_provider.dart';
 import '../../transactions/providers/transaction_provider.dart';
 import '../../wallets/providers/wallet_provider.dart';
 import '../providers/pin_lock_provider.dart';
+import 'widgets/pin_keypad_widget.dart';
 
 class PinLockScreen extends ConsumerStatefulWidget {
   const PinLockScreen({super.key});
@@ -322,72 +322,13 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
                             ),
                           ),
                           const SizedBox(height: 22),
-                          AnimatedBuilder(
-                            animation: _shakeCtrl,
-                            builder: (context, child) {
-                              final t = _shakeCtrl.value;
-                              final dx =
-                                  math.sin(t * math.pi * 4) * 11 * (1 - t);
-                              return Transform.translate(
-                                offset: Offset(dx, 0),
-                                child: child,
-                              );
-                            },
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 220),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 22,
-                                vertical: 14,
-                              ),
-                              decoration: BoxDecoration(
-                                color: pal.surface.withValues(alpha: 0.8),
-                                borderRadius: BorderRadius.circular(28),
-                                border: Border.all(
-                                  color: isAlert
-                                      ? pal.danger.withValues(alpha: 0.6)
-                                      : (_pin.isNotEmpty
-                                          ? pal.primary.withValues(alpha: 0.45)
-                                          : pal.border),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: List.generate(6, (i) {
-                                  final filled = i < _pin.length;
-                                  final dotColor = isAlert
-                                      ? pal.danger
-                                      : (filled ? pal.primary : pal.border);
-                                  return AnimatedContainer(
-                                    duration:
-                                        const Duration(milliseconds: 140),
-                                    curve: Curves.easeOutCubic,
-                                    margin: EdgeInsets.only(
-                                      right: i == 5 ? 0 : 14,
-                                    ),
-                                    width: filled ? 14 : 11,
-                                    height: filled ? 14 : 11,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: filled
-                                          ? dotColor
-                                          : dotColor.withValues(alpha: 0.0),
-                                      border: Border.all(
-                                        color: dotColor,
-                                        width: 1.8,
-                                      ),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: dotColor.withValues(
-                                            alpha: filled ? 0.55 : 0.0,
-                                          ),
-                                          blurRadius: filled ? 10 : 0,
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                }),
-                              ),
-                            ),
+                          PinDotsCapsule(
+                            filledCount: _pin.length,
+                            accentColor: accentColor,
+                            hasError: isAlert,
+                            shakeAnimation: _shakeCtrl,
+                            dotSize: 14,
+                            dotSpacing: 14,
                           ),
                           const SizedBox(height: 14),
                           SizedBox(
@@ -438,7 +379,18 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
                             ),
                           ),
                           const Spacer(flex: 2),
-                          _buildKeypad(pal, tr, lockState, lockedOut),
+                          PinDialPad(
+                            buttonSize: 72,
+                            spacing: 22,
+                            disabled: lockedOut || _verifying,
+                            backspaceDisabled: _pin.isEmpty,
+                            showBiometric: lockState.isBiometricEnabled,
+                            onBiometricTap: () => ref
+                                .read(pinLockProvider.notifier)
+                                .unlockWithBiometric(),
+                            onDigitTap: (d) => _onDigit(d, tr),
+                            onBackspaceTap: _onBackspace,
+                          ),
                           const SizedBox(height: 8),
                           TextButton.icon(
                             onPressed: () => _confirmForgotPin(tr),
@@ -465,146 +417,6 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen>
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildKeypad(
-    AppPalette pal,
-    AppStrings tr,
-    PinLockState lockState,
-    bool lockedOut,
-  ) {
-    Widget dialRow(List<String> digits) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: digits.asMap().entries.map((entry) {
-            final idx = entry.key;
-            final d = entry.value;
-            return Padding(
-              padding: EdgeInsets.only(right: idx == digits.length - 1 ? 0 : 22),
-              child: _NeobankDialButton(
-                disabled: lockedOut || _verifying,
-                onTap: () => _onDigit(d, tr),
-                child: Text(
-                  d,
-                  style: TextStyle(
-                    color: lockedOut ? pal.textSecondary : pal.textPrimary,
-                    fontSize: 25,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-      );
-    }
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        dialRow(['1', '2', '3']),
-        dialRow(['4', '5', '6']),
-        dialRow(['7', '8', '9']),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (lockState.isBiometricEnabled)
-              _NeobankDialButton(
-                disabled: lockedOut || _verifying,
-                accent: true,
-                onTap: () {
-                  HapticFeedback.lightImpact();
-                  ref.read(pinLockProvider.notifier).unlockWithBiometric();
-                },
-                child: Icon(
-                  Icons.fingerprint_rounded,
-                  size: 28,
-                  color: lockedOut ? pal.textSecondary : pal.primary,
-                ),
-              )
-            else
-              const SizedBox(width: 74, height: 74),
-            const SizedBox(width: 22),
-            _NeobankDialButton(
-              disabled: lockedOut || _verifying,
-              onTap: () => _onDigit('0', tr),
-              child: Text(
-                '0',
-                style: TextStyle(
-                  color: lockedOut ? pal.textSecondary : pal.textPrimary,
-                  fontSize: 25,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            const SizedBox(width: 22),
-            _NeobankDialButton(
-              disabled: lockedOut || _verifying || _pin.isEmpty,
-              subtle: true,
-              onTap: _onBackspace,
-              child: Icon(
-                Icons.backspace_outlined,
-                size: 22,
-                color: (_pin.isEmpty || lockedOut)
-                    ? pal.textSecondary.withValues(alpha: 0.45)
-                    : pal.textPrimary,
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _NeobankDialButton extends StatelessWidget {
-  final Widget child;
-  final VoidCallback onTap;
-  final bool disabled;
-  final bool accent;
-  final bool subtle;
-
-  const _NeobankDialButton({
-    required this.child,
-    required this.onTap,
-    this.disabled = false,
-    this.accent = false,
-    this.subtle = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = context.colors;
-    final bgColor = accent
-        ? pal.primary.withValues(alpha: 0.14)
-        : (subtle
-            ? pal.surface.withValues(alpha: 0.0)
-            : pal.surface.withValues(alpha: 0.92));
-
-    final borderSide = subtle
-        ? BorderSide.none
-        : BorderSide(
-            color: accent ? pal.primary.withValues(alpha: 0.45) : pal.border,
-            width: 1.2,
-          );
-
-    return Material(
-      color: bgColor,
-      shape: CircleBorder(side: borderSide),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        splashColor: pal.primary.withValues(alpha: 0.22),
-        highlightColor: pal.primary.withValues(alpha: 0.14),
-        onTap: disabled ? null : onTap,
-        child: SizedBox(
-          width: 74,
-          height: 74,
-          child: Center(child: child),
-        ),
       ),
     );
   }

@@ -10,8 +10,9 @@ import '../../../core/utils/cycle_date_helper.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../models/installment_model.dart';
 import '../providers/installment_provider.dart';
-import 'add_installment_sheet.dart';
-import 'widgets/pay_batch_dialog.dart';
+import 'sheets/add_installment_sheet.dart';
+import 'sheets/pay_batch_dialog.dart';
+import 'widgets/installments_hero_card.dart';
 import 'widgets/provider_bill_card.dart';
 
 class InstallmentsScreen extends ConsumerStatefulWidget {
@@ -142,7 +143,6 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
           final totalRemainingDebt =
               unpaid.fold<int>(0, (sum, e) => sum + e.amountDue);
 
-          // Hitung tagihan sesuai Siklus Gajian (misal 28 Nov – 27 Des) atau Kalender (Full Ojol)
           final dueThisCycle = unpaid
               .where((e) => CycleDateHelper.isInCycle(
                     e.dueDate,
@@ -185,8 +185,8 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
           final cycleRangeLabel =
               '${shortFmt.format(cycle.start)} – ${shortFmt.format(cycle.displayEnd)}';
           final cycleBillTitle = isFullOjol
-              ? (tr.isEn ? 'Due This Month' : 'Tagihan Bulan Ini')
-              : (tr.isEn ? 'Due This Cycle' : 'Tagihan Siklus Ini');
+              ? (tr.isEn ? 'DUE THIS MONTH' : 'TAGIHAN BULAN INI')
+              : (tr.isEn ? 'DUE THIS CYCLE' : 'TAGIHAN SIKLUS INI');
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
@@ -201,192 +201,20 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                 ],
               ),
               const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF1E1B4B), Color(0xFF0F292E)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                      color: AppColors.primary.withValues(alpha: 0.35)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          tr.totalActiveDebt,
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.0,
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            cycleRangeLabel,
-                            style: const TextStyle(
-                              color: AppColors.primary,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      CurrencyFormatter.format(totalRemainingDebt),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 26,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '$cycleBillTitle: ${CurrencyFormatter.format(dueThisCycle)}',
-                            style: const TextStyle(
-                              color: AppColors.warning,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          '${paid.length}/${items.length} ${tr.paidLabel}',
-                          style: const TextStyle(
-                            color: AppColors.primary,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (overdueBeforeCycle > 0) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        tr.isEn
-                            ? 'Overdue from previous cycle: ${CurrencyFormatter.format(overdueBeforeCycle)}'
-                            : 'Tunggakan siklus lalu: ${CurrencyFormatter.format(overdueBeforeCycle)}',
-                        style: const TextStyle(
-                          color: AppColors.danger,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                    // Pecahan beban Porsi Gaji vs Target Subsidi Ojol
-                    if (prefs.isOjolEnabled &&
-                        dueThisCycle > 0 &&
-                        ojolPct > 0) ...[
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.32),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.08),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            if (!isFullOjol) ...[
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      tr.isEn
-                                          ? 'Fixed Salary Portion'
-                                          : 'Porsi Gaji Tetap',
-                                      style: const TextStyle(
-                                        color: AppColors.textSecondary,
-                                        fontSize: 10,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      CurrencyFormatter.format(
-                                          salaryPortionAmount),
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Container(
-                                width: 1,
-                                height: 24,
-                                margin:
-                                    const EdgeInsets.symmetric(horizontal: 10),
-                                color: Colors.white.withValues(alpha: 0.12),
-                              ),
-                            ],
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    tr.isEn
-                                        ? 'Ojol Subsidy (${ojolPct.toStringAsFixed(0)}%)'
-                                        : 'Target Ojol (${ojolPct.toStringAsFixed(0)}%)',
-                                    style: const TextStyle(
-                                      color: AppColors.textSecondary,
-                                      fontSize: 10,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    CurrencyFormatter.format(ojolSubsidyAmount),
-                                    style: const TextStyle(
-                                      color: AppColors.primary,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 10),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 7,
-                        backgroundColor: Colors.white.withValues(alpha: 0.12),
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                            AppColors.primary),
-                      ),
-                    ),
-                  ],
-                ),
+              InstallmentsHeroCard(
+                totalRemainingDebt: totalRemainingDebt,
+                paidCount: paid.length,
+                totalCount: items.length,
+                progress: progress,
+                cycleBillTitle: cycleBillTitle,
+                cycleRangeLabel: cycleRangeLabel,
+                dueThisCycle: dueThisCycle,
+                overdueBeforeCycle: overdueBeforeCycle,
+                isOjolEnabled: prefs.isOjolEnabled,
+                isFullOjol: isFullOjol,
+                ojolPct: ojolPct,
+                salaryPortionAmount: salaryPortionAmount,
+                ojolSubsidyAmount: ojolSubsidyAmount,
               ),
               const SizedBox(height: 14),
               Row(

@@ -1,19 +1,19 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../core/localization/app_strings.dart';
-import '../../../core/theme/card_brand_theme.dart';
-import '../../../core/utils/currency_formatter.dart';
-import '../../../core/utils/thousands_formatter.dart';
-import '../../../core/widgets/amount_calculator_field.dart';
-import '../../../core/widgets/app_dropdown_field.dart';
-import '../../../core/widgets/smooth_motion.dart';
-import '../../installments/providers/installment_provider.dart';
-import '../../wallets/providers/wallet_provider.dart';
-import '../providers/transaction_provider.dart';
-import 'widgets/category_chip_selector.dart';
-import 'widgets/paylater_installment_fields.dart';
-import 'widgets/tx_datetime_selector.dart';
+import '../../../../core/constants/app_colors.dart';
+import '../../../../core/localization/app_strings.dart';
+import '../../../../core/theme/card_brand_theme.dart';
+import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/thousands_formatter.dart';
+import '../../../../core/widgets/amount_calculator_field.dart';
+import '../../../../core/widgets/app_dropdown_field.dart';
+import '../../../../core/widgets/smooth_motion.dart';
+import '../../../installments/providers/installment_provider.dart';
+import '../../../wallets/providers/wallet_provider.dart';
+import '../../providers/transaction_provider.dart';
+import '../widgets/category_chip_selector.dart';
+import '../widgets/paylater_installment_fields.dart';
+import '../widgets/tx_datetime_selector.dart';
 
 class AddTransactionSheet extends ConsumerStatefulWidget {
   const AddTransactionSheet({super.key});
@@ -442,8 +442,7 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
-            color:
-                selected ? color.withValues(alpha: 0.2) : pal.surfaceLight,
+            color: selected ? color.withValues(alpha: 0.2) : pal.surfaceLight,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: selected ? color : pal.border),
           ),

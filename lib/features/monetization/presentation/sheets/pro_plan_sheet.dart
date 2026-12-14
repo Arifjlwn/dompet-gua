@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/constants/app_colors.dart';
-import '../../../core/localization/app_strings.dart';
-import '../../../core/providers/user_prefs_provider.dart';
-import '../../../core/widgets/smooth_motion.dart';
+import '../../../../core/constants/app_colors.dart';
+import '../../../../core/localization/app_strings.dart';
+import '../../../../core/providers/user_prefs_provider.dart';
+import '../../../../core/widgets/smooth_motion.dart';
 
 class ProPlanSheet extends ConsumerWidget {
   const ProPlanSheet({super.key});
@@ -44,9 +44,10 @@ class ProPlanSheet extends ConsumerWidget {
                 Text(
                   tr.planSheetTitle,
                   style: TextStyle(
-                      color: pal.textPrimary,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800),
+                    color: pal.textPrimary,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 Container(
                   padding:
@@ -108,14 +109,21 @@ class ProPlanSheet extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(tr.testerTierTitle,
-                            style: TextStyle(
-                                color: pal.textPrimary,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800)),
-                        Text(tr.testerTierSub,
-                            style: TextStyle(
-                                color: pal.textSecondary, fontSize: 10)),
+                        Text(
+                          tr.testerTierTitle,
+                          style: TextStyle(
+                            color: pal.textPrimary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          tr.testerTierSub,
+                          style: TextStyle(
+                            color: pal.textSecondary,
+                            fontSize: 10,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -165,38 +173,46 @@ class ProPlanSheet extends ConsumerWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(title,
-                  style: TextStyle(
-                      color: pal.textPrimary,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800)),
-              Text(price,
-                  style: TextStyle(
-                    color: isHighlighted ? pal.primary : pal.textSecondary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                  )),
+              Text(
+                title,
+                style: TextStyle(
+                  color: pal.textPrimary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text(
+                price,
+                style: TextStyle(
+                  color: isHighlighted ? pal.primary : pal.textSecondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 10),
-          ...features.map((f) => Padding(
-                padding: const EdgeInsets.only(bottom: 5),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.check_circle_rounded,
-                      size: 15,
-                      color: isHighlighted ? pal.primary : pal.textSecondary,
+          ...features.map(
+            (f) => Padding(
+              padding: const EdgeInsets.only(bottom: 5),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.check_circle_rounded,
+                    size: 15,
+                    color: isHighlighted ? pal.primary : pal.textSecondary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      f,
+                      style: TextStyle(fontSize: 12, color: pal.textPrimary),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(f,
-                          style: TextStyle(
-                              fontSize: 12, color: pal.textPrimary)),
-                    ),
-                  ],
-                ),
-              )),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );

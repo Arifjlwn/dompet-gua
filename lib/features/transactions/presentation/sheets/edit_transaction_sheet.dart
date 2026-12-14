@@ -12,8 +12,8 @@ import '../../../../core/widgets/smooth_motion.dart';
 import '../../../wallets/models/wallet_model.dart';
 import '../../models/transaction_model.dart';
 import '../../providers/transaction_provider.dart';
-import 'category_chip_selector.dart';
-import 'tx_datetime_selector.dart';
+import '../widgets/category_chip_selector.dart';
+import '../widgets/tx_datetime_selector.dart';
 
 class EditTransactionSheet extends ConsumerStatefulWidget {
   final TransactionModel transaction;

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -31,15 +32,53 @@ import 'features/security/providers/pin_lock_provider.dart';
 import 'features/settings/models/app_settings_model.dart';
 import 'features/settings/presentation/settings_screen.dart';
 import 'features/settings/providers/settings_provider.dart';
-import 'features/transactions/presentation/add_transaction_sheet.dart';
+import 'features/transactions/presentation/sheets/add_transaction_sheet.dart';
 import 'features/transactions/providers/transaction_provider.dart';
 import 'features/wallets/providers/wallet_provider.dart';
 
-class DompetGuaApp extends ConsumerWidget {
+class DompetGuaApp extends ConsumerStatefulWidget {
   const DompetGuaApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DompetGuaApp> createState() => _DompetGuaAppState();
+}
+
+class _DompetGuaAppState extends ConsumerState<DompetGuaApp>
+    with WidgetsBindingObserver {
+  final ValueNotifier<bool> _privacyShieldNotifier = ValueNotifier<bool>(false);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _privacyShieldNotifier.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final shouldShield = state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        (!kIsWeb && state == AppLifecycleState.inactive);
+
+    if (shouldShield) {
+      if (!_privacyShieldNotifier.value) {
+        _privacyShieldNotifier.value = true;
+      }
+    } else if (state == AppLifecycleState.resumed) {
+      if (_privacyShieldNotifier.value) {
+        _privacyShieldNotifier.value = false;
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final themeMode =
         ref.watch(userPrefsProvider.select((s) => s.flutterThemeMode));
 
@@ -63,7 +102,66 @@ class DompetGuaApp extends ConsumerWidget {
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 430),
-              child: child ?? const SizedBox.shrink(),
+              child: Stack(
+                children: [
+                  child ?? const SizedBox.shrink(),
+                  ValueListenableBuilder<bool>(
+                    valueListenable: _privacyShieldNotifier,
+                    builder: (context, shielded, _) {
+                      if (!shielded) return const SizedBox.shrink();
+                      return Positioned.fill(
+                        child: ColoredBox(
+                          color: const Color(0xFF070B14),
+                          child: Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const DompetGuaLogo(),
+                                const SizedBox(height: 14),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primary
+                                        .withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: AppColors.primary
+                                          .withValues(alpha: 0.4),
+                                    ),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.shield_rounded,
+                                        size: 14,
+                                        color: AppColors.primary,
+                                      ),
+                                      SizedBox(width: 6),
+                                      Text(
+                                        'Privasi Saldo Terlindungi',
+                                        style: TextStyle(
+                                          color: AppColors.primary,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          decoration: TextDecoration.none,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -87,7 +185,6 @@ class _RootNavigationGateState extends ConsumerState<_RootNavigationGate>
   RealtimeChannel? _deviceGuardChannel;
   DateTime? _pausedAt;
   bool _adminBypassToLogin = false;
-  bool _isPrivacyShieldActive = false;
 
   @override
   void initState() {
@@ -129,19 +226,9 @@ class _RootNavigationGateState extends ConsumerState<_RootNavigationGate>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden) {
-      if (!_isPrivacyShieldActive && mounted) {
-        setState(() => _isPrivacyShieldActive = true);
-      }
-      if (state == AppLifecycleState.paused) {
-        _pausedAt ??= DateTime.now();
-      }
+    if (state == AppLifecycleState.paused) {
+      _pausedAt ??= DateTime.now();
     } else if (state == AppLifecycleState.resumed) {
-      if (_isPrivacyShieldActive && mounted) {
-        setState(() => _isPrivacyShieldActive = false);
-      }
       ref.invalidate(systemStatusProvider);
       if (Supabase.instance.client.auth.currentSession != null) {
         ref.read(userPrefsProvider.notifier).syncCloudProfile();
@@ -210,64 +297,9 @@ class _RootNavigationGateState extends ConsumerState<_RootNavigationGate>
       return const OnboardingSetupScreen();
     }
 
-    final activeScreen = (pinState.isPinEnabled && !pinState.isUnlocked)
+    return (pinState.isPinEnabled && !pinState.isUnlocked)
         ? const PinLockScreen()
         : const MainShell();
-
-    if (!_isPrivacyShieldActive) return activeScreen;
-
-    return Stack(
-      children: [
-        activeScreen,
-        Positioned.fill(
-          child: ColoredBox(
-            color: const Color(0xFF070B14),
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const DompetGuaLogo(),
-                  const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: AppColors.primary.withValues(alpha: 0.4),
-                      ),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.shield_rounded,
-                          size: 14,
-                          color: AppColors.primary,
-                        ),
-                        SizedBox(width: 6),
-                        Text(
-                          'Privasi Saldo Terlindungi',
-                          style: TextStyle(
-                            color: AppColors.primary,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            decoration: TextDecoration.none,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
   }
 }
 
@@ -363,18 +395,27 @@ class _MainShellState extends ConsumerState<MainShell> {
     );
   }
 
-  /// Header ringkas tanpa kotak berat: menyatukan sapaan personal & pil periode gajian.
   Widget _buildStreamlinedHeader(
     AppSettingsModel s,
     DateFormat fmt,
     AppStrings tr,
-    String fullName, {
+    String fullName,
+    bool isFullOjol, {
     bool isOfflineFallback = false,
   }) {
-    final c = CycleDateHelper.getCycle(payday: s.paydayDate);
-    final left = CycleDateHelper.daysLeft(payday: s.paydayDate);
+    final c = CycleDateHelper.getCycle(
+      payday: s.paydayDate,
+      isCalendarMonth: isFullOjol,
+    );
+    final left = CycleDateHelper.daysLeft(
+      payday: s.paydayDate,
+      isCalendarMonth: isFullOjol,
+    );
     final pal = context.colors;
     final firstName = fullName.trim().split(RegExp(r'\s+')).first;
+    final countdownText = isFullOjol
+        ? (tr.isEn ? '$left days left' : '$left hari lagi')
+        : '$left ${tr.daysToPayday}';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
@@ -409,7 +450,7 @@ class _MainShellState extends ConsumerState<MainShell> {
                 AppSvgIcon(AppIcons.calendar, size: 12, color: pal.primary),
                 const SizedBox(width: 6),
                 Text(
-                  '${fmt.format(c.start)} - ${fmt.format(c.end)}',
+                  '${fmt.format(c.start)} – ${fmt.format(c.displayEnd)}',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
@@ -426,7 +467,7 @@ class _MainShellState extends ConsumerState<MainShell> {
                   ),
                 ),
                 Text(
-                  '$left ${tr.daysToPayday}',
+                  countdownText,
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
@@ -465,6 +506,7 @@ class _MainShellState extends ConsumerState<MainShell> {
     final settingsAsync = ref.watch(settingsProvider);
     final prefs = ref.watch(userPrefsProvider);
     final isOjolEnabled = prefs.isOjolEnabled;
+    final isFullOjol = prefs.effectiveFullTimeOjol;
     final tr = ref.watch(appStringsProvider);
     final fmt = DateFormat('dd MMM');
     final pal = context.colors;
@@ -575,6 +617,7 @@ class _MainShellState extends ConsumerState<MainShell> {
                   fmt,
                   tr,
                   prefs.fullName,
+                  isFullOjol,
                   isOfflineFallback: true,
                 ),
                 data: (s) => _buildStreamlinedHeader(
@@ -582,6 +625,7 @@ class _MainShellState extends ConsumerState<MainShell> {
                   fmt,
                   tr,
                   prefs.fullName,
+                  isFullOjol,
                 ),
               ),
               Expanded(
@@ -608,7 +652,8 @@ class _MainShellState extends ConsumerState<MainShell> {
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: pal.isDark ? 0.42 : 0.12),
+                    color:
+                        Colors.black.withValues(alpha: pal.isDark ? 0.42 : 0.12),
                     blurRadius: 24,
                     offset: const Offset(0, 8),
                   ),
