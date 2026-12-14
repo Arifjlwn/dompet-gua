@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kebijakan Privasi — DompetGua</title>
+  <style>
+    :root {
+      --bg: #0B0E14;
+      --surface: #141923;
+      --surface-light: #1E2534;
+      --primary: #00E5A0;
+      --secondary: #3B82F6;
+      --text: #F8FAFC;
+      --muted: #94A3B8;
+      --border: #263042;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at top right, rgba(0, 229, 160, 0.10), transparent 42%), var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      padding: 24px 16px 64px;
+    }
+    .container { max-width: 760px; margin: 0 auto; }
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 12px; margin-bottom: 24px;
+      padding-bottom: 16px; border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 20px; }
+    .brand-badge {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--primary), var(--secondary));
+      display: grid; place-items: center; color: #090D16; font-weight: 900; font-size: 16px;
+    }
+    .brand span { color: var(--primary); }
+    .nav-actions { display: flex; align-items: center; gap: 10px; }
+    .nav-link {
+      color: var(--muted); text-decoration: none; font-size: 13px; font-weight: 600;
+      padding: 6px 12px; border-radius: 10px; border: 1px solid var(--border);
+    }
+    .nav-link:hover { color: var(--text); border-color: var(--primary); }
+    .lang-btn {
+      background: var(--surface-light); color: var(--primary);
+      border: 1px solid rgba(0, 229, 160, 0.4); border-radius: 10px;
+      padding: 6px 12px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 20px; padding: 28px; box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+    }
+    h1 { font-size: 26px; font-weight: 800; margin-bottom: 4px; }
+    .updated { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+    .banner {
+      background: rgba(0, 229, 160, 0.10); border: 1px solid rgba(0, 229, 160, 0.35);
+      border-radius: 14px; padding: 14px 16px; font-size: 13.5px; font-weight: 600;
+      margin-bottom: 24px; color: var(--text);
+    }
+    h2 { font-size: 17px; font-weight: 700; margin: 22px 0 8px; color: var(--text); }
+    p { color: var(--muted); font-size: 14.5px; margin-bottom: 10px; }
+    ul { padding-left: 20px; margin-bottom: 12px; }
+    li { color: var(--muted); font-size: 14.5px; margin-bottom: 8px; }
+    li strong { color: var(--text); }
+    footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 28px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="brand-badge">D</div>
+        <div>Dompet<span>Gua</span></div>
+      </div>
+      <div class="nav-actions">
+        <a class="nav-link" href="terms.html" id="termsLink">Ketentuan Layanan</a>
+        <button class="lang-btn" onclick="toggleLang()">EN / ID</button>
+      </div>
+    </header>
+
+    <!-- VERSI INDONESIA -->
+    <main class="card" id="content-id">
+      <h1>Kebijakan Privasi</h1>
+      <div class="updated">Terakhir diperbarui: 14 Desember 2026</div>
+      <div class="banner">
+        Disusun sesuai Undang-Undang Republik Indonesia Nomor 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP) serta Standar Keamanan Data Google Play.
+      </div>
+
+      <h2>1. Informasi yang Kami Kumpulkan</h2>
+      <p>Jenis data yang diproses oleh DompetGua bergantung pada mode penggunaan yang Anda pilih:</p>
+      <ul>
+        <li><strong>Mode Lokal (Tanpa Login):</strong> Seluruh catatan dompet, transaksi, jadwal cicilan, dan pengaturan disimpan secara eksklusif di penyimpanan internal perangkat Anda. Kami tidak menerima data keuangan Anda di server cloud.</li>
+        <li><strong>Mode Cloud Sync (Masuk dengan Google):</strong> Apabila Anda menautkan akun Google untuk pencadangan dan sinkronisasi, kami memproses nama tampilan, alamat email, dan User ID unik melalui autentikasi resmi Google OAuth.</li>
+        <li><strong>Data Pencatatan Sukarela:</strong> Nama dompet/kartu, saldo, riwayat mutasi, jadwal cicilan, dan catatan shift harian yang Anda input sendiri.</li>
+        <li><strong>Informasi Keamanan Perangkat:</strong> Pengenal perangkat unik terenkripsi (Device ID), model perangkat, dan zona waktu guna menjalankan fitur Proteksi 1 Perangkat (Single-Device Guard).</li>
+      </ul>
+
+      <h2>2. Data yang Tidak Pernah Kami Kumpulkan</h2>
+      <ul>
+        <li>Kami tidak pernah meminta atau menyimpan kata sandi mobile banking, PIN kartu ATM, nomor CVV kartu kredit, maupun kode OTP perbankan Anda.</li>
+        <li>Kami tidak memiliki akses untuk menarik, memotong, atau memindahkan dana asli dari rekening bank maupun e-wallet Anda.</li>
+        <li>Kami tidak menyimpan data biometrik mentah (sidik jari atau pemindaian wajah) di server mana pun.</li>
+      </ul>
+
+      <h2>3. Penggunaan Izin Perangkat (Device Permissions)</h2>
+      <ul>
+        <li><strong>NFC (Near Field Communication):</strong> Digunakan secara eksklusif untuk membaca saldo terakhir pada chip kartu uang elektronik fisik (e-Money, Flazz, TapCash, Brizzi, KMT) secara lokal di perangkat Anda.</li>
+        <li><strong>Biometrik (Fingerprint / Face Unlock):</strong> Digunakan untuk verifikasi pembuka kunci layar aplikasi melalui API keamanan bawaan sistem operasi Android/iOS.</li>
+        <li><strong>Notifikasi Lokal (Notifications):</strong> Digunakan untuk menjadwalkan pengingat jatuh tempo tagihan cicilan secara lokal di perangkat Anda.</li>
+        <li><strong>Akses Internet:</strong> Digunakan untuk autentikasi Google Sign-In, sinkronisasi cloud terenkripsi, dan pemeriksaan pembaruan aplikasi.</li>
+      </ul>
+
+      <h2>4. Keamanan & Penyimpanan Data</h2>
+      <ul>
+        <li>PIN keamanan 6-digit diamankan menggunakan algoritma <em>salted cryptographic hash</em> di perangkat Anda dan tidak pernah disimpan dalam bentuk teks biasa.</li>
+        <li>Pada Mode Cloud Sync, seluruh transmisi data dilindungi enkripsi TLS/HTTPS serta isolasi database Row-Level Security (RLS) sehingga hanya akun Anda yang dapat mengakses data Anda.</li>
+        <li>Kami tidak pernah menjual, menyewakan, atau memperdagangkan data pribadi maupun data keuangan Anda kepada pihak ketiga maupun jaringan iklan mana pun.</li>
+      </ul>
+
+      <h2>5. Hak Pengguna & Penghapusan Data</h2>
+      <p>Sesuai UU PDP, Anda berhak penuh mengakses, mengekspor (melalui fitur <strong>Ekspor CSV</strong> di menu Pengaturan), maupun menghapus data Anda kapan saja.</p>
+      <p>Untuk permintaan penghapusan akun Cloud dan seluruh data terkait secara permanen, silakan hubungi kami melalui email di <strong>support@dompetgua.id</strong>. Permintaan akan diproses maksimal dalam 7×24 jam.</p>
+    </main>
+
+    <!-- ENGLISH VERSION -->
+    <main class="card hidden" id="content-en">
+      <h1>Privacy Policy</h1>
+      <div class="updated">Last updated: December 14, 2026</div>
+      <div class="banner">
+        Compliant with Indonesia Personal Data Protection Law (UU PDP No. 27/2022) & Google Play Data Safety Standards.
+      </div>
+
+      <h2>1. Information We Collect</h2>
+      <p>The data processed by DompetGua depends on the usage mode you select:</p>
+      <ul>
+        <li><strong>Local Mode (Without Login):</strong> All wallet records, transactions, installment schedules, and settings are stored exclusively on your device's local storage. No financial data is transmitted to our cloud servers.</li>
+        <li><strong>Cloud Sync Mode (Sign in with Google):</strong> When you link a Google account for backup and synchronization, we process your display name, email address, and unique User ID via official Google OAuth.</li>
+        <li><strong>User-Entered Financial Records:</strong> Wallet/card labels, balances, transaction history, installment schedules, and daily shift logs voluntarily entered by you.</li>
+        <li><strong>Device Security Metadata:</strong> Encrypted Device ID, device model label, and timezone to enforce Single-Device Guard protection.</li>
+      </ul>
+
+      <h2>2. Data We Never Collect</h2>
+      <ul>
+        <li>We never ask for or store mobile banking passwords, ATM PINs, credit card CVV codes, or banking OTPs.</li>
+        <li>We cannot access, debit, or transfer real funds from your bank accounts or e-wallets.</li>
+        <li>We never store raw biometric data (fingerprints or facial scans) on any server.</li>
+      </ul>
+
+      <h2>3. Device Permissions Usage</h2>
+      <ul>
+        <li><strong>NFC (Near Field Communication):</strong> Used exclusively to read the balance stored on physical transit/e-money cards (e-Money, Flazz, TapCash, Brizzi, KMT) locally on your phone.</li>
+        <li><strong>Biometrics (Fingerprint / Face Unlock):</strong> Used for local app screen unlock via native Android/iOS security APIs.</li>
+        <li><strong>Local Notifications:</strong> Used to schedule installment due-date reminders locally on your device.</li>
+        <li><strong>Internet Access:</strong> Used for Google Sign-In, encrypted cloud sync, and app update checks.</li>
+      </ul>
+
+      <h2>4. Data Security & Storage</h2>
+      <ul>
+        <li>Your 6-digit security PIN is protected using a salted cryptographic hash on your device and is never stored in plain text.</li>
+        <li>In Cloud Sync Mode, all traffic is encrypted via TLS/HTTPS with strict Row-Level Security (RLS) database isolation.</li>
+        <li>We never sell, rent, or trade your personal or financial data to third parties or advertisers.</li>
+      </ul>
+
+      <h2>5. User Rights & Data Deletion</h2>
+      <p>Under applicable data protection laws, you have full rights to access, export (via <strong>Export CSV</strong> in Settings), or delete your records at any time.</p>
+      <p>To request permanent deletion of your Cloud account and all associated records, please email us at <strong>support@dompetgua.id</strong>. Requests are processed within 7×24 hours.</p>
+    </main>
+
+    <footer>&copy; 2026 DompetGua. All rights reserved.</footer>
+  </div>
+
+  <script>
+    let currentLang = 'id';
+    function toggleLang() {
+      currentLang = currentLang === 'id' ? 'en' : 'id';
+      document.getElementById('content-id').classList.toggle('hidden', currentLang !== 'id');
+      document.getElementById('content-en').classList.toggle('hidden', currentLang !== 'en');
+      document.getElementById('termsLink').textContent = currentLang === 'id' ? 'Ketentuan Layanan' : 'Terms of Service';
+    }
+  </script>
+</body>
+</html>

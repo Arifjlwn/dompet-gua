@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ketentuan Layanan — DompetGua</title>
+  <style>
+    :root {
+      --bg: #0B0E14;
+      --surface: #141923;
+      --surface-light: #1E2534;
+      --primary: #00E5A0;
+      --secondary: #3B82F6;
+      --text: #F8FAFC;
+      --muted: #94A3B8;
+      --border: #263042;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at top left, rgba(59, 130, 246, 0.12), transparent 42%), var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      padding: 24px 16px 64px;
+    }
+    .container { max-width: 760px; margin: 0 auto; }
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 12px; margin-bottom: 24px;
+      padding-bottom: 16px; border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 20px; }
+    .brand-badge {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--primary), var(--secondary));
+      display: grid; place-items: center; color: #090D16; font-weight: 900; font-size: 16px;
+    }
+    .brand span { color: var(--primary); }
+    .nav-actions { display: flex; align-items: center; gap: 10px; }
+    .nav-link {
+      color: var(--muted); text-decoration: none; font-size: 13px; font-weight: 600;
+      padding: 6px 12px; border-radius: 10px; border: 1px solid var(--border);
+    }
+    .nav-link:hover { color: var(--text); border-color: var(--secondary); }
+    .lang-btn {
+      background: var(--surface-light); color: var(--secondary);
+      border: 1px solid rgba(59, 130, 246, 0.45); border-radius: 10px;
+      padding: 6px 12px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 20px; padding: 28px; box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+    }
+    h1 { font-size: 26px; font-weight: 800; margin-bottom: 4px; }
+    .updated { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+    .banner {
+      background: rgba(59, 130, 246, 0.12); border: 1px solid rgba(59, 130, 246, 0.4);
+      border-radius: 14px; padding: 14px 16px; font-size: 13.5px; font-weight: 600;
+      margin-bottom: 24px; color: var(--text);
+    }
+    h2 { font-size: 17px; font-weight: 700; margin: 22px 0 8px; color: var(--text); }
+    p { color: var(--muted); font-size: 14.5px; margin-bottom: 10px; }
+    ul { padding-left: 20px; margin-bottom: 12px; }
+    li { color: var(--muted); font-size: 14.5px; margin-bottom: 8px; }
+    li strong { color: var(--text); }
+    footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 28px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="brand-badge">D</div>
+        <div>Dompet<span>Gua</span></div>
+      </div>
+      <div class="nav-actions">
+        <a class="nav-link" href="privacy.html" id="privacyLink">Kebijakan Privasi</a>
+        <button class="lang-btn" onclick="toggleLang()">EN / ID</button>
+      </div>
+    </header>
+
+    <!-- VERSI INDONESIA -->
+    <main class="card" id="content-id">
+      <h1>Ketentuan Layanan</h1>
+      <div class="updated">Terakhir diperbarui: 14 Desember 2026</div>
+      <div class="banner">
+        DompetGua adalah aplikasi utilitas pencatat keuangan pribadi — bukan bank, pinjaman online (P2P lending), maupun payment gateway.
+      </div>
+
+      <h2>1. Ruang Lingkup & Status Layanan</h2>
+      <p>DompetGua adalah aplikasi utilitas pencatatan, penganggaran, dan simulasi keuangan pribadi (<em>personal finance tracker</em>).</p>
+      <p>Seluruh saldo rekening, limit PayLater, pinjaman, dan jadwal cicilan di dalam aplikasi merupakan catatan pribadi yang diinput dan dikelola sendiri oleh pengguna, bukan penyaluran dana asli.</p>
+
+      <h2>2. Akun, Mode Lokal & Keamanan Perangkat</h2>
+      <ul>
+        <li>Anda bertanggung jawab penuh menjaga kerahasiaan akun Google, perangkat seluler, serta kombinasi PIN 6-digit yang Anda buat di dalam aplikasi.</li>
+        <li>Demi keamanan saldo, satu akun Google hanya dapat aktif pada <strong>1 perangkat dalam satu waktu</strong> (Proteksi 1 Perangkat). Masuk di perangkat baru akan mengakhiri sesi pada perangkat sebelumnya secara otomatis.</li>
+        <li>Pada <strong>Mode Lokal (Tanpa Login)</strong>, data hanya tersimpan di memori perangkat tersebut. Menghapus aplikasi (<em>uninstall</em>) atau mereset data perangkat tanpa menautkan akun Google akan menghapus data lokal secara permanen.</li>
+      </ul>
+
+      <h2>3. Penggunaan yang Dilarang</h2>
+      <ul>
+        <li>Menggunakan aplikasi untuk aktivitas yang melanggar hukum yang berlaku di wilayah Republik Indonesia.</li>
+        <li>Melakukan rekayasa balik (<em>reverse engineering</em>), memodifikasi aplikasi secara tidak sah, atau mengganggu stabilitas server dan layanan sinkronisasi DompetGua.</li>
+      </ul>
+
+      <h2>4. Batasan Tanggung Jawab (Disclaimer)</h2>
+      <ul>
+        <li>Fitur perhitungan sisa dana aman, <em>burn rate</em> harian, skor kesehatan finansial, dan simulasi pelunasan bersifat informatif untuk membantu perencanaan pribadi dan bukan merupakan nasihat investasi, pajak, atau konsultasi keuangan profesional.</li>
+        <li>DompetGua tidak bertanggung jawab atas denda keterlambatan pembayaran tagihan pihak ketiga maupun kesalahan input nominal oleh pengguna.</li>
+      </ul>
+
+      <h2>5. Pembaruan Ketentuan</h2>
+      <p>Kami dapat memperbarui fitur, meningkatkan standar keamanan, atau menyesuaikan Ketentuan Layanan ini sewaktu-waktu seiring pengembangan aplikasi. Penggunaan berkelanjutan setelah pembaruan dianggap sebagai persetujuan atas ketentuan terbaru.</p>
+    </main>
+
+    <!-- ENGLISH VERSION -->
+    <main class="card hidden" id="content-en">
+      <h1>Terms of Service</h1>
+      <div class="updated">Last updated: December 14, 2026</div>
+      <div class="banner">
+        DompetGua is a personal finance utility tool — not a bank, P2P lender, or payment gateway.
+      </div>
+
+      <h2>1. Scope & Service Status</h2>
+      <p>DompetGua is a personal finance tracking, budgeting, and simulation utility application.</p>
+      <p>All account balances, PayLater limits, loans, and installments inside the app are personal records entered and managed solely by the user, not actual credit disbursement.</p>
+
+      <h2>2. Accounts, Local Mode & Device Security</h2>
+      <ul>
+        <li>You are solely responsible for safeguarding your Google account, mobile device, and 6-digit app security PIN.</li>
+        <li>For financial security, each Google account may only be active on <strong>1 device at a time</strong> (Single-Device Guard). Signing in on a new device automatically signs out the previous device.</li>
+        <li>In <strong>Local Mode (Without Login)</strong>, data is stored only on that specific device. Uninstalling the app or clearing app data without linking a Google account will permanently erase local records.</li>
+      </ul>
+
+      <h2>3. Prohibited Use</h2>
+      <ul>
+        <li>Using the application for any unlawful activity.</li>
+        <li>Reverse engineering, unauthorized modification, or interfering with DompetGua servers and synchronization infrastructure.</li>
+      </ul>
+
+      <h2>4. Limitation of Liability (Disclaimer)</h2>
+      <ul>
+        <li>Safe-to-spend calculations, daily burn rates, financial health scores, and debt payoff simulators are informational planning tools and do not constitute professional financial, tax, or investment advice.</li>
+        <li>DompetGua is not liable for third-party late payment fees or manual entry errors made by users.</li>
+      </ul>
+
+      <h2>5. Updates to Terms</h2>
+      <p>We may update features, enhance security controls, or revise these Terms of Service from time to time. Continued use of the application constitutes acceptance of the updated terms.</p>
+    </main>
+
+    <footer>&copy; 2026 DompetGua. All rights reserved.</footer>
+  </div>
+
+  <script>
+    let currentLang = 'id';
+    function toggleLang() {
+      currentLang = currentLang === 'id' ? 'en' : 'id';
+      document.getElementById('content-id').classList.toggle('hidden', currentLang !== 'id');
+      document.getElementById('content-en').classList.toggle('hidden', currentLang !== 'en');
+      document.getElementById('privacyLink').textContent = currentLang === 'id' ? 'Kebijakan Privasi' : 'Privacy Policy';
+    }
+  </script>
+</body>
+</html>
