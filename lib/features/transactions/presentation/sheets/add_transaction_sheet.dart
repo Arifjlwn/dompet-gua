@@ -26,12 +26,14 @@ class AddTransactionSheet extends ConsumerStatefulWidget {
   final bool ojolQuickMode;
   final CapturedTxCandidate? initialCandidate;
   final VoidCallback? onCandidateSaved;
+  final bool autoTriggerScan;
 
   const AddTransactionSheet({
     super.key,
     this.ojolQuickMode = false,
     this.initialCandidate,
     this.onCandidateSaved,
+    this.autoTriggerScan = false,
   });
 
   @override
@@ -64,6 +66,11 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
     }
     if (widget.initialCandidate != null) {
       _applyCandidate(widget.initialCandidate!, fromInit: true);
+    }
+    if (widget.autoTriggerScan) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _scanReceipt(ImageSource.gallery);
+      });
     }
     _amountCtrl.addListener(_onInputChanged);
     _customMonthlyCtrl.addListener(_onInputChanged);

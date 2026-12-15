@@ -15,6 +15,7 @@ import 'sheets/add_installment_sheet.dart';
 import 'sheets/pay_batch_dialog.dart';
 import 'widgets/installments_hero_card.dart';
 import 'widgets/provider_bill_card.dart';
+import 'debt_payoff_planner_screen.dart';
 
 class InstallmentsScreen extends ConsumerStatefulWidget {
   const InstallmentsScreen({super.key});
@@ -216,6 +217,64 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                 ojolPct: ojolPct,
                 salaryPortionAmount: salaryPortionAmount,
                 ojolSubsidyAmount: ojolSubsidyAmount,
+              ),
+              const SizedBox(height: 12),
+              InkWell(
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const DebtPayoffPlannerScreen(),
+                    ),
+                  );
+                },
+                borderRadius: BorderRadius.circular(18),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        pal.primary.withValues(alpha: 0.16),
+                        pal.warning.withValues(alpha: 0.12),
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(18),
+                    border:
+                        Border.all(color: pal.primary.withValues(alpha: 0.45)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Iconsax.chart_21, size: 20, color: pal.primary),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Simulator Bebas Utang & Rasio DTI',
+                              style: TextStyle(
+                                color: pal.textPrimary,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Text(
+                              'Cek kesehatan rasio cicilan vs gaji & proyeksi lunas lebih cepat',
+                              style: TextStyle(
+                                color: pal.textSecondary,
+                                fontSize: 10.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(Iconsax.arrow_right_3_copy,
+                          size: 16, color: pal.primary),
+                    ],
+                  ),
+                ),
               ),
               const SizedBox(height: 14),
               Row(

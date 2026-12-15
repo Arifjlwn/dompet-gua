@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:intl/intl.dart';
 import '../../../core/utils/cycle_date_helper.dart';
 import '../../installments/models/installment_model.dart';
 import '../../transactions/models/transaction_model.dart';
@@ -16,6 +17,18 @@ class CategorySlice {
   });
 }
 
+class TrendDataPoint {
+  final String label;
+  final int income;
+  final int expense;
+
+  const TrendDataPoint({
+    required this.label,
+    required this.income,
+    required this.expense,
+  });
+}
+
 class AnalyticsSummaryModel {
   final int mainIncome;
   final int sideIncome;
@@ -30,6 +43,12 @@ class AnalyticsSummaryModel {
   final String healthLabel;
   final List<CategorySlice> topCategories;
   final Map<String, int> assetAllocation;
+  final int prevCycleExpense;
+  final int prevCycleIncome;
+  final List<TrendDataPoint> cycleDailyTrend;
+  final List<TrendDataPoint> sixMonthTrend;
+  final String peakSpendingDay;
+  final int txCount;
 
   const AnalyticsSummaryModel({
     required this.mainIncome,
@@ -45,6 +64,12 @@ class AnalyticsSummaryModel {
     required this.healthLabel,
     required this.topCategories,
     required this.assetAllocation,
+    this.prevCycleExpense = 0,
+    this.prevCycleIncome = 0,
+    this.cycleDailyTrend = const [],
+    this.sixMonthTrend = const [],
+    this.peakSpendingDay = '-',
+    this.txCount = 0,
   });
 
   factory AnalyticsSummaryModel.empty() => const AnalyticsSummaryModel(
@@ -114,33 +139,117 @@ class AnalyticsSummaryModel {
 
     final cycle = CycleDateHelper.getCycle(payday: paydayDate);
     final cycleEndExclusive = cycle.end.add(const Duration(days: 1));
+    final prevCycleStart = DateTime(
+        cycle.start.year, cycle.start.month - 1, cycle.start.day);
 
     int income = 0;
     int side = 0;
     int expense = 0;
+    int prevExpense = 0;
+    int prevIncome = 0;
+    int txCount = 0;
+
     final catMap = <String, int>{};
+    final weekdaySpend = <int, int>{};
+    final dailyBucket = <String, List<int>>{};
+    final monthlyBucket = <String, List<int>>{};
+
+    final now = DateTime.now();
+    for (int i = 5; i >= 0; i--) {
+      final mDate = DateTime(now.year, now.month - i, 1);
+      final key =
+          '${mDate.year}-${mDate.month.toString().padLeft(2, '0')}';
+      monthlyBucket[key] = [0, 0];
+    }
 
     for (final item in rawTxs) {
       final t = item as Map<String, dynamic>;
+      final d = DateTime.fromMillisecondsSinceEpoch(t['createdAtMs'] as int)
+          .toLocal();
+      final type = t['type'] as String;
+      final amount = t['amount'] as int;
+
+      final mKey = '${d.year}-${d.month.toString().padLeft(2, '0')}';
+      if (monthlyBucket.containsKey(mKey)) {
+        if (type == 'income' || type == 'side_income') {
+          monthlyBucket[mKey]![0] += amount;
+        } else if (type == 'expense') {
+          monthlyBucket[mKey]![1] += amount;
+        }
+      }
+
+      if (!d.isBefore(prevCycleStart) && d.isBefore(cycle.start)) {
+        if (type == 'expense') prevExpense += amount;
+        if (type == 'income' || type == 'side_income') prevIncome += amount;
+      }
+
       if (cycleOnly) {
-        final d = DateTime.fromMillisecondsSinceEpoch(t['createdAtMs'] as int)
-            .toLocal();
         if (d.isBefore(cycle.start) || !d.isBefore(cycleEndExclusive)) {
           continue;
         }
       }
-      final type = t['type'] as String;
-      final amount = t['amount'] as int;
-      if (type == 'income') income += amount;
-      if (type == 'side_income') side += amount;
+
+      txCount++;
+      final dayKey = DateFormat('dd/MM').format(d);
+      dailyBucket.putIfAbsent(dayKey, () => [0, 0]);
+
+      if (type == 'income') {
+        income += amount;
+        dailyBucket[dayKey]![0] += amount;
+      }
+      if (type == 'side_income') {
+        side += amount;
+        dailyBucket[dayKey]![0] += amount;
+      }
       if (type == 'expense') {
         expense += amount;
+        dailyBucket[dayKey]![1] += amount;
+        weekdaySpend[d.weekday] = (weekdaySpend[d.weekday] ?? 0) + amount;
         final rawCat = t['category'] as String;
         final cleanCat =
             rawCat.replaceAll(RegExp(r'\s*•\s*\d+x$'), '').trim();
         catMap[cleanCat] = (catMap[cleanCat] ?? 0) + amount;
       }
     }
+
+    const dayNames = <int, String>{
+      1: 'Senin',
+      2: 'Selasa',
+      3: 'Rabu',
+      4: 'Kamis',
+      5: 'Jumat',
+      6: 'Sabtu',
+      7: 'Minggu',
+    };
+    String peakDay = '-';
+    int peakAmt = 0;
+    weekdaySpend.forEach((wd, amt) {
+      if (amt > peakAmt) {
+        peakAmt = amt;
+        peakDay = dayNames[wd] ?? '-';
+      }
+    });
+
+    final dailyTrend = dailyBucket.entries
+        .map((e) => TrendDataPoint(
+              label: e.key,
+              income: e.value[0],
+              expense: e.value[1],
+            ))
+        .toList();
+
+    final sixMonthTrend = <TrendDataPoint>[];
+    monthlyBucket.forEach((key, vals) {
+      final parts = key.split('-');
+      final dt = DateTime(int.parse(parts[0]), int.parse(parts[1]), 1);
+      sixMonthTrend.add(
+        TrendDataPoint(
+          label: DateFormat('MMM').format(dt),
+          income: vals[0],
+          expense: vals[1],
+        ),
+      );
+    });
 
     final sortedCats = catMap.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
@@ -230,6 +339,12 @@ class AnalyticsSummaryModel {
       healthLabel: label,
       topCategories: slices,
       assetAllocation: allocation,
+      prevCycleExpense: prevExpense,
+      prevCycleIncome: prevIncome,
+      cycleDailyTrend: dailyTrend,
+      sixMonthTrend: sixMonthTrend,
+      peakSpendingDay: peakDay,
+      txCount: txCount,
     );
   }
 }

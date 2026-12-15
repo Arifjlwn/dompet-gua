@@ -12,9 +12,12 @@ import java.io.File
 import java.io.FileOutputStream
 
 class MainActivity : FlutterFragmentActivity() {
-    private val channelName = "id.dompetgua.app/share_capture"
-    private var methodChannel: MethodChannel? = null
+    private val shareChannelName = "id.dompetgua.app/share_capture"
+    private val widgetChannelName = "id.dompetgua.app/widgets"
+    private var shareChannel: MethodChannel? = null
+    private var widgetChannel: MethodChannel? = null
     private val pendingShares = mutableListOf<String>()
+    private var pendingQuickAction: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,10 +32,10 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
-        methodChannel = channel
+        val sChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, shareChannelName)
+        shareChannel = sChannel
 
-        channel.setMethodCallHandler { call, result ->
+        sChannel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "consumePendingShares" -> {
                     val items = pendingShares.toList()
@@ -42,10 +45,63 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        val wChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, widgetChannelName)
+        widgetChannel = wChannel
+
+        wChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "updateWidgets" -> {
+                    val safeText = call.argument<String>("safeText") ?: "Rp 0"
+                    val dailyText = call.argument<String>("dailyText") ?: "Rp 0/hr"
+                    val balanceText = call.argument<String>("balanceText") ?: "Rp 0"
+                    val taskbarEnabled = call.argument<Boolean>("taskbarEnabled") ?: true
+
+                    DompetGuaHomeWidgetProvider.saveAndRefresh(
+                        this,
+                        safeText,
+                        dailyText,
+                        balanceText
+                    )
+                    if (taskbarEnabled) {
+                        TaskbarNotificationHelper.showOrUpdate(this, safeText, dailyText)
+                    } else {
+                        TaskbarNotificationHelper.cancel(this)
+                    }
+                    result.success(true)
+                }
+                "cancelTaskbar" -> {
+                    TaskbarNotificationHelper.cancel(this)
+                    result.success(true)
+                }
+                "consumePendingQuickAction" -> {
+                    val act = pendingQuickAction
+                    pendingQuickAction = null
+                    result.success(act)
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
-        if (intent == null || intent.action != Intent.ACTION_SEND) return
+        if (intent == null) return
+
+        val quickAction = intent.getStringExtra("dg_quick_action")
+        if (!quickAction.isNullOrEmpty()) {
+            intent.removeExtra("dg_quick_action")
+            val ch = widgetChannel
+            if (ch != null) {
+                runOnUiThread {
+                    ch.invokeMethod("onQuickAction", quickAction)
+                }
+            } else {
+                pendingQuickAction = quickAction
+            }
+            return
+        }
+
+        if (intent.action != Intent.ACTION_SEND) return
         val mimeType = intent.type ?: return
 
         val payload = JSONObject()
@@ -71,7 +127,7 @@ class MainActivity : FlutterFragmentActivity() {
         }
 
         val jsonStr = payload.toString()
-        val ch = methodChannel
+        val ch = shareChannel
         if (ch != null) {
             runOnUiThread {
                 ch.invokeMethod("onSharedPayload", jsonStr)

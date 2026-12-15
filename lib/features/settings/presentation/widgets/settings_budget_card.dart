@@ -434,7 +434,7 @@ class SettingsBudgetCard extends ConsumerWidget {
                 label: Text(
                   tr.isEn
                       ? 'Send Monthly Report Now'
-                      : 'Kirim Laporan Sekarang (Tes Email)',
+                      : 'Kirim Laporan ke Email Sekaran',
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,

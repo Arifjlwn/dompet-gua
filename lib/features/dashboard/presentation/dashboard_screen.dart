@@ -7,6 +7,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/offline_sync_provider.dart';
 import '../../../core/providers/user_prefs_provider.dart';
+import '../../../core/services/bill_notification_service.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/cycle_date_helper.dart';
 import '../../../core/widgets/motion_widgets.dart';
@@ -262,6 +263,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
           final total = wallets
               .where((w) => !w.isCredit)
               .fold<int>(0, (sum, w) => sum + w.balance);
+          final safeRemaining = total - cycleUnpaid;
+          final safeDaysLeft = daysLeft.clamp(1, 31);
+          final dailySafe =
+              safeRemaining > 0 ? (safeRemaining ~/ safeDaysLeft) : 0;
+          Future.microtask(() {
+            BillNotificationService.updateTaskbarAndHomeWidgets(
+              safeRemaining: safeRemaining,
+              dailySafe: dailySafe,
+              totalBalance: total,
+              languageCode: tr.isEn ? 'en' : 'id',
+            );
+          });
           final walletMap = {for (final w in wallets) w.id: w};
           final selectedWallet =
               _selectedWalletId != null ? walletMap[_selectedWalletId] : null;

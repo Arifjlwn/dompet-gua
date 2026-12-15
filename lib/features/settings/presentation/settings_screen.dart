@@ -7,6 +7,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/offline_sync_provider.dart';
 import '../../../core/providers/user_prefs_provider.dart';
+import '../../../core/services/bill_notification_service.dart';
 import '../../../core/utils/cycle_date_helper.dart';
 import '../../admin/presentation/admin_dashboard_screen.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -40,10 +41,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   int _divider = 4;
   bool _isOjolMode = true;
+  bool _taskbarWidgetEnabled = true;
   bool _initialized = false;
   bool _saving = false;
 
   SettingsController get _ctrl => SettingsController(ref);
+
+  @override
+  void initState() {
+    super.initState();
+    BillNotificationService.isTaskbarWidgetEnabled().then((val) {
+      if (mounted) {
+        setState(() => _taskbarWidgetEnabled = val);
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -92,8 +104,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 18),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         duration: Duration(milliseconds: isError ? 3200 : 2200),
-        backgroundColor:
-            isError ? pal.danger : const Color(0xFF0F292E),
+        backgroundColor: isError ? pal.danger : const Color(0xFF0F292E),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
           side: BorderSide(
@@ -302,6 +313,57 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ],
                 ),
               ],
+              const SizedBox(height: 16),
+              SettingsSectionCard(
+                title:
+                    tr.isEn ? 'TASKBAR QUICK WIDGET' : 'WIDGET TASKBAR CEPAT',
+                icon: LucideIcons.panelTop,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              tr.isEn
+                                  ? 'Notification Bar Shortcuts'
+                                  : 'Pintasan Bilah Notifikasi',
+                              style: TextStyle(
+                                color: pal.textPrimary,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              tr.isEn
+                                  ? 'Pin Mutasi, Scan, Cicilan & +Catat icons in your notification bar'
+                                  : 'Sematkan tombol cepat Mutasi, Scan, Cicilan & Catat di bilah notifikasi HP',
+                              style: TextStyle(
+                                color: pal.textSecondary,
+                                fontSize: 11.5,
+                                height: 1.35,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Switch(
+                        activeThumbColor: pal.primary,
+                        value: _taskbarWidgetEnabled,
+                        onChanged: (val) async {
+                          HapticFeedback.selectionClick();
+                          setState(() => _taskbarWidgetEnabled = val);
+                          await BillNotificationService.setTaskbarWidgetEnabled(
+                              val);
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+              ),
               const SizedBox(height: 16),
               SettingsSecurityCard(onStatus: _showFloatingNotice),
               const SizedBox(height: 16),

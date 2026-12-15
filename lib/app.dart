@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
@@ -12,6 +11,7 @@ import 'core/constants/app_colors.dart';
 import 'core/localization/app_strings.dart';
 import 'core/providers/user_prefs_provider.dart';
 import 'core/services/app_update_service.dart';
+import 'core/services/bill_notification_service.dart';
 import 'core/services/device_session_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/utils/cycle_date_helper.dart';
@@ -33,53 +33,16 @@ import 'features/security/providers/pin_lock_provider.dart';
 import 'features/settings/models/app_settings_model.dart';
 import 'features/settings/presentation/settings_screen.dart';
 import 'features/settings/providers/settings_provider.dart';
+import 'features/transactions/presentation/mutation_history_screen.dart';
 import 'features/transactions/presentation/sheets/add_transaction_sheet.dart';
 import 'features/transactions/providers/transaction_provider.dart';
 import 'features/wallets/providers/wallet_provider.dart';
 
-class DompetGuaApp extends ConsumerStatefulWidget {
+class DompetGuaApp extends ConsumerWidget {
   const DompetGuaApp({super.key});
 
   @override
-  ConsumerState<DompetGuaApp> createState() => _DompetGuaAppState();
-}
-
-class _DompetGuaAppState extends ConsumerState<DompetGuaApp>
-    with WidgetsBindingObserver {
-  final ValueNotifier<bool> _privacyShieldNotifier = ValueNotifier<bool>(false);
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _privacyShieldNotifier.dispose();
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    final shouldShield = state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden ||
-        (!kIsWeb && state == AppLifecycleState.inactive);
-
-    if (shouldShield) {
-      if (!_privacyShieldNotifier.value) {
-        _privacyShieldNotifier.value = true;
-      }
-    } else if (state == AppLifecycleState.resumed) {
-      if (_privacyShieldNotifier.value) {
-        _privacyShieldNotifier.value = false;
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final themeMode =
         ref.watch(userPrefsProvider.select((s) => s.flutterThemeMode));
 
@@ -103,66 +66,7 @@ class _DompetGuaAppState extends ConsumerState<DompetGuaApp>
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 430),
-              child: Stack(
-                children: [
-                  child ?? const SizedBox.shrink(),
-                  ValueListenableBuilder<bool>(
-                    valueListenable: _privacyShieldNotifier,
-                    builder: (context, shielded, _) {
-                      if (!shielded) return const SizedBox.shrink();
-                      return Positioned.fill(
-                        child: ColoredBox(
-                          color: const Color(0xFF070B14),
-                          child: Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const DompetGuaLogo(),
-                                const SizedBox(height: 14),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primary
-                                        .withValues(alpha: 0.14),
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(
-                                      color: AppColors.primary
-                                          .withValues(alpha: 0.4),
-                                    ),
-                                  ),
-                                  child: const Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Iconsax.shield_tick,
-                                        size: 15,
-                                        color: AppColors.primary,
-                                      ),
-                                      SizedBox(width: 6),
-                                      Text(
-                                        'Privasi Saldo Terlindungi',
-                                        style: TextStyle(
-                                          color: AppColors.primary,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          decoration: TextDecoration.none,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ],
-              ),
+              child: child ?? const SizedBox.shrink(),
             ),
           ),
         );
@@ -327,11 +231,47 @@ class _MainShellState extends ConsumerState<MainShell> {
   DateTime? _lastBackTap;
   OverlayEntry? _exitToastEntry;
   Timer? _exitToastTimer;
+  StreamSubscription<String>? _taskbarActionSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _taskbarActionSub =
+        BillNotificationService.quickActionStream.listen(_handleQuickAction);
+    final pendingAction = BillNotificationService.consumePendingLaunchAction();
+    if (pendingAction != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _handleQuickAction(pendingAction);
+      });
+    }
+  }
 
   @override
   void dispose() {
+    _taskbarActionSub?.cancel();
     _removeExitToast();
     super.dispose();
+  }
+
+  void _handleQuickAction(String actionId) {
+    if (!mounted) return;
+    final pal = context.colors;
+    switch (actionId) {
+      case 'quick_history':
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const MutationHistoryScreen()),
+        );
+        break;
+      case 'quick_scan_receipt':
+        _openAddTransaction(pal, autoTriggerScan: true);
+        break;
+      case 'quick_bills':
+        setState(() => _index = 1);
+        break;
+      case 'quick_add_tx':
+        _openAddTransaction(pal);
+        break;
+    }
   }
 
   void _removeExitToast() {
@@ -392,7 +332,7 @@ class _MainShellState extends ConsumerState<MainShell> {
     _exitToastTimer = Timer(const Duration(seconds: 2), _removeExitToast);
   }
 
-  void _openAddTransaction(AppPalette pal) {
+  void _openAddTransaction(AppPalette pal, {bool autoTriggerScan = false}) {
     HapticFeedback.mediumImpact();
     showModalBottomSheet(
       context: context,
@@ -403,7 +343,7 @@ class _MainShellState extends ConsumerState<MainShell> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => const AddTransactionSheet(),
+      builder: (_) => AddTransactionSheet(autoTriggerScan: autoTriggerScan),
     );
   }
 

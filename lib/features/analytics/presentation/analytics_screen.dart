@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
@@ -6,6 +7,7 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/user_prefs_provider.dart';
 import '../../../core/widgets/motion_widgets.dart';
 import '../../installments/models/installment_model.dart';
+import '../../installments/presentation/debt_payoff_planner_screen.dart';
 import '../../installments/providers/installment_provider.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../../transactions/models/transaction_model.dart';
@@ -14,6 +16,7 @@ import '../../wallets/models/wallet_model.dart';
 import '../../wallets/providers/wallet_provider.dart';
 import '../models/analytics_summary_model.dart';
 import 'widgets/cashflow_overview_card.dart';
+import 'widgets/cashflow_trend_card.dart';
 import 'widgets/category_breakdown_card.dart';
 import 'widgets/financial_health_card.dart';
 import 'widgets/financial_simulator_card.dart';
@@ -57,6 +60,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final pal = context.colors;
     final tr = ref.watch(appStringsProvider);
     final txAsync = ref.watch(transactionsProvider);
     final settings = ref.watch(settingsProvider).valueOrNull;
@@ -106,7 +110,63 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                 showOjolBar: isOjolEnabled,
               ),
               const SizedBox(height: 16),
+              CashflowTrendCard(summary: summary),
+              const SizedBox(height: 16),
               FinancialHealthCard(summary: summary),
+              const SizedBox(height: 12),
+              InkWell(
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const DebtPayoffPlannerScreen(),
+                    ),
+                  );
+                },
+                borderRadius: BorderRadius.circular(18),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: pal.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    border:
+                        Border.all(color: pal.primary.withValues(alpha: 0.45)),
+                    boxShadow: pal.cardShadow,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Iconsax.chart_21, size: 20, color: pal.primary),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Perencana Pelunasan Utang (DTI)',
+                              style: TextStyle(
+                                color: pal.textPrimary,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Text(
+                              'Simulasi lunas lebih cepat & cek rasio cicilan terhadap gaji',
+                              style: TextStyle(
+                                color: pal.textSecondary,
+                                fontSize: 10.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(Iconsax.arrow_right_3_copy,
+                          size: 16, color: pal.primary),
+                    ],
+                  ),
+                ),
+              ),
               const SizedBox(height: 16),
               CategoryBreakdownCard(
                 categories: summary.topCategories,
