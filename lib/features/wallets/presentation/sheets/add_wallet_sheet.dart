@@ -29,6 +29,7 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
   final _dueDayCtrl = TextEditingController(text: '10');
   String _type = 'bank';
   String? _selectedDesignId;
+  String? _customColorKey;
   bool _saving = false;
   bool _scanningNfc = false;
   String? _nfcStatus;
@@ -57,6 +58,12 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
       final savedDesigns = ref.read(cardDesignProvider);
       _selectedDesignId = savedDesigns['id::${w.id}'] ??
           savedDesigns['name::${w.name.trim().toLowerCase()}'];
+      if (_selectedDesignId != null && _selectedDesignId!.startsWith('custom:')) {
+        final parts = _selectedDesignId!.split(':');
+        if (parts.length > 2) {
+          _customColorKey = parts[2];
+        }
+      }
     }
   }
 
@@ -124,11 +131,19 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
       _errorMsg = null;
     });
 
+    final availableDesigns = CardDesignCatalog.designsFor(
+      name,
+      _type,
+      customColorKey: _customColorKey,
+    );
+    final effectiveDesignId = _selectedDesignId ??
+        (availableDesigns.isNotEmpty ? availableDesigns.first.id : null);
+
     try {
-      if (_selectedDesignId != null && _selectedDesignId!.isNotEmpty) {
+      if (effectiveDesignId != null && effectiveDesignId.isNotEmpty) {
         await ref.read(cardDesignProvider.notifier).setDesignForWallet(
               walletName: name,
-              designId: _selectedDesignId!,
+              designId: effectiveDesignId,
               walletId: widget.existing?.id,
             );
       }
@@ -180,10 +195,16 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
     final isEdit = widget.existing != null;
     final isCredit = _type == 'credit';
     final presets = _popularProviders[_type] ?? const [];
-    final availableDesigns =
-        CardDesignCatalog.designsFor(_nameCtrl.text, _type);
+    final effectiveColorKey =
+        _customColorKey ?? CardDesignCatalog.defaultColorKeyForType(_type);
+    final availableDesigns = CardDesignCatalog.designsFor(
+      _nameCtrl.text,
+      _type,
+      customColorKey: effectiveColorKey,
+    );
     final activeDesign = CardDesignCatalog.byId(_selectedDesignId) ??
         (availableDesigns.isNotEmpty ? availableDesigns.first : null);
+    final isDefaultSelected = activeDesign?.brandKey == 'custom';
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -270,8 +291,13 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                 if (oldPresets.any((p) => p.toLowerCase() == currentName)) {
                   _nameCtrl.clear();
                 }
+                final wasCustom = _selectedDesignId != null &&
+                    _selectedDesignId!.startsWith('custom:');
                 _type = v;
-                _selectedDesignId = null;
+                _customColorKey = CardDesignCatalog.defaultColorKeyForType(v);
+                _selectedDesignId = wasCustom
+                    ? 'custom:$v:$_customColorKey'
+                    : null;
               }),
             ),
             if (presets.isNotEmpty) ...[
@@ -373,7 +399,7 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                         : 'Contoh: SPayLater, SPinjam, Kredivo')
                     : (tr.isEn
                         ? 'e.g. BCA, GoPay, SeaBank'
-                        : 'Contoh: BCA, GoPay, SeaBank'),
+                        : 'Contoh: BCA, GoPay, I-Saku'),
               ),
             ),
             if (availableDesigns.isNotEmpty) ...[
@@ -392,7 +418,9 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                   ),
                   if (activeDesign != null)
                     Text(
-                      activeDesign.tierLabel,
+                      isDefaultSelected
+                          ? 'DEFAULT CUSTOM'
+                          : activeDesign.tierLabel,
                       style: TextStyle(
                         color: pal.primary,
                         fontSize: 10,
@@ -413,7 +441,9 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                     final cfg = design.toConfig(
                       fallbackTag: _nameCtrl.text.trim().isNotEmpty
                           ? _nameCtrl.text.trim()
-                          : design.title,
+                          : (design.brandKey == 'custom'
+                              ? 'Dompet Saya'
+                              : design.title),
                     );
                     final isSelected = activeDesign?.id == design.id;
 
@@ -486,7 +516,9 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          design.tierLabel,
+                                          design.brandKey == 'custom'
+                                              ? 'KARTU DEFAULT'
+                                              : design.tierLabel,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
@@ -518,6 +550,73 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                     );
                   },
                 ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Text(
+                    tr.isEn ? 'Default Color:' : 'Warna Default:',
+                    style: TextStyle(
+                      color: pal.textSecondary,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: CardDesignCatalog.colorPresets.map((preset) {
+                          final selected = isDefaultSelected &&
+                              effectiveColorKey == preset.key;
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: GestureDetector(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                setState(() {
+                                  _customColorKey = preset.key;
+                                  _selectedDesignId =
+                                      'custom:$_type:${preset.key}';
+                                });
+                              },
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 160),
+                                width: 26,
+                                height: 26,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: LinearGradient(
+                                    colors: [
+                                      preset.gradient[0],
+                                      preset.gradient[1],
+                                    ],
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                  ),
+                                  border: Border.all(
+                                    color: selected
+                                        ? Colors.white
+                                        : Colors.white.withValues(alpha: 0.22),
+                                    width: selected ? 2.2 : 1.0,
+                                  ),
+                                ),
+                                child: selected
+                                    ? const Icon(
+                                        LucideIcons.check,
+                                        size: 13,
+                                        color: Colors.white,
+                                      )
+                                    : null,
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
             const SizedBox(height: 12),

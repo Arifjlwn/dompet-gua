@@ -17,6 +17,22 @@ enum CardTextureStyle {
   titanium,
 }
 
+class CardColorPreset {
+  final String key;
+  final String label;
+  final List<Color> gradient;
+  final Color accentGlow;
+  final Color brandColor;
+
+  const CardColorPreset({
+    required this.key,
+    required this.label,
+    required this.gradient,
+    required this.accentGlow,
+    required this.brandColor,
+  });
+}
+
 class CardDesignVariant {
   final String id;
   final String brandKey;
@@ -31,6 +47,7 @@ class CardDesignVariant {
   final String? suffixTag;
   final bool lightPill;
   final String? networkBadge;
+  final bool hasImageAsset;
 
   const CardDesignVariant({
     required this.id,
@@ -46,9 +63,10 @@ class CardDesignVariant {
     this.suffixTag,
     this.lightPill = true,
     this.networkBadge,
+    this.hasImageAsset = true,
   });
 
-  String get realImageAsset => 'assets/cards/$id.png';
+  String? get realImageAsset => hasImageAsset ? 'assets/cards/$id.png' : null;
 
   CardBrandConfig toConfig({String? fallbackTag}) {
     return CardBrandConfig(
@@ -71,6 +89,118 @@ class CardDesignVariant {
 }
 
 class CardDesignCatalog {
+  static const List<CardColorPreset> colorPresets = [
+    CardColorPreset(
+      key: 'emerald',
+      label: 'Emerald',
+      gradient: [Color(0xFF0D9488), Color(0xFF0F766E), Color(0xFF071E22)],
+      accentGlow: Color(0xFF2DD4BF),
+      brandColor: Color(0xFF0D9488),
+    ),
+    CardColorPreset(
+      key: 'royal',
+      label: 'Biru',
+      gradient: [Color(0xFF1D4ED8), Color(0xFF1E3A8A), Color(0xFF08122E)],
+      accentGlow: Color(0xFF60A5FA),
+      brandColor: Color(0xFF1D4ED8),
+    ),
+    CardColorPreset(
+      key: 'violet',
+      label: 'Ungu',
+      gradient: [Color(0xFF6D28D9), Color(0xFF4C1D95), Color(0xFF15092B)],
+      accentGlow: Color(0xFFC084FC),
+      brandColor: Color(0xFF6D28D9),
+    ),
+    CardColorPreset(
+      key: 'sunset',
+      label: 'Oranye',
+      gradient: [Color(0xFFEA580C), Color(0xFF9A3412), Color(0xFF210E07)],
+      accentGlow: Color(0xFFFB923C),
+      brandColor: Color(0xFFEA580C),
+    ),
+    CardColorPreset(
+      key: 'crimson',
+      label: 'Merah',
+      gradient: [Color(0xFFE11D48), Color(0xFF9F1239), Color(0xFF210811)],
+      accentGlow: Color(0xFFFB7185),
+      brandColor: Color(0xFFE11D48),
+    ),
+    CardColorPreset(
+      key: 'amber',
+      label: 'Emas',
+      gradient: [Color(0xFFD97706), Color(0xFF92400E), Color(0xFF1F1406)],
+      accentGlow: Color(0xFFFDE047),
+      brandColor: Color(0xFFD97706),
+    ),
+    CardColorPreset(
+      key: 'cyan',
+      label: 'Cyan',
+      gradient: [Color(0xFF0284C7), Color(0xFF0369A1), Color(0xFF061B2E)],
+      accentGlow: Color(0xFF38BDF8),
+      brandColor: Color(0xFF0284C7),
+    ),
+    CardColorPreset(
+      key: 'obsidian',
+      label: 'Hitam',
+      gradient: [Color(0xFF334155), Color(0xFF1E293B), Color(0xFF090D16)],
+      accentGlow: Color(0xFF94A3B8),
+      brandColor: Color(0xFF334155),
+    ),
+  ];
+
+  static String defaultColorKeyForType(String walletType) {
+    switch (walletType) {
+      case 'bank':
+        return 'royal';
+      case 'ewallet':
+        return 'emerald';
+      case 'nfc_card':
+        return 'obsidian';
+      case 'credit':
+        return 'violet';
+      case 'cash':
+        return 'amber';
+      default:
+        return 'emerald';
+    }
+  }
+
+  static CardDesignVariant buildCustomVariant({
+    required String walletType,
+    String? colorKey,
+  }) {
+    final resolvedKey = colorKey ?? defaultColorKeyForType(walletType);
+    final preset = colorPresets.firstWhere(
+      (c) => c.key == resolvedKey,
+      orElse: () => colorPresets.first,
+    );
+
+    final (tier, badge, texture) = switch (walletType) {
+      'bank' => ('REKENING BANK', 'DEBIT', CardTextureStyle.wave),
+      'ewallet' => ('E-WALLET', 'QRIS', CardTextureStyle.ripple),
+      'nfc_card' => ('KARTU NFC', 'NFC', CardTextureStyle.carbon),
+      'credit' => ('PAYLATER / KREDIT', 'LIMIT', CardTextureStyle.titanium),
+      'cash' => ('DOMPET TUNAI', 'CASH', CardTextureStyle.lattice),
+      _ => ('DOMPET', 'CARD', CardTextureStyle.wave),
+    };
+
+    return CardDesignVariant(
+      id: 'custom:$walletType:${preset.key}',
+      brandKey: 'custom',
+      walletType: walletType,
+      title: 'Default',
+      tierLabel: tier,
+      gradient: preset.gradient,
+      accentGlow: preset.accentGlow,
+      brandColor: preset.brandColor,
+      texture: texture,
+      svgAsset: null,
+      lightPill: true,
+      networkBadge: badge,
+      hasImageAsset: false,
+    );
+  }
+
   static const List<CardDesignVariant> allDesigns = [
     // --- BCA ---
     CardDesignVariant(
@@ -566,6 +696,12 @@ class CardDesignCatalog {
 
   static CardDesignVariant? byId(String? id) {
     if (id == null || id.isEmpty) return null;
+    if (id.startsWith('custom:')) {
+      final parts = id.split(':');
+      final wType = parts.length > 1 ? parts[1] : 'ewallet';
+      final cKey = parts.length > 2 ? parts[2] : null;
+      return buildCustomVariant(walletType: wType, colorKey: cKey);
+    }
     return _byId[id];
   }
 
@@ -594,9 +730,8 @@ class CardDesignCatalog {
     if (lower.contains('kredivo')) return 'kredivo';
     if (lower.contains('akulaku')) return 'akulaku';
     if (lower.contains('yup')) return 'yup';
-    if (walletType == 'cash' ||
-        lower.contains('cash') ||
-        lower.contains('tunai')) {
+    if (walletType == 'cash' &&
+        (lower.contains('cash') || lower.contains('tunai'))) {
       return 'cash';
     }
     return null;
@@ -604,16 +739,23 @@ class CardDesignCatalog {
 
   static List<CardDesignVariant> designsFor(
     String walletName,
-    String walletType,
-  ) {
+    String walletType, {
+    String? customColorKey,
+  }) {
+    final defaultCard = buildCustomVariant(
+      walletType: walletType,
+      colorKey: customColorKey,
+    );
     final brand = detectBrandKey(walletName, walletType);
     if (brand != null) {
       final exact = allDesigns.where((d) => d.brandKey == brand).toList();
-      if (exact.isNotEmpty) return exact;
+      if (exact.isNotEmpty) {
+        return [...exact, defaultCard];
+      }
     }
     final byType =
         allDesigns.where((d) => d.walletType == walletType).toList();
-    return byType.isNotEmpty ? byType : allDesigns;
+    return [defaultCard, ...byType];
   }
 }
 
@@ -948,26 +1090,9 @@ class CardBrandConfig {
           svg: 'visa', texture: CardTextureStyle.titanium);
     }
 
-    // Fallback Tipe Umum
-    if (walletType == 'credit' || walletType == 'paylater') {
-      return _brand('credit_generic', [0xFF6D28D9, 0xFF3B0764, 0xFF120A21],
-          0xFFC084FC, walletName.isNotEmpty ? walletName : 'PAYLATER / CC',
-          0xFF6D28D9,
-          light: false, texture: CardTextureStyle.titanium);
-    }
-    if (walletType == 'nfc_card') {
-      return _brand('nfc_generic', [0xFF1E293B, 0xFF0F172A, 0xFF060911],
-          0xFFFACC15, walletName.isNotEmpty ? walletName : 'KARTU NFC',
-          0xFFD97706,
-          light: false, texture: CardTextureStyle.carbon);
-    }
-    if (walletType == 'cash') {
-      return CardDesignCatalog.byId('cash_obsidian_gold')!
-          .toConfig(fallbackTag: walletName.isNotEmpty ? walletName : 'TUNAI');
-    }
-    return _brand('default_card', [0xFF0D9488, 0xFF115E59, 0xFF0B1520],
-        0xFF2DD4BF, walletName.isNotEmpty ? walletName : 'DOMPET', 0xFF0D9488,
-        light: false, texture: CardTextureStyle.wave);
+    // Fallback Default per Jenis Dompet
+    return CardDesignCatalog.buildCustomVariant(walletType: walletType)
+        .toConfig(fallbackTag: walletName.isNotEmpty ? walletName : null);
   }
 
   static CardBrandConfig _brand(
