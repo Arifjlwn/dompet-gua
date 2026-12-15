@@ -243,12 +243,12 @@ class _MainShellState extends ConsumerState<MainShell> {
   DateTime? _lastBackTap;
   OverlayEntry? _exitToastEntry;
   Timer? _exitToastTimer;
-  StreamSubscription<String>? _taskbarActionSub;
+  StreamSubscription<String>? _widgetActionSub;
 
   @override
   void initState() {
     super.initState();
-    _taskbarActionSub =
+    _widgetActionSub =
         BillNotificationService.quickActionStream.listen(_handleQuickAction);
     final pendingAction = BillNotificationService.consumePendingLaunchAction();
     if (pendingAction != null) {
@@ -260,7 +260,7 @@ class _MainShellState extends ConsumerState<MainShell> {
 
   @override
   void dispose() {
-    _taskbarActionSub?.cancel();
+    _widgetActionSub?.cancel();
     _removeExitToast();
     super.dispose();
   }
@@ -503,7 +503,7 @@ class _MainShellState extends ConsumerState<MainShell> {
       final dailySafe = safeRemaining > 0 ? (safeRemaining ~/ daysLeft) : 0;
 
       Future.microtask(() {
-        BillNotificationService.updateTaskbarAndHomeWidgets(
+        BillNotificationService.updateHomeWidget(
           safeRemaining: safeRemaining,
           dailySafe: dailySafe,
           totalBalance: total,

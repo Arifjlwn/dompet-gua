@@ -55,7 +55,6 @@ class MainActivity : FlutterFragmentActivity() {
                     val safeText = call.argument<String>("safeText") ?: "Rp 0"
                     val dailyText = call.argument<String>("dailyText") ?: "Rp 0/hr"
                     val balanceText = call.argument<String>("balanceText") ?: "Rp 0"
-                    val taskbarEnabled = call.argument<Boolean>("taskbarEnabled") ?: true
 
                     DompetGuaHomeWidgetProvider.saveAndRefresh(
                         this,
@@ -63,15 +62,6 @@ class MainActivity : FlutterFragmentActivity() {
                         dailyText,
                         balanceText
                     )
-                    if (taskbarEnabled) {
-                        TaskbarNotificationHelper.showOrUpdate(this, safeText, dailyText)
-                    } else {
-                        TaskbarNotificationHelper.cancel(this)
-                    }
-                    result.success(true)
-                }
-                "cancelTaskbar" -> {
-                    TaskbarNotificationHelper.cancel(this)
                     result.success(true)
                 }
                 "consumePendingQuickAction" -> {

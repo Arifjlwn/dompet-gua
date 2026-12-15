@@ -3,7 +3,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:intl/intl.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 import '../../features/installments/models/installment_model.dart';
@@ -15,13 +14,11 @@ class BillNotificationService {
   static const MethodChannel _widgetChannel =
       MethodChannel('id.dompetgua.app/widgets');
   static bool _initialized = false;
-  static bool _askedPermissionOnce = false;
 
   static const _channelId = 'dompetgua_bill_reminders_v1';
   static const _channelName = 'Pengingat Jatuh Tempo Cicilan';
   static const _channelDesc =
       'Notifikasi pengingat tagihan cicilan & PayLater sebelum jatuh tempo';
-  static const _kTaskbarEnabledKey = 'dg_taskbar_widget_enabled_v1';
 
   static final StreamController<String> _quickActionController =
       StreamController<String>.broadcast();
@@ -35,12 +32,6 @@ class BillNotificationService {
   }
 
   static String? _lastWidgetSignature;
-  static ({
-    int safeRemaining,
-    int dailySafe,
-    int totalBalance,
-    String languageCode,
-  })? _lastWidgetSnapshot;
 
   static NotificationDetails get _details => const NotificationDetails(
         android: AndroidNotificationDetails(
@@ -145,67 +136,17 @@ class BillNotificationService {
     }
   }
 
-  static Future<bool> isTaskbarWidgetEnabled() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      return prefs.getBool(_kTaskbarEnabledKey) ?? true;
-    } catch (_) {
-      return true;
-    }
-  }
-
-  static Future<void> setTaskbarWidgetEnabled(bool enabled) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_kTaskbarEnabledKey, enabled);
-    } catch (_) {}
-
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
-    if (!enabled) {
-      _lastWidgetSignature = null;
-      try {
-        await _widgetChannel.invokeMethod('cancelTaskbar');
-      } catch (_) {}
-      return;
-    }
-
-    await requestPermission();
-    _lastWidgetSignature = null;
-    final snap = _lastWidgetSnapshot;
-    await updateTaskbarAndHomeWidgets(
-      safeRemaining: snap?.safeRemaining ?? 0,
-      dailySafe: snap?.dailySafe ?? 0,
-      totalBalance: snap?.totalBalance ?? 0,
-      languageCode: snap?.languageCode ?? 'id',
-      force: true,
-    );
-  }
-
-  static Future<void> updateTaskbarAndHomeWidgets({
+  static Future<void> updateHomeWidget({
     required int safeRemaining,
     required int dailySafe,
     required int totalBalance,
     String languageCode = 'id',
-    bool force = false,
   }) async {
-    _lastWidgetSnapshot = (
-      safeRemaining: safeRemaining,
-      dailySafe: dailySafe,
-      totalBalance: totalBalance,
-      languageCode: languageCode,
-    );
-
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     await init();
 
-    final enabled = await isTaskbarWidgetEnabled();
-    if (enabled && !_askedPermissionOnce) {
-      _askedPermissionOnce = true;
-      await requestPermission();
-    }
-
-    final sig = '$safeRemaining|$dailySafe|$totalBalance|$enabled|$languageCode';
-    if (!force && sig == _lastWidgetSignature) return;
+    final sig = '$safeRemaining|$dailySafe|$totalBalance|$languageCode';
+    if (sig == _lastWidgetSignature) return;
 
     final isEn = languageCode == 'en';
     final safeText = CurrencyFormatter.format(safeRemaining);
@@ -218,7 +159,6 @@ class BillNotificationService {
         'safeText': safeText,
         'dailyText': dailyText,
         'balanceText': balanceText,
-        'taskbarEnabled': enabled,
       });
       _lastWidgetSignature = sig;
     } catch (_) {}
@@ -253,17 +193,6 @@ class BillNotificationService {
 
     try {
       await _plugin.cancelAll();
-
-      final snap = _lastWidgetSnapshot;
-      if (snap != null) {
-        await updateTaskbarAndHomeWidgets(
-          safeRemaining: snap.safeRemaining,
-          dailySafe: snap.dailySafe,
-          totalBalance: snap.totalBalance,
-          languageCode: snap.languageCode,
-          force: true,
-        );
-      }
 
       final unpaid = schedules
           .where((s) => s.status != 'paid' && s.amountDue > 0)

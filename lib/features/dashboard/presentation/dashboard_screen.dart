@@ -146,7 +146,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
         cleanTitle: cleanTitle,
       );
     }
-    if (hay.contains('transfer') || hay.contains('top up') || hay.contains('topup')) {
+    if (hay.contains('transfer') ||
+        hay.contains('top up') ||
+        hay.contains('topup')) {
       return (
         icon: LucideIcons.arrowLeftRight,
         tag: rawTag,
@@ -268,13 +270,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
           final dailySafe =
               safeRemaining > 0 ? (safeRemaining ~/ safeDaysLeft) : 0;
           Future.microtask(() {
-            BillNotificationService.updateTaskbarAndHomeWidgets(
+            BillNotificationService.updateHomeWidget(
               safeRemaining: safeRemaining,
               dailySafe: dailySafe,
               totalBalance: total,
               languageCode: tr.isEn ? 'en' : 'id',
             );
           });
+
           final walletMap = {for (final w in wallets) w.id: w};
           final selectedWallet =
               _selectedWalletId != null ? walletMap[_selectedWalletId] : null;
