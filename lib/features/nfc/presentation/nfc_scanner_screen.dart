@@ -183,6 +183,10 @@ class _NfcScannerScreenState extends ConsumerState<NfcScannerScreen> {
                     onToggleHide: notifier.toggleHideBalance,
                     onEditLabel: () =>
                         _showRenameDialog(context, card, notifier, tr),
+                    onSyncWallet: () {
+                      HapticFeedback.lightImpact();
+                      notifier.syncActiveCardToWallet();
+                    },
                   );
                 },
               ),

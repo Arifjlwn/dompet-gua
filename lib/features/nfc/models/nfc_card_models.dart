@@ -30,6 +30,27 @@ extension EWalletCardProviderX on EWalletCardProvider {
     }
   }
 
+  bool get supportsChipHistory {
+    switch (this) {
+      case EWalletCardProvider.mandiriEmoney:
+      case EWalletCardProvider.bcaFlazz:
+        return true;
+      case EWalletCardProvider.bniTapCash:
+      case EWalletCardProvider.briBrizzi:
+      case EWalletCardProvider.kmtKrl:
+      case EWalletCardProvider.jakLingko:
+      case EWalletCardProvider.unknown:
+        return false;
+    }
+  }
+
+  String supportBadgeLabel(bool isEn) {
+    if (supportsChipHistory) {
+      return isEn ? 'Full History' : 'Full Riwayat';
+    }
+    return isEn ? 'Balance Only • Beta' : 'Saldo Only • Beta';
+  }
+
   int get maxChipRecords {
     switch (this) {
       case EWalletCardProvider.mandiriEmoney:
@@ -60,6 +81,14 @@ extension EWalletCardProviderX on EWalletCardProvider {
       case EWalletCardProvider.unknown:
         return const Color(0xFF10B981);
     }
+  }
+
+  static EWalletCardProvider fromName(String? raw) {
+    if (raw == null) return EWalletCardProvider.unknown;
+    for (final val in EWalletCardProvider.values) {
+      if (val.name == raw) return val;
+    }
+    return EWalletCardProvider.unknown;
   }
 }
 
@@ -109,6 +138,33 @@ class NfcTransactionItem {
       location: location ?? this.location,
       terminalId: terminalId ?? this.terminalId,
       note: note ?? this.note,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'amount': amount,
+        'balanceAfter': balanceAfter,
+        'timestamp': timestamp.toIso8601String(),
+        'fromChip': fromChip,
+        'location': location,
+        'terminalId': terminalId,
+        'note': note,
+      };
+
+  factory NfcTransactionItem.fromJson(Map<String, dynamic> json) {
+    return NfcTransactionItem(
+      id: (json['id'] as String?) ?? '',
+      title: (json['title'] as String?) ?? 'Pembayaran',
+      amount: (json['amount'] as num?)?.toInt() ?? 0,
+      balanceAfter: (json['balanceAfter'] as num?)?.toInt() ?? 0,
+      timestamp: DateTime.tryParse((json['timestamp'] as String?) ?? '') ??
+          DateTime.now(),
+      fromChip: json['fromChip'] == true,
+      location: json['location'] as String?,
+      terminalId: json['terminalId'] as String?,
+      note: json['note'] as String?,
     );
   }
 }
@@ -164,6 +220,38 @@ class NfcCardInfo {
       chipTransactions: chipTransactions ?? this.chipTransactions,
       savedTransactions: savedTransactions ?? this.savedTransactions,
       debugLog: debugLog ?? this.debugLog,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'cardNumber': cardNumber,
+        'provider': provider.name,
+        'customLabel': customLabel,
+        'balance': balance,
+        'lastScannedAt': lastScannedAt.toIso8601String(),
+        'chipTransactions': chipTransactions.map((e) => e.toJson()).toList(),
+        'savedTransactions': savedTransactions.map((e) => e.toJson()).toList(),
+      };
+
+  factory NfcCardInfo.fromJson(Map<String, dynamic> json) {
+    final rawChip = (json['chipTransactions'] as List?) ?? const [];
+    final rawSaved = (json['savedTransactions'] as List?) ?? const [];
+    return NfcCardInfo(
+      cardNumber: (json['cardNumber'] as String?) ?? '',
+      provider: EWalletCardProviderX.fromName(json['provider'] as String?),
+      customLabel: json['customLabel'] as String?,
+      balance: (json['balance'] as num?)?.toInt() ?? 0,
+      lastScannedAt:
+          DateTime.tryParse((json['lastScannedAt'] as String?) ?? '') ??
+              DateTime.now(),
+      chipTransactions: rawChip
+          .whereType()
+          .map((e) => NfcTransactionItem.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+      savedTransactions: rawSaved
+          .whereType()
+          .map((e) => NfcTransactionItem.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
     );
   }
 }

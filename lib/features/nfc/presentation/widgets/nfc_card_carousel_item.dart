@@ -73,6 +73,7 @@ class NfcCardCarouselItem extends ConsumerWidget {
   final NumberFormat rp;
   final VoidCallback onToggleHide;
   final VoidCallback onEditLabel;
+  final VoidCallback? onSyncWallet;
 
   const NfcCardCarouselItem({
     super.key,
@@ -82,6 +83,7 @@ class NfcCardCarouselItem extends ConsumerWidget {
     required this.rp,
     required this.onToggleHide,
     required this.onEditLabel,
+    this.onSyncWallet,
   });
 
   @override
@@ -89,6 +91,9 @@ class NfcCardCarouselItem extends ConsumerWidget {
     final tr = ref.watch(appStringsProvider);
     final accent = card.provider.accentColor;
     final dateFmt = DateFormat('EEE, d MMM yyyy, HH:mm');
+    final hasFullHistory = card.provider.supportsChipHistory;
+    final badgeColor =
+        hasFullHistory ? AppColors.primary : const Color(0xFFFBBF24);
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 2),
@@ -119,7 +124,27 @@ class NfcCardCarouselItem extends ConsumerWidget {
                   size: 20,
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 8),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: badgeColor.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: badgeColor.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Text(
+                  card.provider.supportBadgeLabel(tr.isEn),
+                  style: TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w800,
+                    color: badgeColor,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -136,7 +161,7 @@ class NfcCardCarouselItem extends ConsumerWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                fontSize: 14,
+                                fontSize: 13.5,
                                 fontWeight: FontWeight.w700,
                                 color: Colors.white,
                               ),
@@ -154,8 +179,10 @@ class NfcCardCarouselItem extends ConsumerWidget {
                     const SizedBox(height: 2),
                     Text(
                       card.cardNumber.replaceAll(' ', ''),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 12,
+                        fontSize: 11.5,
                         color: AppColors.textSecondary,
                         letterSpacing: 0.4,
                       ),
@@ -218,6 +245,43 @@ class NfcCardCarouselItem extends ConsumerWidget {
                   ),
                 ),
               ),
+              if (onSyncWallet != null) ...[
+                const SizedBox(width: 8),
+                InkWell(
+                  onTap: onSyncWallet,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: AppColors.primary.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          LucideIcons.refreshCw,
+                          size: 11,
+                          color: AppColors.primary,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          tr.isEn ? 'Sync Wallet' : 'Sync Dompet',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ],

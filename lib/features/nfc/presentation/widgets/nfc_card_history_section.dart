@@ -30,6 +30,8 @@ class NfcCardHistorySection extends ConsumerWidget {
         historyTab == 0 ? card.chipTransactions : card.savedTransactions;
     final dayFmt = DateFormat('EEE, d MMM');
     final timeFmt = DateFormat('HH:mm');
+    final showBetaChipNotice =
+        historyTab == 0 && !card.provider.supportsChipHistory && items.isEmpty;
 
     return Container(
       padding: const EdgeInsets.all(18),
@@ -76,7 +78,39 @@ class NfcCardHistorySection extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 14),
-          if (items.isEmpty)
+          if (showBetaChipNotice)
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: pal.surfaceLight,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: pal.border),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    LucideIcons.info,
+                    size: 16,
+                    color: Color(0xFFFBBF24),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      tr.isEn
+                          ? 'Chip history log is currently only supported on Mandiri e-Money & BCA Flazz Gen 2. For ${card.provider.displayName}, balance changes are still recorded automatically in the Saved tab on every tap.'
+                          : 'Pembacaan log riwayat chip baru tersedia penuh untuk Mandiri e-Money & BCA Flazz Gen 2. Untuk ${card.provider.displayName}, perubahan saldo tetap tercatat otomatis di tab Tersimpan setiap kali tap.',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: pal.textSecondary,
+                        height: 1.45,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else if (items.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: Center(
@@ -90,6 +124,11 @@ class NfcCardHistorySection extends ConsumerWidget {
             ...items.map((tx) {
               final isPositive = tx.isTopUp;
               final absRp = rp.format(tx.amount.abs());
+              final loc = (tx.location ?? '').trim();
+              final primaryTitle = loc.isNotEmpty ? loc : tx.title;
+              final categoryPrefix =
+                  (loc.isNotEmpty && loc != tx.title) ? '${tx.title} • ' : '';
+
               return InkWell(
                 borderRadius: BorderRadius.circular(14),
                 onTap: () => onTapTransaction(tx),
@@ -145,15 +184,19 @@ class NfcCardHistorySection extends ConsumerWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  tx.title,
+                                  primaryTitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 14,
+                                    fontSize: 13.5,
                                     fontWeight: FontWeight.w700,
                                     color: pal.textPrimary,
                                   ),
                                 ),
                                 Text(
-                                  '${timeFmt.format(tx.timestamp)} • ${tr.endingBalanceLabel}: ${rp.format(tx.balanceAfter)}',
+                                  '$categoryPrefix${timeFmt.format(tx.timestamp)} • ${tr.endingBalanceLabel}: ${rp.format(tx.balanceAfter)}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 11,
                                     color: pal.textSecondary,
@@ -162,6 +205,7 @@ class NfcCardHistorySection extends ConsumerWidget {
                               ],
                             ),
                           ),
+                          const SizedBox(width: 8),
                           Text(
                             isPositive ? '+$absRp' : '-$absRp',
                             style: TextStyle(
