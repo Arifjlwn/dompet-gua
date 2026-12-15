@@ -239,6 +239,7 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
     final pal = context.colors;
     final tr = ref.watch(appStringsProvider);
     final presets = ref.watch(customPresetsProvider);
+    final designMap = ref.watch(cardDesignProvider);
     final allWallets = ref.watch(walletsProvider).valueOrNull ?? [];
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
@@ -284,6 +285,12 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
     final isInsufficient = isOutgoing &&
         activeWallet != null &&
         requiredBalance > activeWallet.balance;
+
+    final canSubmit = !_saving &&
+        wallets.isNotEmpty &&
+        resolvedAmount > 0 &&
+        !isInsufficient &&
+        (_type != 'transfer' || otherWallets.isNotEmpty);
 
     final headerTitle = widget.ojolQuickMode
         ? (tr.isEn
@@ -387,8 +394,12 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
                               ? 'Limit ${CurrencyFormatter.format(w.balance)}'
                               : CurrencyFormatter.format(w.balance),
                           leading: BrandLogoBadge(
-                            config:
-                                CardBrandConfig.resolve(w.name, w.walletType),
+                            config: CardBrandConfig.resolveWithDesign(
+                              walletName: w.name,
+                              walletType: w.walletType,
+                              walletId: w.id,
+                              designMap: designMap,
+                            ),
                             height: 22,
                           ),
                         ),
@@ -408,8 +419,12 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
                             label: w.name,
                             subtitle: CurrencyFormatter.format(w.balance),
                             leading: BrandLogoBadge(
-                              config:
-                                  CardBrandConfig.resolve(w.name, w.walletType),
+                              config: CardBrandConfig.resolveWithDesign(
+                                walletName: w.name,
+                                walletType: w.walletType,
+                                walletId: w.id,
+                                designMap: designMap,
+                              ),
                               height: 22,
                             ),
                           ),
@@ -420,7 +435,13 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
                 ],
               ],
               const SizedBox(height: 12),
-              AmountCalculatorField(controller: _amountCtrl),
+              AmountCalculatorField(
+                controller: _amountCtrl,
+                onSave: _submit,
+                saveLabel: tr.isEn ? 'Save' : 'Simpan',
+                canSave: canSubmit,
+                saving: _saving,
+              ),
               if (isPayLaterExpense) ...[
                 const SizedBox(height: 12),
                 PayLaterInstallmentFields(
@@ -473,30 +494,6 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
                 Text(_errorMsg!,
                     style: TextStyle(color: pal.danger, fontSize: 12)),
               ],
-              const SizedBox(height: 18),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: pal.primary,
-                    foregroundColor: const Color(0xFF090D16),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14)),
-                  ),
-                  onPressed: (_saving ||
-                          wallets.isEmpty ||
-                          isInsufficient ||
-                          (_type == 'transfer' && otherWallets.isEmpty))
-                      ? null
-                      : _submit,
-                  icon: const Icon(Iconsax.tick_circle, size: 18),
-                  label: Text(
-                    _saving ? tr.savingText : tr.saveTxBtn,
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                ),
-              ),
             ],
           ),
         ),

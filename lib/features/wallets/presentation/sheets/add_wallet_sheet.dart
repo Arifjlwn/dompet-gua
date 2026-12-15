@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/theme/card_brand_theme.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/nfc_card_reader.dart';
 import '../../../../core/utils/thousands_formatter.dart';
@@ -27,14 +28,24 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
   final _maxLimitCtrl = TextEditingController();
   final _dueDayCtrl = TextEditingController(text: '10');
   String _type = 'bank';
+  String? _selectedDesignId;
   bool _saving = false;
   bool _scanningNfc = false;
   String? _nfcStatus;
   String? _errorMsg;
 
+  static const Map<String, List<String>> _popularProviders = {
+    'bank': ['BCA', 'Mandiri', 'BRI', 'BNI', 'SeaBank', 'Bank Jago', 'Blu', 'BSI'],
+    'ewallet': ['GoPay', 'OVO', 'DANA', 'ShopeePay', 'LinkAja'],
+    'nfc_card': ['e-Money', 'Flazz', 'TapCash', 'Brizzi'],
+    'credit': ['Kredivo', 'SPayLater', 'YUP', 'GoPay Later', 'Akulaku'],
+    'cash': ['Cash Harian', 'Dompet Utama', 'Uang Darurat'],
+  };
+
   @override
   void initState() {
     super.initState();
+    _nameCtrl.addListener(_onNameChanged);
     if (widget.existing != null) {
       final w = widget.existing!;
       _nameCtrl.text = w.name;
@@ -43,11 +54,19 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
       _maxLimitCtrl.text =
           ThousandsSeparatorFormatter.formatNumber(w.effectiveMaxLimit);
       _dueDayCtrl.text = '${w.dueDay}';
+      final savedDesigns = ref.read(cardDesignProvider);
+      _selectedDesignId = savedDesigns['id::${w.id}'] ??
+          savedDesigns['name::${w.name.trim().toLowerCase()}'];
     }
+  }
+
+  void _onNameChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _nameCtrl.removeListener(_onNameChanged);
     _nameCtrl.dispose();
     _balanceCtrl.dispose();
     _maxLimitCtrl.dispose();
@@ -106,6 +125,14 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
     });
 
     try {
+      if (_selectedDesignId != null && _selectedDesignId!.isNotEmpty) {
+        await ref.read(cardDesignProvider.notifier).setDesignForWallet(
+              walletName: name,
+              designId: _selectedDesignId!,
+              walletId: widget.existing?.id,
+            );
+      }
+
       if (widget.existing == null) {
         await ref.read(walletsProvider.notifier).addWallet(
               name: name,
@@ -152,6 +179,11 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
     final tr = ref.watch(appStringsProvider);
     final isEdit = widget.existing != null;
     final isCredit = _type == 'credit';
+    final presets = _popularProviders[_type] ?? const [];
+    final availableDesigns =
+        CardDesignCatalog.designsFor(_nameCtrl.text, _type);
+    final activeDesign = CardDesignCatalog.byId(_selectedDesignId) ??
+        (availableDesigns.isNotEmpty ? availableDesigns.first : null);
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -232,8 +264,60 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                   leading: _typeIcon(pal, Iconsax.money_4),
                 ),
               ],
-              onChanged: (v) => setState(() => _type = v),
+              onChanged: (v) => setState(() {
+                _type = v;
+                _selectedDesignId = null;
+              }),
             ),
+            if (presets.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: presets.map((brand) {
+                    final selected = _nameCtrl.text.trim().toLowerCase() ==
+                        brand.toLowerCase();
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: InkWell(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() {
+                            _nameCtrl.text = brand;
+                            _selectedDesignId = null;
+                          });
+                        },
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? pal.primary.withValues(alpha: 0.18)
+                                : pal.surfaceLight,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: selected ? pal.primary : pal.border,
+                            ),
+                          ),
+                          child: Text(
+                            brand,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color:
+                                  selected ? pal.primary : pal.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ],
             if (_type == 'nfc_card') ...[
               const SizedBox(height: 12),
               SizedBox(
@@ -287,6 +371,150 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                         : 'Contoh: BCA, GoPay, SeaBank'),
               ),
             ),
+            if (availableDesigns.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    tr.isEn ? 'CHOOSE CARD DESIGN' : 'PILIH DESAIN KARTU',
+                    style: TextStyle(
+                      color: pal.textSecondary,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.9,
+                    ),
+                  ),
+                  if (activeDesign != null)
+                    Text(
+                      activeDesign.tierLabel,
+                      style: TextStyle(
+                        color: pal.primary,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 104,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: availableDesigns.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 10),
+                  itemBuilder: (_, idx) {
+                    final design = availableDesigns[idx];
+                    final cfg = design.toConfig(
+                      fallbackTag: _nameCtrl.text.trim().isNotEmpty
+                          ? _nameCtrl.text.trim()
+                          : design.title,
+                    );
+                    final isSelected = activeDesign?.id == design.id;
+
+                    return GestureDetector(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _selectedDesignId = design.id);
+                      },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        width: 164,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: cfg.gradient,
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: isSelected
+                                ? pal.primary
+                                : Colors.white.withValues(alpha: 0.24),
+                            width: isSelected ? 2.2 : 1.0,
+                          ),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: Stack(
+                            children: [
+                              Positioned.fill(
+                                child: CustomPaint(
+                                  painter: CardWatermarkPainter(config: cfg),
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.all(10),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Flexible(
+                                          child: BrandLogoBadge(
+                                            config: cfg,
+                                            height: 20,
+                                          ),
+                                        ),
+                                        if (isSelected)
+                                          Container(
+                                            width: 18,
+                                            height: 18,
+                                            decoration: BoxDecoration(
+                                              color: pal.primary,
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: const Icon(
+                                              LucideIcons.check,
+                                              size: 11,
+                                              color: Color(0xFF090D16),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          design.tierLabel,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: 0.4,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          design.networkBadge ?? 'CARD',
+                                          style: TextStyle(
+                                            color: Colors.white
+                                                .withValues(alpha: 0.78),
+                                            fontSize: 8.5,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             if (isCredit) ...[
               TextField(

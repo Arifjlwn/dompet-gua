@@ -1,6 +1,614 @@
+import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+typedef CardDesignMap = Map<String, String>;
+
+enum CardTextureStyle {
+  batik,
+  wave,
+  ripple,
+  carbon,
+  lattice,
+  titanium,
+}
+
+class CardDesignVariant {
+  final String id;
+  final String brandKey;
+  final String title;
+  final String tierLabel;
+  final List<Color> gradient;
+  final Color accentGlow;
+  final Color brandColor;
+  final CardTextureStyle texture;
+  final String? svgAsset;
+  final String? suffixTag;
+  final bool lightPill;
+  final String? networkBadge;
+
+  const CardDesignVariant({
+    required this.id,
+    required this.brandKey,
+    required this.title,
+    required this.tierLabel,
+    required this.gradient,
+    required this.accentGlow,
+    required this.brandColor,
+    required this.texture,
+    this.svgAsset,
+    this.suffixTag,
+    this.lightPill = true,
+    this.networkBadge,
+  });
+
+  String get realImageAsset => 'assets/cards/$id.png';
+
+  CardBrandConfig toConfig({String? fallbackTag}) {
+    return CardBrandConfig(
+      key: id,
+      gradient: gradient,
+      accentGlow: accentGlow,
+      displayTag: (fallbackTag != null && fallbackTag.trim().isNotEmpty)
+          ? fallbackTag.trim()
+          : title,
+      brandColor: brandColor,
+      svgAsset: svgAsset,
+      suffixTag: suffixTag,
+      lightPill: lightPill,
+      texture: texture,
+      tierLabel: tierLabel,
+      networkBadge: networkBadge,
+      realImageAsset: realImageAsset,
+    );
+  }
+}
+
+class CardDesignCatalog {
+  static const List<CardDesignVariant> allDesigns = [
+    // --- BCA ---
+    CardDesignVariant(
+      id: 'bca_platinum_batik',
+      brandKey: 'bca',
+      title: 'BCA',
+      tierLabel: 'PASPOR PLATINUM DEBIT',
+      gradient: [Color(0xFF005AA7), Color(0xFF003876), Color(0xFF041633)],
+      accentGlow: Color(0xFF38BDF8),
+      brandColor: Color(0xFF00529C),
+      texture: CardTextureStyle.batik,
+      svgAsset: 'assets/logos/bca.svg',
+      networkBadge: 'GPN',
+    ),
+    CardDesignVariant(
+      id: 'bca_xpresi',
+      brandKey: 'bca',
+      title: 'BCA Xpresi',
+      tierLabel: 'TAHAPAN XPRESI',
+      gradient: [Color(0xFF0284C7), Color(0xFF1D4ED8), Color(0xFF091433)],
+      accentGlow: Color(0xFF7DD3FC),
+      brandColor: Color(0xFF00529C),
+      texture: CardTextureStyle.wave,
+      svgAsset: 'assets/logos/bca.svg',
+      suffixTag: 'Xpresi',
+      networkBadge: 'GPN',
+    ),
+    CardDesignVariant(
+      id: 'bca_prioritas',
+      brandKey: 'bca',
+      title: 'BCA Prioritas',
+      tierLabel: 'SOLITAIRE / PRIORITAS',
+      gradient: [Color(0xFF1E293B), Color(0xFF0F172A), Color(0xFF05080F)],
+      accentGlow: Color(0xFFFBBF24),
+      brandColor: Color(0xFF00529C),
+      texture: CardTextureStyle.batik,
+      svgAsset: 'assets/logos/bca.svg',
+      suffixTag: 'Prioritas',
+      networkBadge: 'MASTERCARD',
+    ),
+    CardDesignVariant(
+      id: 'bca_gold',
+      brandKey: 'bca',
+      title: 'BCA Gold',
+      tierLabel: 'PASPOR GOLD DEBIT',
+      gradient: [Color(0xFF1E3A8A), Color(0xFF78350F), Color(0xFF14110F)],
+      accentGlow: Color(0xFFFDE047),
+      brandColor: Color(0xFF00529C),
+      texture: CardTextureStyle.titanium,
+      svgAsset: 'assets/logos/bca.svg',
+      suffixTag: 'Gold',
+      networkBadge: 'GPN',
+    ),
+
+    // --- MANDIRI ---
+    CardDesignVariant(
+      id: 'mandiri_livin_blue',
+      brandKey: 'mandiri',
+      title: 'mandiri',
+      tierLabel: "LIVIN' DEBIT GOLD",
+      gradient: [Color(0xFF003D79), Color(0xFF0A2E5C), Color(0xFF141E30)],
+      accentGlow: Color(0xFFFDB813),
+      brandColor: Color(0xFF003D79),
+      texture: CardTextureStyle.wave,
+      svgAsset: 'assets/logos/mandiri.svg',
+      networkBadge: 'GPN',
+    ),
+    CardDesignVariant(
+      id: 'mandiri_batik',
+      brandKey: 'mandiri',
+      title: 'mandiri',
+      tierLabel: 'PLATINUM BATIK EDITION',
+      gradient: [Color(0xFF002855), Color(0xFF1E293B), Color(0xFF090D16)],
+      accentGlow: Color(0xFFFBBF24),
+      brandColor: Color(0xFF003D79),
+      texture: CardTextureStyle.batik,
+      svgAsset: 'assets/logos/mandiri.svg',
+      networkBadge: 'VISA',
+    ),
+    CardDesignVariant(
+      id: 'mandiri_prioritas',
+      brandKey: 'mandiri',
+      title: 'Mandiri Prioritas',
+      tierLabel: 'PRIVATE / PRIORITAS',
+      gradient: [Color(0xFF18181B), Color(0xFF27272A), Color(0xFF09090B)],
+      accentGlow: Color(0xFFFDE047),
+      brandColor: Color(0xFF003D79),
+      texture: CardTextureStyle.titanium,
+      svgAsset: 'assets/logos/mandiri.svg',
+      suffixTag: 'Prioritas',
+      networkBadge: 'VISA',
+    ),
+
+    // --- BRI ---
+    CardDesignVariant(
+      id: 'bri_britama',
+      brandKey: 'bri',
+      title: 'BRI',
+      tierLabel: 'BRITAMA DEBIT',
+      gradient: [Color(0xFF00529C), Color(0xFF003566), Color(0xFF07152B)],
+      accentGlow: Color(0xFF60A5FA),
+      brandColor: Color(0xFF00529C),
+      texture: CardTextureStyle.batik,
+      svgAsset: 'assets/logos/bri.svg',
+      networkBadge: 'GPN',
+    ),
+    CardDesignVariant(
+      id: 'bri_prioritas',
+      brandKey: 'bri',
+      title: 'BRI Prioritas',
+      tierLabel: 'BRI PRIORITAS BLACK',
+      gradient: [Color(0xFF0F172A), Color(0xFF1E3A8A), Color(0xFF060B19)],
+      accentGlow: Color(0xFFFBBF24),
+      brandColor: Color(0xFF00529C),
+      texture: CardTextureStyle.titanium,
+      svgAsset: 'assets/logos/bri.svg',
+      suffixTag: 'Prioritas',
+      networkBadge: 'MASTERCARD',
+    ),
+
+    // --- BNI ---
+    CardDesignVariant(
+      id: 'bni_taplus',
+      brandKey: 'bni',
+      title: 'BNI',
+      tierLabel: 'BNI TAPLUS DEBIT',
+      gradient: [Color(0xFF006677), Color(0xFF004B57), Color(0xFF0D1D24)],
+      accentGlow: Color(0xFFF15A22),
+      brandColor: Color(0xFF006677),
+      texture: CardTextureStyle.batik,
+      svgAsset: 'assets/logos/bni.svg',
+      networkBadge: 'GPN',
+    ),
+    CardDesignVariant(
+      id: 'bni_emerald',
+      brandKey: 'bni',
+      title: 'BNI Emerald',
+      tierLabel: 'BNI EMERALD PRIVATE',
+      gradient: [Color(0xFF065F46), Color(0xFF064E3B), Color(0xFF041D17)],
+      accentGlow: Color(0xFFFBBF24),
+      brandColor: Color(0xFF006677),
+      texture: CardTextureStyle.titanium,
+      svgAsset: 'assets/logos/bni.svg',
+      suffixTag: 'Emerald',
+      networkBadge: 'MASTERCARD',
+    ),
+
+    // --- SEABANK ---
+    CardDesignVariant(
+      id: 'seabank_orange',
+      brandKey: 'seabank',
+      title: 'SeaBank',
+      tierLabel: 'DIGITAL SAVINGS',
+      gradient: [Color(0xFFFF5722), Color(0xFFC2410C), Color(0xFF210E08)],
+      accentGlow: Color(0xFFFB923C),
+      brandColor: Color(0xFFD84315),
+      texture: CardTextureStyle.wave,
+      svgAsset: 'assets/logos/seabank.svg',
+      networkBadge: 'QRIS',
+    ),
+    CardDesignVariant(
+      id: 'seabank_midnight',
+      brandKey: 'seabank',
+      title: 'SeaBank Dark',
+      tierLabel: 'OBSIDIAN EDITION',
+      gradient: [Color(0xFF1F120D), Color(0xFF7C2D12), Color(0xFF0F0A08)],
+      accentGlow: Color(0xFFFF5722),
+      brandColor: Color(0xFFD84315),
+      texture: CardTextureStyle.ripple,
+      svgAsset: 'assets/logos/seabank.svg',
+      networkBadge: 'QRIS',
+    ),
+
+    // --- BANK JAGO ---
+    CardDesignVariant(
+      id: 'jago_visa',
+      brandKey: 'jago',
+      title: 'Bank Jago',
+      tierLabel: 'JAGO VISA DEBIT',
+      gradient: [Color(0xFFF59E0B), Color(0xFF6D28D9), Color(0xFF170D2E)],
+      accentGlow: Color(0xFFFACC15),
+      brandColor: Color(0xFF5B21B6),
+      texture: CardTextureStyle.wave,
+      svgAsset: 'assets/logos/jago.svg',
+      networkBadge: 'VISA',
+    ),
+    CardDesignVariant(
+      id: 'jago_syariah',
+      brandKey: 'jago',
+      title: 'Jago Syariah',
+      tierLabel: 'JAGO SYARIAH DEBIT',
+      gradient: [Color(0xFF10B981), Color(0xFF065F46), Color(0xFF071D18)],
+      accentGlow: Color(0xFFFDE047),
+      brandColor: Color(0xFF059669),
+      texture: CardTextureStyle.wave,
+      svgAsset: 'assets/logos/jago.svg',
+      suffixTag: 'Syariah',
+      networkBadge: 'GPN',
+    ),
+
+    // --- BLU BY BCA ---
+    CardDesignVariant(
+      id: 'blu_cyan',
+      brandKey: 'blu',
+      title: 'blu by BCA',
+      tierLabel: 'BLU VIRTUAL & DEBIT',
+      gradient: [Color(0xFF00B4D8), Color(0xFF0077B6), Color(0xFF041B33)],
+      accentGlow: Color(0xFF7DD3FC),
+      brandColor: Color(0xFF0096C7),
+      texture: CardTextureStyle.ripple,
+      svgAsset: 'assets/logos/blu.svg',
+      networkBadge: 'MASTERCARD',
+    ),
+
+    // --- BSI ---
+    CardDesignVariant(
+      id: 'bsi_hasanah',
+      brandKey: 'bsi',
+      title: 'BSI',
+      tierLabel: 'BSI DEBIT SYARIAH',
+      gradient: [Color(0xFF00A39D), Color(0xFF007570), Color(0xFF061F1E)],
+      accentGlow: Color(0xFFFBBF24),
+      brandColor: Color(0xFF007974),
+      texture: CardTextureStyle.batik,
+      svgAsset: 'assets/logos/bsi.svg',
+      networkBadge: 'GPN',
+    ),
+
+    // --- E-WALLETS ---
+    CardDesignVariant(
+      id: 'gopay_sonic',
+      brandKey: 'gopay',
+      title: 'gopay',
+      tierLabel: 'GOPAY E-WALLET',
+      gradient: [Color(0xFF00AED6), Color(0xFF007B9E), Color(0xFF061E26)],
+      accentGlow: Color(0xFF5EEAD4),
+      brandColor: Color(0xFF0088A8),
+      texture: CardTextureStyle.ripple,
+      svgAsset: 'assets/logos/gopay.svg',
+      networkBadge: 'QRIS',
+    ),
+    CardDesignVariant(
+      id: 'gopay_plus_dark',
+      brandKey: 'gopay',
+      title: 'GoPay Plus',
+      tierLabel: 'GOPAY PLUS DARK',
+      gradient: [Color(0xFF082F49), Color(0xFF0F766E), Color(0xFF04141C)],
+      accentGlow: Color(0xFF2DD4BF),
+      brandColor: Color(0xFF0088A8),
+      texture: CardTextureStyle.wave,
+      svgAsset: 'assets/logos/gopay.svg',
+      suffixTag: 'Plus',
+      networkBadge: 'QRIS',
+    ),
+    CardDesignVariant(
+      id: 'ovo_purple',
+      brandKey: 'ovo',
+      title: 'OVO',
+      tierLabel: 'OVO PREMIER',
+      gradient: [Color(0xFF4C3494), Color(0xFF311B70), Color(0xFF13092B)],
+      accentGlow: Color(0xFFC084FC),
+      brandColor: Color(0xFF4C3494),
+      texture: CardTextureStyle.ripple,
+      svgAsset: 'assets/logos/ovo.svg',
+      networkBadge: 'QRIS',
+    ),
+    CardDesignVariant(
+      id: 'dana_blue',
+      brandKey: 'dana',
+      title: 'DANA',
+      tierLabel: 'DANA PREMIUM',
+      gradient: [Color(0xFF118EEA), Color(0xFF0A66C2), Color(0xFF061A33)],
+      accentGlow: Color(0xFF38BDF8),
+      brandColor: Color(0xFF118EEA),
+      texture: CardTextureStyle.ripple,
+      svgAsset: 'assets/logos/dana.svg',
+      networkBadge: 'QRIS',
+    ),
+    CardDesignVariant(
+      id: 'shopeepay_orange',
+      brandKey: 'shopeepay',
+      title: 'ShopeePay',
+      tierLabel: 'SHOPEEPAY PLUS',
+      gradient: [Color(0xFFEE4D2D), Color(0xFFB91C1C), Color(0xFF210D08)],
+      accentGlow: Color(0xFFFDBA74),
+      brandColor: Color(0xFFEE4D2D),
+      texture: CardTextureStyle.ripple,
+      svgAsset: 'assets/logos/shopeepay.svg',
+      networkBadge: 'QRIS',
+    ),
+
+    // --- KARTU NFC ---
+    CardDesignVariant(
+      id: 'emoney_carbon',
+      brandKey: 'emoney',
+      title: 'e-money',
+      tierLabel: 'MANDIRI E-MONEY NFC',
+      gradient: [Color(0xFF1E293B), Color(0xFF0F172A), Color(0xFF060911)],
+      accentGlow: Color(0xFFFDB813),
+      brandColor: Color(0xFF003D79),
+      texture: CardTextureStyle.carbon,
+      svgAsset: 'assets/logos/emoney.svg',
+      networkBadge: 'NFC',
+    ),
+    CardDesignVariant(
+      id: 'emoney_blue',
+      brandKey: 'emoney',
+      title: 'e-money Blue',
+      tierLabel: 'MANDIRI E-MONEY EDITION',
+      gradient: [Color(0xFF003D79), Color(0xFF0A2E5C), Color(0xFF141E30)],
+      accentGlow: Color(0xFFFDB813),
+      brandColor: Color(0xFF003D79),
+      texture: CardTextureStyle.batik,
+      svgAsset: 'assets/logos/emoney.svg',
+      networkBadge: 'NFC',
+    ),
+    CardDesignVariant(
+      id: 'flazz_blue',
+      brandKey: 'flazz',
+      title: 'flazz',
+      tierLabel: 'BCA FLAZZ GEN 2',
+      gradient: [Color(0xFF009FE3), Color(0xFF00529C), Color(0xFF041C3C)],
+      accentGlow: Color(0xFF38BDF8),
+      brandColor: Color(0xFF00529C),
+      texture: CardTextureStyle.wave,
+      svgAsset: 'assets/logos/flazz.svg',
+      networkBadge: 'NFC',
+    ),
+    CardDesignVariant(
+      id: 'flazz_carbon',
+      brandKey: 'flazz',
+      title: 'flazz Carbon',
+      tierLabel: 'BCA FLAZZ MATTE',
+      gradient: [Color(0xFF1E293B), Color(0xFF0B2545), Color(0xFF050B14)],
+      accentGlow: Color(0xFF38BDF8),
+      brandColor: Color(0xFF00529C),
+      texture: CardTextureStyle.carbon,
+      svgAsset: 'assets/logos/flazz.svg',
+      networkBadge: 'NFC',
+    ),
+    CardDesignVariant(
+      id: 'tapcash_carbon',
+      brandKey: 'tapcash',
+      title: 'TapCash',
+      tierLabel: 'BNI TAPCASH NFC',
+      gradient: [Color(0xFF006677), Color(0xFFE85D04), Color(0xFF121C24)],
+      accentGlow: Color(0xFFFB923C),
+      brandColor: Color(0xFF006677),
+      texture: CardTextureStyle.carbon,
+      svgAsset: 'assets/logos/tapcash.svg',
+      networkBadge: 'NFC',
+    ),
+    CardDesignVariant(
+      id: 'brizzi_carbon',
+      brandKey: 'brizzi',
+      title: 'BRIZZI',
+      tierLabel: 'BRI BRIZZI NFC',
+      gradient: [Color(0xFF0077B6), Color(0xFF00529C), Color(0xFF08162E)],
+      accentGlow: Color(0xFF60A5FA),
+      brandColor: Color(0xFF00529C),
+      texture: CardTextureStyle.carbon,
+      svgAsset: 'assets/logos/brizzi.svg',
+      networkBadge: 'NFC',
+    ),
+
+    // --- KREDIT & PAYLATER ---
+    CardDesignVariant(
+      id: 'kredivo_titanium',
+      brandKey: 'kredivo',
+      title: 'Kredivo',
+      tierLabel: 'KREDIVO FLEXI LIMIT',
+      gradient: [Color(0xFF0284C7), Color(0xFFEA580C), Color(0xFF111A29)],
+      accentGlow: Color(0xFF38BDF8),
+      brandColor: Color(0xFF0284C7),
+      texture: CardTextureStyle.titanium,
+      svgAsset: 'assets/logos/kredivo.svg',
+      networkBadge: 'LIMIT',
+    ),
+    CardDesignVariant(
+      id: 'spaylater_titanium',
+      brandKey: 'spaylater',
+      title: 'SPayLater',
+      tierLabel: 'SHOPEE PAYLATER LIMIT',
+      gradient: [Color(0xFFEE4D2D), Color(0xFFC2410C), Color(0xFF1F110A)],
+      accentGlow: Color(0xFFFDE047),
+      brandColor: Color(0xFFEE4D2D),
+      texture: CardTextureStyle.titanium,
+      svgAsset: 'assets/logos/spaylater.svg',
+      networkBadge: 'LIMIT',
+    ),
+    CardDesignVariant(
+      id: 'yup_titanium',
+      brandKey: 'yup',
+      title: 'YUP',
+      tierLabel: 'YUP CREDIT CARD',
+      gradient: [Color(0xFF7C3AED), Color(0xFF4C1D95), Color(0xFF140B29)],
+      accentGlow: Color(0xFFA3E635),
+      brandColor: Color(0xFF6D28D9),
+      texture: CardTextureStyle.titanium,
+      svgAsset: 'assets/logos/yup.svg',
+      networkBadge: 'GPN',
+    ),
+
+    // --- TUNAI / CASH ---
+    CardDesignVariant(
+      id: 'cash_obsidian_gold',
+      brandKey: 'cash',
+      title: 'TUNAI',
+      tierLabel: 'DOMPET FISIK',
+      gradient: [Color(0xFF1F1C14), Color(0xFF14171D), Color(0xFF090D16)],
+      accentGlow: Color(0xFFFBBF24),
+      brandColor: Color(0xFFD97706),
+      texture: CardTextureStyle.lattice,
+      lightPill: false,
+      networkBadge: 'CASH',
+    ),
+    CardDesignVariant(
+      id: 'cash_emerald',
+      brandKey: 'cash',
+      title: 'TUNAI EMERALD',
+      tierLabel: 'UANG TUNAI HARIAN',
+      gradient: [Color(0xFF065F46), Color(0xFF064E3B), Color(0xFF051B14)],
+      accentGlow: Color(0xFF34D399),
+      brandColor: Color(0xFF059669),
+      texture: CardTextureStyle.lattice,
+      lightPill: false,
+      networkBadge: 'CASH',
+    ),
+  ];
+
+  static final Map<String, CardDesignVariant> _byId = {
+    for (final d in allDesigns) d.id: d,
+  };
+
+  static CardDesignVariant? byId(String? id) {
+    if (id == null || id.isEmpty) return null;
+    return _byId[id];
+  }
+
+  static String detectBrandKey(String walletName, String walletType) {
+    final lower = walletName.toLowerCase().trim();
+    if (lower.contains('flazz')) return 'flazz';
+    if (lower.contains('blu')) return 'blu';
+    if (lower.contains('bca')) return 'bca';
+    if (lower.contains('emoney') || lower.contains('e-money')) return 'emoney';
+    if (lower.contains('mandiri')) return 'mandiri';
+    if (lower.contains('tapcash')) return 'tapcash';
+    if (lower.contains('bni')) return 'bni';
+    if (lower.contains('brizzi')) return 'brizzi';
+    if (lower.contains('bri')) return 'bri';
+    if (lower.contains('bsi') || lower.contains('syariah indonesia')) return 'bsi';
+    if (lower.contains('seabank')) return 'seabank';
+    if (lower.contains('jago')) return 'jago';
+    if (lower.contains('gopay')) return 'gopay';
+    if (lower.contains('ovo')) return 'ovo';
+    if (lower.contains('dana') && !lower.contains('indodana')) return 'dana';
+    if (lower.contains('spaylater') || lower.contains('shopee paylater')) {
+      return 'spaylater';
+    }
+    if (lower.contains('shopee')) return 'shopeepay';
+    if (lower.contains('kredivo')) return 'kredivo';
+    if (lower.contains('yup')) return 'yup';
+    if (walletType == 'cash' || lower.contains('cash') || lower.contains('tunai')) {
+      return 'cash';
+    }
+    if (walletType == 'nfc_card') return 'emoney';
+    if (walletType == 'credit') return 'kredivo';
+    if (walletType == 'ewallet') return 'gopay';
+    return 'bca';
+  }
+
+  static List<CardDesignVariant> designsFor(
+    String walletName,
+    String walletType,
+  ) {
+    final brand = detectBrandKey(walletName, walletType);
+    final exact = allDesigns.where((d) => d.brandKey == brand).toList();
+    if (exact.isNotEmpty) {
+      final others = allDesigns
+          .where((d) => d.brandKey != brand)
+          .take(4)
+          .toList();
+      return [...exact, ...others];
+    }
+    return allDesigns;
+  }
+}
+
+class CardDesignNotifier extends Notifier<CardDesignMap> {
+  static const String _kPrefKey = 'dg_wallet_card_designs_v1';
+
+  @override
+  CardDesignMap build() {
+    _load();
+    return const {};
+  }
+
+  Future<void> _load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_kPrefKey);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        final mapped = CardDesignMap.from({});
+        decoded.forEach((k, v) {
+          if (k != null && v != null) {
+            mapped[k.toString()] = v.toString();
+          }
+        });
+        state = mapped;
+      }
+    } catch (_) {}
+  }
+
+  Future<void> setDesignForWallet({
+    required String walletName,
+    required String designId,
+    String? walletId,
+  }) async {
+    final next = CardDesignMap.from(state);
+    final cleanName = walletName.trim().toLowerCase();
+    if (cleanName.isNotEmpty) {
+      next['name::$cleanName'] = designId;
+    }
+    if (walletId != null && walletId.isNotEmpty) {
+      next['id::$walletId'] = designId;
+    }
+    state = next;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kPrefKey, jsonEncode(next));
+    } catch (_) {}
+  }
+}
+
+final cardDesignProvider =
+    NotifierProvider<CardDesignNotifier, CardDesignMap>(
+  CardDesignNotifier.new,
+);
 
 class CardBrandConfig {
   final String key;
@@ -11,6 +619,10 @@ class CardBrandConfig {
   final String? suffixTag;
   final Color brandColor;
   final bool lightPill;
+  final CardTextureStyle texture;
+  final String? tierLabel;
+  final String? networkBadge;
+  final String? realImageAsset;
 
   const CardBrandConfig({
     required this.key,
@@ -21,380 +633,283 @@ class CardBrandConfig {
     this.svgAsset,
     this.suffixTag,
     this.lightPill = true,
+    this.texture = CardTextureStyle.wave,
+    this.tierLabel,
+    this.networkBadge,
+    this.realImageAsset,
   });
+
+  static CardBrandConfig resolveWithDesign({
+    required String walletName,
+    required String walletType,
+    String? walletId,
+    CardDesignMap designMap = const {},
+  }) {
+    final byIdKey = walletId != null ? designMap['id::$walletId'] : null;
+    final byNameKey = designMap['name::${walletName.trim().toLowerCase()}'];
+    final chosen =
+        CardDesignCatalog.byId(byIdKey) ?? CardDesignCatalog.byId(byNameKey);
+
+    if (chosen != null) {
+      return chosen.toConfig(fallbackTag: walletName);
+    }
+    return resolve(walletName, walletType);
+  }
 
   static CardBrandConfig resolve(String walletName, String walletType) {
     final lower = walletName.toLowerCase().trim();
 
-    // 1. Produk Turunan & Pinjaman Bank / E-Wallet (dicek lebih dulu agar spesifik)
     if (lower.contains('flazz')) {
-      return _brand('flazz', [0xFF009FE3, 0xFF00529C, 0xFF041C3C], 0xFF38BDF8,
-          'flazz', 0xFF00529C, svg: 'flazz');
+      return CardDesignCatalog.byId('flazz_blue')!
+          .toConfig(fallbackTag: 'flazz');
     }
     if (lower.contains('blu')) {
-      return _brand('blu', [0xFF00B4D8, 0xFF0077B6, 0xFF041B33], 0xFF7DD3FC,
-          'blu by BCA', 0xFF0096C7, svg: 'blu');
+      return CardDesignCatalog.byId('blu_cyan')!
+          .toConfig(fallbackTag: 'blu by BCA');
     }
     if (lower.contains('bca') &&
         (lower.contains('loan') || lower.contains('personal'))) {
       return _brand('bca_loan', [0xFF00529C, 0xFF003876, 0xFF041633], 0xFF38BDF8,
-          'BCA Personal Loan', 0xFF00529C, svg: 'bca', suffix: 'Personal Loan');
+          'BCA Personal Loan', 0xFF00529C,
+          svg: 'bca',
+          suffix: 'Personal Loan',
+          texture: CardTextureStyle.titanium);
     }
     if (lower.contains('bca')) {
-      return _brand('bca', [0xFF00529C, 0xFF003876, 0xFF041633], 0xFF38BDF8,
-          'BCA', 0xFF00529C, svg: 'bca');
+      return CardDesignCatalog.byId('bca_platinum_batik')!
+          .toConfig(fallbackTag: 'BCA');
     }
 
     if (lower.contains('emoney') || lower.contains('e-money')) {
-      return _brand('emoney', [0xFF003D79, 0xFF0A2E5C, 0xFF141E30], 0xFFFDB813,
-          'e-money', 0xFF003D79, svg: 'emoney');
+      return CardDesignCatalog.byId('emoney_carbon')!
+          .toConfig(fallbackTag: 'e-money');
     }
     if (lower.contains('mandiri') && lower.contains('ksm')) {
       return _brand('mandiri_ksm', [0xFF003D79, 0xFF002855, 0xFF0E1B30],
-          0xFFFDB813, 'Mandiri KSM', 0xFF003D79, svg: 'mandiri', suffix: 'KSM');
+          0xFFFDB813, 'Mandiri KSM', 0xFF003D79,
+          svg: 'mandiri', suffix: 'KSM', texture: CardTextureStyle.titanium);
     }
     if (lower.contains('mandiri')) {
-      return _brand('mandiri', [0xFF003D79, 0xFF002855, 0xFF0E1B30], 0xFFFDB813,
-          'mandiri', 0xFF003D79, svg: 'mandiri');
+      return CardDesignCatalog.byId('mandiri_livin_blue')!
+          .toConfig(fallbackTag: 'mandiri');
     }
 
     if (lower.contains('tapcash')) {
-      return _brand('tapcash', [0xFF006677, 0xFFE85D04, 0xFF121C24], 0xFFFB923C,
-          'TapCash', 0xFF006677, svg: 'tapcash');
+      return CardDesignCatalog.byId('tapcash_carbon')!
+          .toConfig(fallbackTag: 'TapCash');
     }
     if (lower.contains('bni') && lower.contains('fleksi')) {
       return _brand('bni_fleksi', [0xFF006677, 0xFF004B57, 0xFF0D1D24],
-          0xFFF15A22, 'BNI Fleksi', 0xFF006677, svg: 'bni', suffix: 'Fleksi');
+          0xFFF15A22, 'BNI Fleksi', 0xFF006677,
+          svg: 'bni', suffix: 'Fleksi', texture: CardTextureStyle.titanium);
     }
     if (lower.contains('bni')) {
-      return _brand('bni', [0xFF006677, 0xFF004B57, 0xFF0D1D24], 0xFFF15A22,
-          'BNI', 0xFF006677, svg: 'bni');
+      return CardDesignCatalog.byId('bni_taplus')!
+          .toConfig(fallbackTag: 'BNI');
     }
 
     if (lower.contains('brizzi')) {
-      return _brand('brizzi', [0xFF0077B6, 0xFF00529C, 0xFF08162E], 0xFF60A5FA,
-          'BRIZZI', 0xFF00529C, svg: 'brizzi');
+      return CardDesignCatalog.byId('brizzi_carbon')!
+          .toConfig(fallbackTag: 'BRIZZI');
     }
     if (lower.contains('briguna')) {
       return _brand('briguna', [0xFF00529C, 0xFF003566, 0xFF07152B], 0xFF60A5FA,
-          'BRIguna', 0xFF00529C, svg: 'bri', suffix: 'BRIguna');
+          'BRIguna', 0xFF00529C,
+          svg: 'bri', suffix: 'BRIguna', texture: CardTextureStyle.titanium);
     }
     if (lower.contains('bri')) {
-      return _brand('bri', [0xFF00529C, 0xFF003566, 0xFF07152B], 0xFF60A5FA,
-          'BRI', 0xFF00529C, svg: 'bri');
+      return CardDesignCatalog.byId('bri_britama')!
+          .toConfig(fallbackTag: 'BRI');
     }
 
-    // 2. Bank Konvensional & Syariah Indonesia
     if (lower.contains('bsi') || lower.contains('syariah indonesia')) {
-      return _brand('bsi', [0xFF00A39D, 0xFF007570, 0xFF061F1E], 0xFFFBBF24,
-          'BSI', 0xFF007974, svg: 'bsi');
+      return CardDesignCatalog.byId('bsi_hasanah')!
+          .toConfig(fallbackTag: 'BSI');
     }
     if (lower.contains('cimb')) {
       return _brand('cimb', [0xFFEC1C24, 0xFF8B1116, 0xFF1E090B], 0xFFFCA5A5,
-          'CIMB Niaga', 0xFFB91C1C, svg: 'cimb');
+          'CIMB Niaga', 0xFFB91C1C,
+          svg: 'cimb', texture: CardTextureStyle.batik);
     }
     if (lower.contains('danamon')) {
       return _brand('danamon', [0xFFF58220, 0xFF007A33, 0xFF0B1F14], 0xFFFDBA74,
-          'Danamon', 0xFFD96B0C, svg: 'danamon');
-    }
-    if (lower.contains('permata') && lower.contains('kta')) {
-      return _brand('permata_kta', [0xFF007A33, 0xFF004D20, 0xFF071A10],
-          0xFF4ADE80, 'PermataKTA', 0xFF007A33, svg: 'permata', suffix: 'KTA');
+          'Danamon', 0xFFD96B0C,
+          svg: 'danamon', texture: CardTextureStyle.batik);
     }
     if (lower.contains('permata')) {
       return _brand('permata', [0xFF007A33, 0xFF004D20, 0xFF071A10], 0xFF4ADE80,
-          'PermataBank', 0xFF007A33, svg: 'permata');
+          'PermataBank', 0xFF007A33,
+          svg: 'permata', texture: CardTextureStyle.batik);
     }
     if (lower.contains('btn')) {
       return _brand('btn', [0xFF00529C, 0xFFE31E24, 0xFF0A162B], 0xFF60A5FA,
-          'BTN', 0xFF00529C, svg: 'btn');
+          'BTN', 0xFF00529C,
+          svg: 'btn', texture: CardTextureStyle.batik);
     }
     if (lower.contains('ocbc')) {
       return _brand('ocbc', [0xFFED1C24, 0xFF991B1B, 0xFF1F0A0B], 0xFFFCA5A5,
-          'OCBC', 0xFFDC2626, svg: 'ocbc');
+          'OCBC', 0xFFDC2626,
+          svg: 'ocbc', texture: CardTextureStyle.wave);
     }
     if (lower.contains('maybank')) {
       return _brand('maybank', [0xFFFFC700, 0xFFB45309, 0xFF1C1606], 0xFFFDE047,
-          'Maybank', 0xFF92400E, svg: 'maybank');
+          'Maybank', 0xFF92400E,
+          svg: 'maybank', texture: CardTextureStyle.wave);
     }
     if (lower.contains('mega')) {
       return _brand('mega', [0xFFF37021, 0xFF9A3412, 0xFF1F1209], 0xFFFDBA74,
-          'Bank Mega', 0xFFEA580C, svg: 'mega');
+          'Bank Mega', 0xFFEA580C,
+          svg: 'mega', texture: CardTextureStyle.wave);
     }
     if (lower.contains('panin')) {
       return _brand('panin', [0xFF005596, 0xFF003366, 0xFF081426], 0xFF38BDF8,
-          'PaninBank', 0xFF005596, svg: 'panin');
+          'PaninBank', 0xFF005596,
+          svg: 'panin', texture: CardTextureStyle.wave);
     }
     if (lower.contains('muamalat')) {
       return _brand('muamalat', [0xFF5C2D91, 0xFF3B1A63, 0xFF140924],
-          0xFFC084FC, 'Muamalat', 0xFF5C2D91, svg: 'muamalat');
+          0xFFC084FC, 'Muamalat', 0xFF5C2D91,
+          svg: 'muamalat', texture: CardTextureStyle.batik);
     }
     if (lower.contains('digibank') || lower.contains('dbs')) {
-      final isKta = lower.contains('kta');
       return _brand('dbs', [0xFFFF3333, 0xFF991B1B, 0xFF1C0A0A], 0xFFFCA5A5,
-          isKta ? 'digibank KTA' : 'digibank DBS', 0xFFDC2626,
-          svg: 'dbs', suffix: isKta ? 'KTA' : null);
-    }
-    if (lower.contains('ok bank') || lower.contains('okbank')) {
-      return _brand('okbank', [0xFF005BAC, 0xFF003B73, 0xFF071629], 0xFF60A5FA,
-          'OK Bank', 0xFF005BAC, svg: 'okbank');
-    }
-    if (lower.contains('tunaiku') || lower.contains('amar')) {
-      return _brand('amar', [0xFF0066B3, 0xFF004073, 0xFF071626], 0xFF38BDF8,
-          lower.contains('tunaiku') ? 'Tunaiku' : 'Amar Bank', 0xFF0066B3,
-          svg: 'amar', suffix: lower.contains('tunaiku') ? 'Tunaiku' : null);
+          'digibank DBS', 0xFFDC2626,
+          svg: 'dbs', texture: CardTextureStyle.wave);
     }
 
-    // 3. Bank Digital Indonesia
+    // Bank Digital
     if (lower.contains('jago')) {
-      return _brand('jago', [0xFFF59E0B, 0xFF6D28D9, 0xFF170D2E], 0xFFFACC15,
-          'Bank Jago', 0xFF5B21B6, svg: 'jago');
-    }
-    if (lower.contains('seabank') && lower.contains('pinjam')) {
-      return _brand('seabank_pinjam', [0xFFFF5722, 0xFF9A3412, 0xFF1E100A],
-          0xFFFDE047, 'SeaBank Pinjam', 0xFFD84315,
-          svg: 'seabank', suffix: 'Pinjam');
+      return CardDesignCatalog.byId('jago_visa')!
+          .toConfig(fallbackTag: 'Bank Jago');
     }
     if (lower.contains('seabank')) {
-      return _brand('seabank', [0xFFFF5722, 0xFFC2410C, 0xFF210E08], 0xFFFB923C,
-          'SeaBank', 0xFFD84315, svg: 'seabank');
-    }
-    if (lower.contains('jenius') && lower.contains('flexi')) {
-      return _brand('jenius_flexi', [0xFF00A8E8, 0xFF005F8A, 0xFF061B29],
-          0xFF38BDF8, 'Jenius Flexi Cash', 0xFF0284C7,
-          svg: 'jenius', suffix: 'Flexi Cash');
+      return CardDesignCatalog.byId('seabank_orange')!
+          .toConfig(fallbackTag: 'SeaBank');
     }
     if (lower.contains('jenius')) {
       return _brand('jenius', [0xFF00A8E8, 0xFF006D9E, 0xFF061C2B], 0xFF38BDF8,
-          'Jenius', 0xFF0284C7, svg: 'jenius');
+          'Jenius', 0xFF0284C7,
+          svg: 'jenius', texture: CardTextureStyle.wave);
     }
     if (lower.contains('allo')) {
       return _brand('allobank', [0xFF00B14F, 0xFF065F46, 0xFF061F17], 0xFF34D399,
-          'Allo Bank', 0xFF059669, svg: 'allobank');
+          'Allo Bank', 0xFF059669,
+          svg: 'allobank', texture: CardTextureStyle.wave);
     }
     if (lower.contains('neo') || lower.contains('bnc')) {
       return _brand('neobank', [0xFFFFC700, 0xFFD97706, 0xFF1F1606], 0xFFFDE047,
-          'Neobank', 0xFFB45309, svg: 'neobank');
-    }
-    if (lower.contains('raya')) {
-      return _brand('raya', [0xFF00529C, 0xFF00A8E8, 0xFF07192E], 0xFF38BDF8,
-          'Bank Raya', 0xFF00529C, svg: 'raya');
+          'Neobank', 0xFFB45309,
+          svg: 'neobank', texture: CardTextureStyle.wave);
     }
     if (lower.contains('line bank') || lower.contains('linebank')) {
       return _brand('linebank', [0xFF06C755, 0xFF047857, 0xFF061F14], 0xFF4ADE80,
-          'LINE Bank', 0xFF059669, svg: 'linebank');
-    }
-    if (lower.contains('krom')) {
-      return _brand('krom', [0xFF10B981, 0xFF047857, 0xFF061D18], 0xFF34D399,
-          'Krom Bank', 0xFF059669, svg: 'krom');
+          'LINE Bank', 0xFF059669,
+          svg: 'linebank', texture: CardTextureStyle.wave);
     }
 
-    // 4. E-Wallet & Turunan Kreditnya
+    // E-Wallet
     if (lower.contains('gopay') && lower.contains('later')) {
       return _brand('gopay_later', [0xFF00AED6, 0xFF007B9E, 0xFF061E26],
-          0xFF5EEAD4, 'GoPay Later', 0xFF0088A8, svg: 'gopaylater');
-    }
-    if (lower.contains('gopay') && lower.contains('pinjam')) {
-      return _brand('gopay_pinjam', [0xFF00AED6, 0xFF006A8A, 0xFF061E26],
-          0xFF5EEAD4, 'GoPay Pinjam', 0xFF0088A8,
-          svg: 'gopay', suffix: 'Pinjam');
+          0xFF5EEAD4, 'GoPay Later', 0xFF0088A8,
+          svg: 'gopaylater', texture: CardTextureStyle.titanium);
     }
     if (lower.contains('gopay')) {
-      return _brand('gopay', [0xFF00AED6, 0xFF007B9E, 0xFF061E26], 0xFF5EEAD4,
-          'gopay', 0xFF0088A8, svg: 'gopay');
+      return CardDesignCatalog.byId('gopay_sonic')!
+          .toConfig(fallbackTag: 'gopay');
     }
     if (lower.contains('yup')) {
-      return _brand('yup', [0xFF7C3AED, 0xFF4C1D95, 0xFF140B29], 0xFFA3E635,
-          'YUP', 0xFF6D28D9, svg: 'yup');
-    }
-
-    if (lower.contains('ovo') && lower.contains('uangku')) {
-      return _brand('ovo_uangku', [0xFF4C3494, 0xFF311B70, 0xFF13092B],
-          0xFFC084FC, 'OVO Uangku', 0xFF4C3494, svg: 'ovo', suffix: 'Uangku');
+      return CardDesignCatalog.byId('yup_titanium')!.toConfig(fallbackTag: 'YUP');
     }
     if (lower.contains('ovo')) {
-      return _brand('ovo', [0xFF4C3494, 0xFF311B70, 0xFF13092B], 0xFFC084FC,
-          'OVO', 0xFF4C3494, svg: 'ovo');
+      return CardDesignCatalog.byId('ovo_purple')!.toConfig(fallbackTag: 'OVO');
     }
-
-    if (lower.contains('dana') && lower.contains('cicil')) {
-      return _brand('dana_cicil', [0xFF118EEA, 0xFF0A66C2, 0xFF061A33],
-          0xFF38BDF8, 'DANA Cicil', 0xFF118EEA, svg: 'dana', suffix: 'Cicil');
+    if (lower.contains('dana') &&
+        !lower.contains('indodana') &&
+        !lower.contains('danarupiah')) {
+      return CardDesignCatalog.byId('dana_blue')!.toConfig(fallbackTag: 'DANA');
     }
-    if (lower.contains('dana') && !lower.contains('indodana') && !lower.contains('danarupiah')) {
-      return _brand('dana', [0xFF118EEA, 0xFF0A66C2, 0xFF061A33], 0xFF38BDF8,
-          'DANA', 0xFF118EEA, svg: 'dana');
-    }
-
     if (lower.contains('spaylater') || lower.contains('shopee paylater')) {
-      return _brand('spaylater', [0xFFEE4D2D, 0xFFC2410C, 0xFF1F110A],
-          0xFFFDE047, 'SPayLater', 0xFFEE4D2D, svg: 'spaylater');
+      return CardDesignCatalog.byId('spaylater_titanium')!
+          .toConfig(fallbackTag: 'SPayLater');
     }
     if (lower.contains('spinjam') || lower.contains('shopee pinjam')) {
       return _brand('spinjam', [0xFFF97316, 0xFFB45309, 0xFF1E130B], 0xFFFDE047,
-          'SPinjam', 0xFFEA580C, svg: 'spinjam');
+          'SPinjam', 0xFFEA580C,
+          svg: 'spinjam', texture: CardTextureStyle.titanium);
     }
     if (lower.contains('shopeepay') || lower.contains('shopee')) {
-      return _brand('shopeepay', [0xFFEE4D2D, 0xFFB91C1C, 0xFF210D08],
-          0xFFFDBA74, 'ShopeePay', 0xFFEE4D2D, svg: 'shopeepay');
+      return CardDesignCatalog.byId('shopeepay_orange')!
+          .toConfig(fallbackTag: 'ShopeePay');
     }
-
     if (lower.contains('linkaja') || lower.contains('link aja')) {
       return _brand('linkaja', [0xFFE82529, 0xFF991B1B, 0xFF1F090A], 0xFFFCA5A5,
-          'LinkAja', 0xFFDC2626, svg: 'linkaja');
+          'LinkAja', 0xFFDC2626,
+          svg: 'linkaja', texture: CardTextureStyle.ripple);
     }
     if (lower.contains('astrapay') || lower.contains('astra pay')) {
       return _brand('astrapay', [0xFF005BAA, 0xFF003B73, 0xFF071629],
-          0xFF60A5FA, 'AstraPay', 0xFF005BAA, svg: 'astrapay');
-    }
-    if (lower.contains('isaku') || lower.contains('i.saku')) {
-      return _brand('isaku', [0xFF0066B3, 0xFFE31E24, 0xFF0A162B], 0xFF60A5FA,
-          'i.saku', 0xFF0066B3, svg: 'isaku');
+          0xFF60A5FA, 'AstraPay', 0xFF005BAA,
+          svg: 'astrapay', texture: CardTextureStyle.ripple);
     }
 
-    // 5. PayLater & Pinjol / Multifinance Indonesia
+    // PayLater & Pinjaman
     if (lower.contains('kredivo')) {
-      return _brand('kredivo', [0xFF0284C7, 0xFFEA580C, 0xFF111A29], 0xFF38BDF8,
-          'Kredivo', 0xFF0284C7, svg: 'kredivo');
+      return CardDesignCatalog.byId('kredivo_titanium')!
+          .toConfig(fallbackTag: 'Kredivo');
     }
     if (lower.contains('akulaku')) {
       return _brand('akulaku', [0xFFE11D48, 0xFF881337, 0xFF1C0A11], 0xFFFB7185,
-          'Akulaku', 0xFFE11D48, svg: 'akulaku');
+          'Akulaku', 0xFFE11D48,
+          svg: 'akulaku', texture: CardTextureStyle.titanium);
     }
     if (lower.contains('indodana')) {
       return _brand('indodana', [0xFF00A896, 0xFF028090, 0xFF061E24],
-          0xFF2DD4BF, 'Indodana', 0xFF008F80, svg: 'indodana');
+          0xFF2DD4BF, 'Indodana', 0xFF008F80,
+          svg: 'indodana', texture: CardTextureStyle.titanium);
     }
     if (lower.contains('home credit') || lower.contains('homecredit')) {
       return _brand('homecredit', [0xFFE11931, 0xFF991B1B, 0xFF1F090C],
-          0xFFFCA5A5, 'Home Credit', 0xFFE11931, svg: 'homecredit');
+          0xFFFCA5A5, 'Home Credit', 0xFFE11931,
+          svg: 'homecredit', texture: CardTextureStyle.titanium);
     }
     if (lower.contains('atome')) {
       return _brand('atome', [0xFF84CC16, 0xFF3F6212, 0xFF141C08], 0xFFBEF264,
-          'Atome', 0xFF4D7C0F, svg: 'atome');
-    }
-    if (lower.contains('traveloka')) {
-      return _brand('traveloka', [0xFF0194F3, 0xFF0369A1, 0xFF061B2E],
-          0xFF38BDF8, 'Traveloka PayLater', 0xFF0284C7,
-          svg: 'traveloka', suffix: 'PayLater');
-    }
-    if (lower.contains('adakami')) {
-      return _brand('adakami', [0xFF00B14F, 0xFF047857, 0xFF061F15], 0xFF4ADE80,
-          'AdaKami', 0xFF009944, svg: 'adakami');
-    }
-    if (lower.contains('kredit pintar') || lower.contains('kreditpintar')) {
-      return _brand('kreditpintar', [0xFF0095DA, 0xFF0369A1, 0xFF061B2B],
-          0xFF38BDF8, 'Kredit Pintar', 0xFF0284C7, svg: 'kreditpintar');
-    }
-    if (lower.contains('easycash')) {
-      return _brand('easycash', [0xFFFF5722, 0xFFC2410C, 0xFF1F1009],
-          0xFFFDBA74, 'Easycash', 0xFFEA580C, svg: 'easycash');
-    }
-    if (lower.contains('julo')) {
-      return _brand('julo', [0xFF00AEEF, 0xFF0284C7, 0xFF061B2B], 0xFF38BDF8,
-          'JULO', 0xFF0284C7, svg: 'julo');
-    }
-    if (lower.contains('rupiah cepat') || lower.contains('rupiahcepat')) {
-      return _brand('rupiahcepat', [0xFFD32F2F, 0xFF991B1B, 0xFF1E0A0A],
-          0xFFFCA5A5, 'Rupiah Cepat', 0xFFD32F2F, svg: 'rupiahcepat');
-    }
-    if (lower.contains('singa')) {
-      return _brand('singa', [0xFFF59E0B, 0xFF92400E, 0xFF1C1306], 0xFFFDE047,
-          'Singa', 0xFFB45309);
-    }
-    if (lower.contains('cairin')) {
-      return _brand('cairin', [0xFF2563EB, 0xFF1E40AF, 0xFF091433], 0xFF60A5FA,
-          'Cairin', 0xFF1D4ED8);
-    }
-    if (lower.contains('uatas')) {
-      return _brand('uatas', [0xFF0EA5E9, 0xFF0369A1, 0xFF061B2B], 0xFF38BDF8,
-          'UATAS', 0xFF0284C7);
-    }
-    if (lower.contains('bantusaku') || lower.contains('bantu saku')) {
-      return _brand('bantusaku', [0xFF1D4ED8, 0xFF1E3A8A, 0xFF091330],
-          0xFF60A5FA, 'BantuSaku', 0xFF1D4ED8);
-    }
-    if (lower.contains('finplus')) {
-      return _brand('finplus', [0xFF059669, 0xFF065F46, 0xFF061D16], 0xFF34D399,
-          'FinPlus', 0xFF059669);
-    }
-    if (lower.contains('danarupiah') || lower.contains('dana rupiah')) {
-      return _brand('danarupiah', [0xFF0284C7, 0xFF075985, 0xFF061926],
-          0xFF38BDF8, 'DanaRupiah', 0xFF0284C7);
-    }
-    if (lower.contains('indosaku')) {
-      return _brand('indosaku', [0xFFDC2626, 0xFF991B1B, 0xFF1E0A0A],
-          0xFFFCA5A5, 'Indosaku', 0xFFDC2626);
-    }
-    if (lower.contains('samir')) {
-      return _brand('samir', [0xFF7C3AED, 0xFF4C1D95, 0xFF160B2B], 0xFFC084FC,
-          'Samir', 0xFF6D28D9);
+          'Atome', 0xFF4D7C0F,
+          svg: 'atome', texture: CardTextureStyle.titanium);
     }
 
-    // 6. Kartu & Dompet Global (Dunia)
+    // Global
     if (lower.contains('mastercard')) {
       return _brand('mastercard', [0xFF334155, 0xFF1E293B, 0xFF090D16],
-          0xFFF59E0B, 'Mastercard', 0xFFEA580C, svg: 'mastercard', light: false);
+          0xFFF59E0B, 'Mastercard', 0xFFEA580C,
+          svg: 'mastercard', light: false, texture: CardTextureStyle.titanium);
     }
     if (lower.contains('visa')) {
       return _brand('visa', [0xFF1A1F71, 0xFF102A6B, 0xFF080E26], 0xFFF7B600,
-          'VISA', 0xFF1A1F71, svg: 'visa');
-    }
-    if (lower.contains('amex') || lower.contains('american express')) {
-      return _brand('amex', [0xFF006FCF, 0xFF004B8D, 0xFF06182B], 0xFF38BDF8,
-          'AMEX', 0xFF006FCF, svg: 'amex');
-    }
-    if (lower.contains('jcb')) {
-      return _brand('jcb', [0xFF0E4C96, 0xFF007A33, 0xFF091829], 0xFF60A5FA,
-          'JCB', 0xFF0E4C96, svg: 'jcb');
-    }
-    if (lower.contains('paypal')) {
-      return _brand('paypal', [0xFF003087, 0xFF0079C1, 0xFF061633], 0xFF38BDF8,
-          'PayPal', 0xFF003087, svg: 'paypal');
-    }
-    if (lower.contains('wise')) {
-      return _brand('wise', [0xFF163300, 0xFF285400, 0xFF0C1A04], 0xFF9FE870,
-          'Wise', 0xFF163300, svg: 'wise');
-    }
-    if (lower.contains('revolut')) {
-      return _brand('revolut', [0xFF1E293B, 0xFF0F172A, 0xFF060911], 0xFF94A3B8,
-          'Revolut', 0xFF0F172A, svg: 'revolut');
-    }
-    if (lower.contains('apple pay')) {
-      return _brand('applepay', [0xFF27272A, 0xFF18181B, 0xFF09090B], 0xFFE4E4E7,
-          'Apple Pay', 0xFF18181B, svg: 'applepay');
-    }
-    if (lower.contains('google pay') || lower.contains('gpay')) {
-      return _brand('googlepay', [0xFF1E293B, 0xFF0F172A, 0xFF060911],
-          0xFF38BDF8, 'Google Pay', 0xFF1D4ED8, svg: 'googlepay');
-    }
-    if (lower.contains('alipay')) {
-      return _brand('alipay', [0xFF1677FF, 0xFF0958D9, 0xFF061936], 0xFF60A5FA,
-          'Alipay', 0xFF1677FF, svg: 'alipay');
-    }
-    if (lower.contains('wechat')) {
-      return _brand('wechatpay', [0xFF07C160, 0xFF047857, 0xFF061F13],
-          0xFF4ADE80, 'WeChat Pay', 0xFF07C160, svg: 'wechatpay');
+          'VISA', 0xFF1A1F71,
+          svg: 'visa', texture: CardTextureStyle.titanium);
     }
 
-    // 7. Fallback Tipe Umum
+    // Fallback Tipe Umum
     if (walletType == 'credit' || walletType == 'paylater') {
       return _brand('credit_generic', [0xFF6D28D9, 0xFF3B0764, 0xFF120A21],
           0xFFC084FC, walletName.isNotEmpty ? walletName : 'PAYLATER / CC',
-          0xFF6D28D9, light: false);
+          0xFF6D28D9,
+          light: false, texture: CardTextureStyle.titanium);
     }
     if (walletType == 'nfc_card') {
-      return _brand('nfc_generic', [0xFFD97706, 0xFF78350F, 0xFF14110F],
+      return _brand('nfc_generic', [0xFF1E293B, 0xFF0F172A, 0xFF060911],
           0xFFFACC15, walletName.isNotEmpty ? walletName : 'KARTU NFC',
-          0xFFD97706, light: false);
+          0xFFD97706,
+          light: false, texture: CardTextureStyle.carbon);
     }
     if (walletType == 'cash') {
-      return _brand('cash_generic', [0xFF15803D, 0xFF14532D, 0xFF0A1C12],
-          0xFF4ADE80, 'TUNAI', 0xFF15803D, light: false);
+      return CardDesignCatalog.byId('cash_obsidian_gold')!
+          .toConfig(fallbackTag: walletName.isNotEmpty ? walletName : 'TUNAI');
     }
     return _brand('default_card', [0xFF0D9488, 0xFF115E59, 0xFF0B1520],
-        0xFF2DD4BF, walletName.isNotEmpty ? walletName : 'DOMPET',
-        0xFF0D9488, light: false);
+        0xFF2DD4BF, walletName.isNotEmpty ? walletName : 'DOMPET', 0xFF0D9488,
+        light: false, texture: CardTextureStyle.wave);
   }
 
   static CardBrandConfig _brand(
@@ -406,6 +921,7 @@ class CardBrandConfig {
     String? svg,
     String? suffix,
     bool light = true,
+    CardTextureStyle texture = CardTextureStyle.wave,
   }) {
     return CardBrandConfig(
       key: key,
@@ -416,6 +932,7 @@ class CardBrandConfig {
       svgAsset: svg != null ? 'assets/logos/$svg.svg' : null,
       suffixTag: suffix,
       lightPill: light,
+      texture: texture,
     );
   }
 }
@@ -650,34 +1167,184 @@ class CardWatermarkPainter extends CustomPainter {
     final sheenPaint = Paint()
       ..shader = LinearGradient(
         colors: [
-          Colors.white.withValues(alpha: 0.14),
+          Colors.white.withValues(alpha: 0.16),
           Colors.white.withValues(alpha: 0.0),
         ],
         begin: Alignment.topRight,
         end: Alignment.bottomLeft,
       ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
     canvas.drawCircle(
-      Offset(size.width * 0.92, size.height * 0.12),
+      Offset(size.width * 0.90, size.height * 0.12),
       size.width * 0.55,
       sheenPaint,
     );
 
-    final strokePaint = Paint()
+    switch (config.texture) {
+      case CardTextureStyle.batik:
+        _paintBatikFiligree(canvas, size);
+        break;
+      case CardTextureStyle.carbon:
+        _paintCarbonFiber(canvas, size);
+        break;
+      case CardTextureStyle.ripple:
+        _paintSonicRipple(canvas, size);
+        break;
+      case CardTextureStyle.lattice:
+        _paintGoldLattice(canvas, size);
+        break;
+      case CardTextureStyle.titanium:
+        _paintBrushedTitanium(canvas, size);
+        break;
+      case CardTextureStyle.wave:
+        _paintModernWave(canvas, size);
+        break;
+    }
+  }
+
+  void _paintBatikFiligree(Canvas canvas, Size size) {
+    final goldStroke = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.8
-      ..color = Colors.white.withValues(alpha: 0.08);
+      ..strokeWidth = 1.15
+      ..color = const Color(0xFFFDE68A).withValues(alpha: 0.22);
 
-    final fillPaint = Paint()
+    final accentFill = Paint()
       ..style = PaintingStyle.fill
-      ..color = config.accentGlow.withValues(alpha: 0.14);
+      ..color = config.accentGlow.withValues(alpha: 0.11);
 
-    final center = Offset(size.width * 0.84, size.height * 0.62);
-    canvas.drawCircle(center, 54, fillPaint);
-    canvas.drawCircle(center, 36, strokePaint..strokeWidth = 2.6);
-    canvas.drawCircle(center, 66, strokePaint..strokeWidth = 1.4);
+    final origin = Offset(size.width * 0.82, size.height * 0.72);
+    canvas.drawCircle(origin, 72, accentFill);
+
+    for (int ring = 1; ring <= 4; ring++) {
+      final radius = ring * 22.0;
+      final petals = 6 + ring * 2;
+      for (int i = 0; i < petals; i++) {
+        final angle = (i * 2 * math.pi) / petals + (ring * 0.2);
+        final cx = origin.dx + math.cos(angle) * radius;
+        final cy = origin.dy + math.sin(angle) * radius;
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(cx, cy), width: 18, height: 10),
+          goldStroke,
+        );
+      }
+    }
+  }
+
+  void _paintCarbonFiber(Canvas canvas, Size size) {
+    final cellPaint = Paint()
+      ..style = PaintingStyle.fill
+      ..color = Colors.white.withValues(alpha: 0.045);
+
+    const step = 10.0;
+    for (double y = 0; y < size.height; y += step) {
+      final shift = ((y ~/ step).isEven) ? 0.0 : step / 2;
+      for (double x = -step; x < size.width + step; x += step) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(x + shift, y, 4.5, 4.5),
+            const Radius.circular(1),
+          ),
+          cellPaint,
+        );
+      }
+    }
+
+    final glow = Paint()
+      ..color = config.accentGlow.withValues(alpha: 0.14)
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(Offset(size.width * 0.88, size.height * 0.5), 52, glow);
+  }
+
+  void _paintSonicRipple(Canvas canvas, Size size) {
+    final ringPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..color = Colors.white.withValues(alpha: 0.14);
+
+    final center = Offset(size.width * 0.76, size.height * 0.45);
+    for (int i = 1; i <= 6; i++) {
+      canvas.drawCircle(center, i * 18.0, ringPaint);
+    }
+  }
+
+  void _paintGoldLattice(Canvas canvas, Size size) {
+    final linePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0
+      ..color = const Color(0xFFFBBF24).withValues(alpha: 0.16);
+
+    const spacing = 22.0;
+    for (double x = -size.height; x < size.width + size.height; x += spacing) {
+      canvas.drawLine(
+        Offset(x, 0),
+        Offset(x + size.height, size.height),
+        linePaint,
+      );
+      canvas.drawLine(
+        Offset(x + size.height, 0),
+        Offset(x, size.height),
+        linePaint,
+      );
+    }
+  }
+
+  void _paintBrushedTitanium(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(size.width * 0.48, 0)
+      ..lineTo(size.width, 0)
+      ..lineTo(size.width, size.height)
+      ..lineTo(size.width * 0.25, size.height)
+      ..close();
+
+    final metallicPaint = Paint()
+      ..shader = LinearGradient(
+        colors: [
+          Colors.white.withValues(alpha: 0.14),
+          config.accentGlow.withValues(alpha: 0.10),
+          Colors.transparent,
+        ],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+    canvas.drawPath(path, metallicPaint);
+  }
+
+  void _paintModernWave(Canvas canvas, Size size) {
+    final wavePath = Path()
+      ..moveTo(0, size.height * 0.68)
+      ..quadraticBezierTo(
+        size.width * 0.35,
+        size.height * 0.34,
+        size.width * 0.72,
+        size.height * 0.62,
+      )
+      ..quadraticBezierTo(
+        size.width * 0.88,
+        size.height * 0.74,
+        size.width,
+        size.height * 0.45,
+      )
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+
+    final wavePaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.09)
+      ..style = PaintingStyle.fill;
+    canvas.drawPath(wavePath, wavePaint);
+
+    final circlePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..color = config.accentGlow.withValues(alpha: 0.22);
+    canvas.drawCircle(
+      Offset(size.width * 0.86, size.height * 0.38),
+      44,
+      circlePaint,
+    );
   }
 
   @override
   bool shouldRepaint(covariant CardWatermarkPainter oldDelegate) =>
-      oldDelegate.config.key != config.key;
+      oldDelegate.config.key != config.key ||
+      oldDelegate.config.texture != config.texture;
 }
