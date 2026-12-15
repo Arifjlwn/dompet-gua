@@ -304,15 +304,42 @@ class WalletCardItem extends ConsumerWidget {
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
-                          child: Text(
-                            CurrencyFormatter.format(wallet.balance),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 21,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -0.4,
-                            ),
-                          ),
+                          child: wallet.isCredit && maxLimit > 0
+                              ? Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.baseline,
+                                  textBaseline: TextBaseline.alphabetic,
+                                  children: [
+                                    Text(
+                                      CurrencyFormatter.format(wallet.balance),
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 21,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: -0.4,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      '/ Limit ${CurrencyFormatter.format(maxLimit)}',
+                                      style: TextStyle(
+                                        color: Colors.white
+                                            .withValues(alpha: 0.82),
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : Text(
+                                  CurrencyFormatter.format(wallet.balance),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 21,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: -0.4,
+                                  ),
+                                ),
                         ),
                         if (wallet.isCredit && maxLimit > 0) ...[
                           const SizedBox(height: 5),

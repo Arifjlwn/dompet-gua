@@ -418,7 +418,7 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
                             ),
                             Padding(
                               padding:
-                                  const EdgeInsets.fromLTRB(14, 10, 14, 24),
+                                  const EdgeInsets.fromLTRB(14, 8, 14, 22),
                               child: Row(
                                 children: [
                                   BrandLogoBadge(config: cfg, height: 22),
@@ -446,14 +446,42 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
                                             Colors.white.withValues(alpha: 0.8),
                                       ),
                                     ),
-                                  Text(
-                                    CurrencyFormatter.format(w.balance),
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w900,
+                                  if (w.isCredit && w.effectiveMaxLimit > 0)
+                                    Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        Text(
+                                          CurrencyFormatter.format(w.balance),
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w900,
+                                            height: 1.1,
+                                          ),
+                                        ),
+                                        Text(
+                                          'Limit ${CurrencyFormatter.format(w.effectiveMaxLimit)}',
+                                          style: TextStyle(
+                                            color: Colors.white
+                                                .withValues(alpha: 0.78),
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w700,
+                                            height: 1.15,
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  else
+                                    Text(
+                                      CurrencyFormatter.format(w.balance),
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w900,
+                                      ),
                                     ),
-                                  ),
                                 ],
                               ),
                             ),
