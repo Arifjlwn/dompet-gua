@@ -1,4 +1,6 @@
+import 'package:flutter/services.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +13,8 @@ import '../../../../core/utils/thousands_formatter.dart';
 import '../../../../core/widgets/amount_calculator_field.dart';
 import '../../../../core/widgets/app_dropdown_field.dart';
 import '../../../../core/widgets/smooth_motion.dart';
+import '../../../auto_capture/models/captured_tx_candidate.dart';
+import '../../../auto_capture/services/receipt_ocr_service.dart';
 import '../../../installments/providers/installment_provider.dart';
 import '../../../wallets/providers/wallet_provider.dart';
 import '../../providers/transaction_provider.dart';
@@ -20,8 +24,15 @@ import '../widgets/tx_datetime_selector.dart';
 
 class AddTransactionSheet extends ConsumerStatefulWidget {
   final bool ojolQuickMode;
+  final CapturedTxCandidate? initialCandidate;
+  final VoidCallback? onCandidateSaved;
 
-  const AddTransactionSheet({super.key, this.ojolQuickMode = false});
+  const AddTransactionSheet({
+    super.key,
+    this.ojolQuickMode = false,
+    this.initialCandidate,
+    this.onCandidateSaved,
+  });
 
   @override
   ConsumerState<AddTransactionSheet> createState() =>
@@ -42,6 +53,7 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
   DateTime _selectedDateTime = DateTime.now();
   bool _isCustomDateTime = false;
   bool _saving = false;
+  bool _scanningOcr = false;
   String? _errorMsg;
 
   @override
@@ -50,8 +62,25 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
     if (widget.ojolQuickMode) {
       _type = 'side_income';
     }
+    if (widget.initialCandidate != null) {
+      _applyCandidate(widget.initialCandidate!, fromInit: true);
+    }
     _amountCtrl.addListener(_onInputChanged);
     _customMonthlyCtrl.addListener(_onInputChanged);
+  }
+
+  void _applyCandidate(CapturedTxCandidate c, {bool fromInit = false}) {
+    _type = c.type;
+    _selectedCategory = c.suggestedCategory;
+    _syncedInitialCategory = true;
+    _walletId = c.matchedWalletId;
+    _amountCtrl.text = ThousandsSeparatorFormatter.formatNumber(c.amount);
+    _noteCtrl.text = c.merchantOrTitle;
+    _selectedDateTime = c.capturedAt;
+    _isCustomDateTime = true;
+    if (!fromInit && mounted) {
+      setState(() {});
+    }
   }
 
   void _onInputChanged() {
@@ -84,6 +113,98 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
       _type = newType;
       _selectedCategory = _firstAvailableCategory(newType, presets);
     });
+  }
+
+  Future<void> _scanReceipt(ImageSource source) async {
+    HapticFeedback.lightImpact();
+    setState(() {
+      _scanningOcr = true;
+      _errorMsg = null;
+    });
+
+    final wallets = ref.read(walletsProvider).valueOrNull ?? [];
+    final res = await ReceiptOcrService.pickAndParse(
+      source: source,
+      wallets: wallets,
+    );
+
+    if (!mounted) return;
+    setState(() {
+      _scanningOcr = false;
+      if (res.candidate != null) {
+        _applyCandidate(res.candidate!);
+      } else if (res.errorMessage != null) {
+        _errorMsg = res.errorMessage;
+      }
+    });
+  }
+
+  void _showOcrSourcePicker() {
+    HapticFeedback.selectionClick();
+    final pal = context.colors;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: pal.surface,
+      constraints: const BoxConstraints(maxWidth: 430),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Scan Struk / Bukti Transfer QRIS',
+                style: TextStyle(
+                  color: pal.textPrimary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Nominal, nama toko/tujuan, dan kategori akan terisi otomatis.',
+                style: TextStyle(color: pal.textSecondary, fontSize: 12),
+              ),
+              const SizedBox(height: 16),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(LucideIcons.image, color: pal.primary),
+                title: Text(
+                  'Pilih Screenshot / Gambar dari Galeri',
+                  style: TextStyle(
+                    color: pal.textPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _scanReceipt(ImageSource.gallery);
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(LucideIcons.camera, color: pal.primary),
+                title: Text(
+                  'Foto Struk Belanja dengan Kamera',
+                  style: TextStyle(
+                    color: pal.textPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _scanReceipt(ImageSource.camera);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _pickDate() async {
@@ -224,6 +345,7 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
               );
         }
       }
+      widget.onCandidateSaved?.call();
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
@@ -338,6 +460,43 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
                       ),
                     ),
                   ),
+                  if (!widget.ojolQuickMode)
+                    InkWell(
+                      onTap: _scanningOcr ? null : _showOcrSourcePicker,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: pal.primary.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: pal.primary.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              LucideIcons.scanLine,
+                              size: 14,
+                              color: pal.primary,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              _scanningOcr ? 'Scan...' : 'Scan Struk',
+                              style: TextStyle(
+                                color: pal.primary,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                 ],
               ),
               if (!widget.ojolQuickMode) ...[

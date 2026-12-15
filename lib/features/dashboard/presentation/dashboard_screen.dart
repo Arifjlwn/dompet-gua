@@ -16,8 +16,10 @@ import '../../transactions/presentation/mutation_history_screen.dart';
 import '../../transactions/presentation/sheets/edit_transaction_sheet.dart';
 import '../../transactions/providers/transaction_provider.dart';
 import '../../wallets/providers/wallet_provider.dart';
+import '../../auto_capture/providers/auto_capture_provider.dart';
 import 'widgets/net_balance_card.dart';
 import 'widgets/wallet_carousel.dart';
+import 'widgets/auto_capture_banner.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -36,7 +38,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    Future.microtask(() => ref.read(offlineSyncProvider.notifier).syncNow());
+    Future.microtask(() {
+      ref.read(offlineSyncProvider.notifier).syncNow();
+      ref.read(autoCaptureProvider.notifier).syncFromNative();
+    });
   }
 
   @override
@@ -49,6 +54,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       ref.read(offlineSyncProvider.notifier).syncNow();
+      ref.read(autoCaptureProvider.notifier).syncFromNative();
     }
   }
 
@@ -310,6 +316,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                 cycleBillLabel: cycleBillLabel,
                 countdownLabel: countdownLabel,
               ),
+              AutoCaptureBanner(wallets: wallets),
               const SizedBox(height: 22),
               WalletCarousel(
                 wallets: wallets,

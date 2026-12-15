@@ -299,6 +299,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       subtitle: tr.planSub,
                       onTap: () => ProPlanSheet.show(context),
                     ),
+                    Divider(color: pal.border, height: 14),
+                    SettingsActionTile(
+                      icon: LucideIcons.bellRing,
+                      accentColor: pal.primary,
+                      title: 'Auto-Catat Notifikasi Bank (Debug)',
+                      subtitle: 'Simulasi & cek izin notifikasi myBCA, SeaBank, Mandiri, GoPay',
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const AdminDashboardScreen(),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ],
