@@ -74,6 +74,7 @@ class BankNotificationParser {
     'transaksi berhasil',
     'pembayaran berhasil',
     'pembayaran sukses',
+    'pembayaran qris successful',
     'transfer berhasil',
     'dari',
     'ke',
@@ -81,13 +82,26 @@ class BankNotificationParser {
     'penerima',
     'tujuan',
     'pengirim',
+    'pembayaran ke',
+    'transfer ke',
+    'bayar ke',
+    'bayar kepada',
+    'transaksi ke',
     'jumlah',
     'total',
+    'total bayar',
     'nominal',
     'nama acquirer',
+    'pengakuisisi',
     'acquirer',
     'metode pembayaran',
     'metode transaksi',
+    'jenis transaksi',
+    'lokasi merchant',
+    'merchant pan',
+    'customer pan',
+    'pan',
+    'rrn',
     'sumber dana',
     'no. transaksi',
     'no transaksi',
@@ -105,18 +119,24 @@ class BankNotificationParser {
     'bagikan',
     'selesai',
     'qris',
+    'qris payment',
   };
 
   static bool _isNoiseLine(String raw) {
     final cleaned = raw.trim().toLowerCase();
     if (cleaned.isEmpty) return true;
     if (_noiseLabels.contains(cleaned)) return true;
-    if (RegExp(r'^\d{1,2}[:.]\d{2}$').hasMatch(cleaned)) return true;
+    if (RegExp(r'^\d{1,2}[:.]\d{2}([:.]\d{2})?$').hasMatch(cleaned)) return true;
     if (RegExp(r'^\d+$').hasMatch(cleaned)) return true;
     if (RegExp(r'^\d+([.,]\d+)?\s*(kb/s|mb/s|b/s|%)$').hasMatch(cleaned)) {
       return true;
     }
     if (RegExp(r':\s*\d{6,}').hasMatch(cleaned)) return true;
+    // Abaikan baris PAN / nomor referensi / nomor rekening panjang (10+ digit)
+    if (cleaned.startsWith('pan ') || RegExp(r'\b\d{10,}\b').hasMatch(cleaned)) {
+      return true;
+    }
+    if (RegExp(r'^\d{3}\s*-\s*\d').hasMatch(cleaned)) return true;
     return false;
   }
 
@@ -154,7 +174,11 @@ class BankNotificationParser {
     if (pkg.contains('bsi') || hay.contains('byond') || hay.contains('bsi')) {
       return 'BSI';
     }
-    if (pkg.contains('bca') || hay.contains('mybca') || hay.contains('bca')) {
+    if (pkg.contains('bca') ||
+        hay.contains('mybca') ||
+        hay.contains('bca') ||
+        hay.contains('tahapan') ||
+        hay.contains('tapres')) {
       return 'BCA';
     }
     return 'Bank / E-Wallet';
@@ -446,13 +470,14 @@ class BankNotificationParser {
         .toList();
     if (lines.isEmpty) return null;
 
-    final filteredLinesForProvider = lines
-        .where((l) => !l.toLowerCase().contains('acquirer'))
-        .toList();
+    final filteredLinesForProvider = lines.where((l) {
+      final low = l.toLowerCase();
+      return !low.contains('acquirer') && !low.contains('pengakuisisi');
+    }).toList();
     final fullTextWithoutAcquirer = filteredLinesForProvider.join(' ');
     final fullText = lines.join(' ');
 
-    // 1. Deteksi dompet sumber dari baris "Metode Pembayaran | SeaBank" atau "Dari"
+    // 1. Deteksi dompet sumber dari baris "Metode Pembayaran" / "Sumber Dana" / "Dari"
     String provider = 'Bank / E-Wallet';
     for (int i = 0; i < lines.length; i++) {
       final parts = lines[i].split('|').map((e) => e.trim()).toList();
@@ -476,6 +501,9 @@ class BankNotificationParser {
     }
     if (provider == 'Bank / E-Wallet') {
       provider = detectProviderName('', fullTextWithoutAcquirer);
+    }
+    if (provider == 'Bank / E-Wallet') {
+      provider = detectProviderName('', fullText);
     }
 
     final type = detectDirection(fullText);
@@ -502,7 +530,7 @@ class BankNotificationParser {
     }
     if (totalAmount <= 0) return null;
 
-    // 3. Ekstrak nama merchant/tujuan dari baris sejajar "Ke | PROVENCE BAKERY&CAFE"
+    // 3. Ekstrak nama merchant/tujuan dari baris sejajar ("Pembayaran ke | SPBU", "Ke | ...", dll.)
     String? merchant;
     const targetLabels = {
       'ke',
@@ -512,6 +540,10 @@ class BankNotificationParser {
       'merchant',
       'nama merchant',
       'bayar ke',
+      'bayar kepada',
+      'pembayaran ke',
+      'transfer ke',
+      'transaksi ke',
     };
 
     for (int i = 0; i < lines.length; i++) {
@@ -523,6 +555,15 @@ class BankNotificationParser {
           final rightVal = parts.sublist(1).join(' ').trim();
           if (!_isNoiseLine(rightVal) && extractAmount(rightVal) == 0) {
             merchant = rightVal;
+            // Sambungkan baris lanjutan di bawahnya (misal "SPBU" + "34.14305,SUNTER-HO")
+            if (merchant.length <= 12 && i + 1 < lines.length) {
+              final nextLine = lines[i + 1].trim();
+              if (!nextLine.contains('|') &&
+                  !_isNoiseLine(nextLine) &&
+                  extractAmount(nextLine) == 0) {
+                merchant = '$merchant $nextLine';
+              }
+            }
             break;
           }
         }
@@ -541,7 +582,7 @@ class BankNotificationParser {
       for (final line in lines) {
         final clean = line.replaceAll('|', ' ').trim();
         final m = RegExp(
-          r'^(?:ke|kepada|penerima|tujuan|merchant|nama merchant)[:\s]+(.+)$',
+          r'^(?:pembayaran ke|transfer ke|bayar ke|bayar kepada|ke|kepada|penerima|tujuan|merchant|nama merchant)[:\s]+(.+)$',
           caseSensitive: false,
         ).firstMatch(clean);
         if (m != null) {
@@ -562,7 +603,8 @@ class BankNotificationParser {
             extractAmount(candidate) == 0 &&
             candidate.length >= 3 &&
             !candidate.toLowerCase().contains('seabank') &&
-            !candidate.toLowerCase().contains('gopay')) {
+            !candidate.toLowerCase().contains('gopay') &&
+            !candidate.toLowerCase().contains('tahapan')) {
           merchant = candidate;
           break;
         }
