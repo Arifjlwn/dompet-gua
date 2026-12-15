@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/providers/user_prefs_provider.dart';
 import '../../../../core/theme/card_brand_theme.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../auto_capture/models/captured_tx_candidate.dart';
@@ -65,16 +66,23 @@ class _AutoCaptureBannerState extends ConsumerState<AutoCaptureBanner> {
 
   @override
   Widget build(BuildContext context) {
+    final isAdmin = ref.watch(userPrefsProvider).isAdmin;
+    if (!isAdmin) return const SizedBox.shrink();
+
     final pal = context.colors;
     final captureState = ref.watch(autoCaptureProvider);
     final designMap = ref.watch(cardDesignProvider);
 
-    if (captureState.pendingItems.isEmpty) {
+    final debugItems = captureState.pendingItems
+        .where((e) => e.source == 'debug_sim')
+        .toList();
+
+    if (debugItems.isEmpty) {
       return const SizedBox.shrink();
     }
 
-    final item = captureState.pendingItems.first;
-    final extraCount = captureState.pendingItems.length - 1;
+    final item = debugItems.first;
+    final extraCount = debugItems.length - 1;
     final nonCreditWallets =
         widget.wallets.where((w) => !w.isCredit).toList();
 
@@ -133,17 +141,13 @@ class _AutoCaptureBannerState extends ConsumerState<AutoCaptureBanner> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      item.source == 'debug_sim'
-                          ? LucideIcons.flaskConical
-                          : LucideIcons.bellRing,
+                      LucideIcons.flaskConical,
                       size: 12,
                       color: pal.primary,
                     ),
                     const SizedBox(width: 5),
                     Text(
-                      item.source == 'debug_sim'
-                          ? 'SIMULASI NOTIF • ${item.providerName}'
-                          : 'AUTO-DETEKSI • ${item.providerName}',
+                      'SIMULASI ADMIN • ${item.providerName}',
                       style: TextStyle(
                         color: pal.primary,
                         fontSize: 9.5,

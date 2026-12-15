@@ -156,7 +156,7 @@ class AutoCaptureNotifier extends StateNotifier<AutoCaptureState> {
       }
 
       if (candidate != null) {
-        _enqueueCandidate(candidate, openSheetImmediately: true);
+        state = state.copyWith(latestSharedCandidate: candidate);
       }
     } catch (_) {}
   }
@@ -190,7 +190,7 @@ class AutoCaptureNotifier extends StateNotifier<AutoCaptureState> {
       return null;
     }
 
-    _enqueueCandidate(candidate);
+    _enqueueDebugCandidate(candidate);
     state = state.copyWith(
       lastDebugSummary:
           'TERDETEKSI [${candidate.providerName}] • ${candidate.type == 'income' ? '+' : '-'}Rp ${candidate.amount} • ${candidate.merchantOrTitle} (${candidate.suggestedCategory})',
@@ -198,10 +198,7 @@ class AutoCaptureNotifier extends StateNotifier<AutoCaptureState> {
     return candidate;
   }
 
-  void _enqueueCandidate(
-    CapturedTxCandidate candidate, {
-    bool openSheetImmediately = false,
-  }) {
+  void _enqueueDebugCandidate(CapturedTxCandidate candidate) {
     final isDup = state.pendingItems.any((e) =>
         e.amount == candidate.amount &&
         e.merchantOrTitle == candidate.merchantOrTitle &&
@@ -209,10 +206,7 @@ class AutoCaptureNotifier extends StateNotifier<AutoCaptureState> {
     if (isDup) return;
 
     final next = [candidate, ...state.pendingItems].take(15).toList();
-    state = state.copyWith(
-      pendingItems: next,
-      latestSharedCandidate: openSheetImmediately ? candidate : null,
-    );
+    state = state.copyWith(pendingItems: next);
     _persistPending(next);
   }
 

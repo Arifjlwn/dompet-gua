@@ -44,6 +44,56 @@ class ReceiptOcrService {
     }
   }
 
+  static String _buildSpatiallyOrderedText(RecognizedText recognized) {
+    final allLines = <TextLine>[];
+    for (final block in recognized.blocks) {
+      allLines.addAll(block.lines);
+    }
+    if (allLines.isEmpty) return recognized.text.trim();
+
+    allLines.sort(
+      (a, b) => a.boundingBox.center.dy.compareTo(b.boundingBox.center.dy),
+    );
+
+    final rows = <List<TextLine>>[];
+    for (final line in allLines) {
+      final cy = line.boundingBox.center.dy;
+      final h = line.boundingBox.height;
+      bool placed = false;
+
+      for (final row in rows) {
+        final anchor = row.first;
+        final anchorCy = anchor.boundingBox.center.dy;
+        final tolerance =
+            (h > anchor.boundingBox.height ? h : anchor.boundingBox.height) *
+                0.65;
+        if ((cy - anchorCy).abs() <= (tolerance < 18.0 ? 18.0 : tolerance)) {
+          row.add(line);
+          placed = true;
+          break;
+        }
+      }
+
+      if (!placed) {
+        rows.add([line]);
+      }
+    }
+
+    final formattedRows = <String>[];
+    for (final row in rows) {
+      row.sort((a, b) => a.boundingBox.left.compareTo(b.boundingBox.left));
+      final joined = row
+          .map((e) => e.text.trim())
+          .where((t) => t.isNotEmpty)
+          .join(' | ');
+      if (joined.isNotEmpty) {
+        formattedRows.add(joined);
+      }
+    }
+
+    return formattedRows.join('\n');
+  }
+
   static Future<ReceiptOcrResult> parseImagePath(
     String path, {
     required List<WalletModel> wallets,
@@ -59,8 +109,8 @@ class ReceiptOcrService {
     final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
     try {
       final recognized = await recognizer.processImage(inputImage);
-      final rawText = recognized.text.trim();
-      if (rawText.isEmpty) {
+      final orderedText = _buildSpatiallyOrderedText(recognized);
+      if (orderedText.isEmpty) {
         return const ReceiptOcrResult(
           errorMessage:
               'Teks tidak terbaca pada gambar. Coba foto yang lebih jelas.',
@@ -68,7 +118,7 @@ class ReceiptOcrService {
       }
 
       final candidate = BankNotificationParser.parseReceiptOcrText(
-        rawText,
+        orderedText,
         wallets: wallets,
         availableCategories: availableCategories,
       );

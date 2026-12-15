@@ -85,7 +85,9 @@ class BankNotificationParser {
     'total',
     'nominal',
     'nama acquirer',
+    'acquirer',
     'metode pembayaran',
+    'metode transaksi',
     'sumber dana',
     'no. transaksi',
     'no transaksi',
@@ -94,6 +96,7 @@ class BankNotificationParser {
     'terminal id',
     'waktu transaksi',
     'tanggal transaksi',
+    'biaya admin',
     'status',
     'berhasil',
     'sukses',
@@ -108,14 +111,11 @@ class BankNotificationParser {
     final cleaned = raw.trim().toLowerCase();
     if (cleaned.isEmpty) return true;
     if (_noiseLabels.contains(cleaned)) return true;
-    // Abaikan jam status bar seperti "18:40", "18.40", atau angka murni seperti "1840"
     if (RegExp(r'^\d{1,2}[:.]\d{2}$').hasMatch(cleaned)) return true;
     if (RegExp(r'^\d+$').hasMatch(cleaned)) return true;
-    // Abaikan kecepatan internet / baterai di status bar
     if (RegExp(r'^\d+([.,]\d+)?\s*(kb/s|mb/s|b/s|%)$').hasMatch(cleaned)) {
       return true;
     }
-    // Abaikan baris rekening seperti "SeaBank: 901750374402"
     if (RegExp(r':\s*\d{6,}').hasMatch(cleaned)) return true;
     return false;
   }
@@ -124,10 +124,22 @@ class BankNotificationParser {
     final pkg = packageName.toLowerCase();
     final hay = '$pkg $combinedText'.toLowerCase();
 
-    if (pkg.contains('bca') || hay.contains('mybca') || hay.contains('bca')) {
-      if (pkg.contains('blu') || hay.contains('blu by bca')) return 'Blu';
-      return 'BCA';
+    if (pkg.contains('seabank') || hay.contains('seabank')) return 'SeaBank';
+    if (pkg.contains('jago') ||
+        hay.contains('bank jago') ||
+        hay.contains('jago')) {
+      return 'Bank Jago';
     }
+    if (pkg.contains('blu') || hay.contains('blu by bca')) return 'Blu';
+    if (pkg.contains('gopay') ||
+        pkg.contains('gojek') ||
+        hay.contains('gopay')) {
+      return 'GoPay';
+    }
+    if (pkg.contains('ovo') || hay.contains('ovo')) return 'OVO';
+    if (pkg.contains('dana') || hay.contains('dana')) return 'DANA';
+    if (pkg.contains('shopee') || hay.contains('shopeepay')) return 'ShopeePay';
+    if (pkg.contains('mwallet') || hay.contains('linkaja')) return 'LinkAja';
     if (pkg.contains('mandiri') ||
         hay.contains("livin'") ||
         hay.contains('mandiri')) {
@@ -139,24 +151,12 @@ class BankNotificationParser {
     if (pkg.contains('bni') || hay.contains('wondr') || hay.contains('bni')) {
       return 'BNI';
     }
-    if (pkg.contains('seabank') || hay.contains('seabank')) return 'SeaBank';
-    if (pkg.contains('jago') ||
-        hay.contains('bank jago') ||
-        hay.contains('jago')) {
-      return 'Bank Jago';
-    }
     if (pkg.contains('bsi') || hay.contains('byond') || hay.contains('bsi')) {
       return 'BSI';
     }
-    if (pkg.contains('gopay') ||
-        pkg.contains('gojek') ||
-        hay.contains('gopay')) {
-      return 'GoPay';
+    if (pkg.contains('bca') || hay.contains('mybca') || hay.contains('bca')) {
+      return 'BCA';
     }
-    if (pkg.contains('ovo') || hay.contains('ovo')) return 'OVO';
-    if (pkg.contains('dana') || hay.contains('dana')) return 'DANA';
-    if (pkg.contains('shopee') || hay.contains('shopeepay')) return 'ShopeePay';
-    if (pkg.contains('mwallet') || hay.contains('linkaja')) return 'LinkAja';
     return 'Bank / E-Wallet';
   }
 
@@ -302,7 +302,9 @@ class BankNotificationParser {
         hay.contains('fore')) {
       return resolveLabel(['kopi', 'jajan', 'makan'], 'Makan & Minum');
     }
-    if (hay.contains('gofood') ||
+    if (hay.contains('bakery') ||
+        hay.contains('roti') ||
+        hay.contains('gofood') ||
         hay.contains('grabfood') ||
         hay.contains('resto') ||
         hay.contains('cafe') ||
@@ -444,19 +446,26 @@ class BankNotificationParser {
         .toList();
     if (lines.isEmpty) return null;
 
+    final filteredLinesForProvider = lines
+        .where((l) => !l.toLowerCase().contains('acquirer'))
+        .toList();
+    final fullTextWithoutAcquirer = filteredLinesForProvider.join(' ');
     final fullText = lines.join(' ');
 
-    // 1. Deteksi bank/dompet sumber dari baris "Metode Pembayaran" / "Sumber Dana" / "Dari" dulu
+    // 1. Deteksi dompet sumber dari baris "Metode Pembayaran | SeaBank" atau "Dari"
     String provider = 'Bank / E-Wallet';
     for (int i = 0; i < lines.length; i++) {
-      final lower = lines[i].toLowerCase();
-      if (lower.startsWith('metode pembayaran') ||
-          lower.startsWith('sumber dana') ||
-          lower == 'dari') {
+      final parts = lines[i].split('|').map((e) => e.trim()).toList();
+      final leftLabel = parts.first.toLowerCase().replaceAll(':', '').trim();
+
+      if (leftLabel == 'metode pembayaran' ||
+          leftLabel == 'sumber dana' ||
+          leftLabel == 'bayar dengan' ||
+          leftLabel == 'dari') {
+        final rightValue = parts.length > 1 ? parts.sublist(1).join(' ') : '';
         final window = [
-          lines[i],
+          rightValue,
           if (i + 1 < lines.length) lines[i + 1],
-          if (i + 2 < lines.length) lines[i + 2],
         ].join(' ');
         final detected = detectProviderName('', window);
         if (detected != 'Bank / E-Wallet') {
@@ -466,7 +475,7 @@ class BankNotificationParser {
       }
     }
     if (provider == 'Bank / E-Wallet') {
-      provider = detectProviderName('', fullText);
+      provider = detectProviderName('', fullTextWithoutAcquirer);
     }
 
     final type = detectDirection(fullText);
@@ -493,7 +502,7 @@ class BankNotificationParser {
     }
     if (totalAmount <= 0) return null;
 
-    // 3. Ekstrak nama merchant/tujuan dari label baris ("Ke", "Penerima", "Tujuan", "Merchant")
+    // 3. Ekstrak nama merchant/tujuan dari baris sejajar "Ke | PROVENCE BAKERY&CAFE"
     String? merchant;
     const targetLabels = {
       'ke',
@@ -506,10 +515,19 @@ class BankNotificationParser {
     };
 
     for (int i = 0; i < lines.length; i++) {
-      final lower = lines[i].toLowerCase().replaceAll(':', '').trim();
-      if (targetLabels.contains(lower)) {
+      final parts = lines[i].split('|').map((e) => e.trim()).toList();
+      final leftLabel = parts.first.toLowerCase().replaceAll(':', '').trim();
+
+      if (targetLabels.contains(leftLabel)) {
+        if (parts.length > 1) {
+          final rightVal = parts.sublist(1).join(' ').trim();
+          if (!_isNoiseLine(rightVal) && extractAmount(rightVal) == 0) {
+            merchant = rightVal;
+            break;
+          }
+        }
         for (int j = i + 1; j <= i + 2 && j < lines.length; j++) {
-          final candidate = lines[j].trim();
+          final candidate = lines[j].replaceAll('|', ' ').trim();
           if (!_isNoiseLine(candidate) && extractAmount(candidate) == 0) {
             merchant = candidate;
             break;
@@ -519,13 +537,13 @@ class BankNotificationParser {
       }
     }
 
-    // Jika label dan merchant ada di 1 baris (misal "Ke Domainesia" atau "Merchant: Kopi Kenangan")
     if (merchant == null) {
       for (final line in lines) {
+        final clean = line.replaceAll('|', ' ').trim();
         final m = RegExp(
           r'^(?:ke|kepada|penerima|tujuan|merchant|nama merchant)[:\s]+(.+)$',
           caseSensitive: false,
-        ).firstMatch(line);
+        ).firstMatch(clean);
         if (m != null) {
           final candidate = (m.group(1) ?? '').trim();
           if (!_isNoiseLine(candidate) && extractAmount(candidate) == 0) {
@@ -536,15 +554,16 @@ class BankNotificationParser {
       }
     }
 
-    // Fallback: ambil baris teks bersih pertama yang bukan status bar atau label struk
     if (merchant == null) {
       for (final line in lines) {
-        if (!_isNoiseLine(line) &&
-            extractAmount(line) == 0 &&
-            line.length >= 3 &&
-            !line.toLowerCase().contains('seabank') &&
-            !line.toLowerCase().contains('gopay')) {
-          merchant = line;
+        final parts = line.split('|').map((e) => e.trim()).toList();
+        final candidate = parts.length > 1 ? parts.last : parts.first;
+        if (!_isNoiseLine(candidate) &&
+            extractAmount(candidate) == 0 &&
+            candidate.length >= 3 &&
+            !candidate.toLowerCase().contains('seabank') &&
+            !candidate.toLowerCase().contains('gopay')) {
+          merchant = candidate;
           break;
         }
       }
@@ -552,7 +571,7 @@ class BankNotificationParser {
 
     final resolvedMerchant = merchant ?? 'Transaksi $provider';
     final category = suggestCategory(
-      '$resolvedMerchant $fullText',
+      '$resolvedMerchant $fullTextWithoutAcquirer',
       type,
       availableCategories: availableCategories,
     );
