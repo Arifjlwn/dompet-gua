@@ -34,7 +34,7 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
   String? _nfcStatus;
   String? _errorMsg;
 
-  static const Map<String, List<String>> _popularProviders = {
+  static const _popularProviders = <String, List<String>>{
     'bank': ['BCA', 'Mandiri', 'BRI', 'BNI', 'SeaBank', 'Bank Jago', 'Blu', 'BSI'],
     'ewallet': ['GoPay', 'OVO', 'DANA', 'ShopeePay', 'LinkAja'],
     'nfc_card': ['e-Money', 'Flazz', 'TapCash', 'Brizzi'],
@@ -265,6 +265,11 @@ class _AddWalletSheetState extends ConsumerState<AddWalletSheet> {
                 ),
               ],
               onChanged: (v) => setState(() {
+                final oldPresets = _popularProviders[_type] ?? const [];
+                final currentName = _nameCtrl.text.trim().toLowerCase();
+                if (oldPresets.any((p) => p.toLowerCase() == currentName)) {
+                  _nameCtrl.clear();
+                }
                 _type = v;
                 _selectedDesignId = null;
               }),
