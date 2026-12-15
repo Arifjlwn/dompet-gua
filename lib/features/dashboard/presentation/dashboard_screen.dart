@@ -13,6 +13,7 @@ import '../../../core/widgets/motion_widgets.dart';
 import '../../installments/providers/installment_provider.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../../transactions/presentation/mutation_history_screen.dart';
+import '../../transactions/presentation/sheets/add_transaction_sheet.dart';
 import '../../transactions/presentation/sheets/edit_transaction_sheet.dart';
 import '../../transactions/providers/transaction_provider.dart';
 import '../../wallets/providers/wallet_provider.dart';
@@ -188,6 +189,29 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AutoCaptureState>(autoCaptureProvider, (prev, next) {
+      final shared = next.latestSharedCandidate;
+      if (shared != null && prev?.latestSharedCandidate?.id != shared.id) {
+        ref.read(autoCaptureProvider.notifier).clearLatestSharedCandidate();
+        final pal = context.colors;
+        showModalBottomSheet(
+          context: context,
+          isScrollControlled: true,
+          useSafeArea: true,
+          backgroundColor: pal.surface,
+          constraints: const BoxConstraints(maxWidth: 430),
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          builder: (_) => AddTransactionSheet(
+            initialCandidate: shared,
+            onCandidateSaved: () {
+              ref.read(autoCaptureProvider.notifier).dismissCandidate(shared.id);
+            },
+          ),
+        );
+      }
+    });
     final pal = context.colors;
     final tr = ref.watch(appStringsProvider);
     final prefs = ref.watch(userPrefsProvider);

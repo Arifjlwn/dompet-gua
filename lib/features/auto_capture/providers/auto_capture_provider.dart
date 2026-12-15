@@ -3,34 +3,36 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/providers/custom_presets_provider.dart';
+import '../../transactions/presentation/widgets/category_chip_selector.dart';
 import '../../transactions/providers/transaction_provider.dart';
 import '../../wallets/providers/wallet_provider.dart';
 import '../models/captured_tx_candidate.dart';
 import '../services/bank_notification_parser.dart';
+import '../services/receipt_ocr_service.dart';
 
 class AutoCaptureState {
-  final bool isEnabled;
-  final bool hasAndroidPermission;
   final List<CapturedTxCandidate> pendingItems;
+  final CapturedTxCandidate? latestSharedCandidate;
   final String? lastDebugSummary;
 
   const AutoCaptureState({
-    this.isEnabled = true,
-    this.hasAndroidPermission = false,
     this.pendingItems = const [],
+    this.latestSharedCandidate,
     this.lastDebugSummary,
   });
 
   AutoCaptureState copyWith({
-    bool? isEnabled,
-    bool? hasAndroidPermission,
     List<CapturedTxCandidate>? pendingItems,
+    CapturedTxCandidate? latestSharedCandidate,
+    bool clearSharedCandidate = false,
     String? lastDebugSummary,
   }) {
     return AutoCaptureState(
-      isEnabled: isEnabled ?? this.isEnabled,
-      hasAndroidPermission: hasAndroidPermission ?? this.hasAndroidPermission,
       pendingItems: pendingItems ?? this.pendingItems,
+      latestSharedCandidate: clearSharedCandidate
+          ? null
+          : (latestSharedCandidate ?? this.latestSharedCandidate),
       lastDebugSummary: lastDebugSummary ?? this.lastDebugSummary,
     );
   }
@@ -38,8 +40,7 @@ class AutoCaptureState {
 
 class AutoCaptureNotifier extends StateNotifier<AutoCaptureState> {
   static const MethodChannel _channel =
-      MethodChannel('id.dompetgua.app/bank_notif');
-  static const String _kEnabledKey = 'dg_auto_capture_enabled_v1';
+      MethodChannel('id.dompetgua.app/share_capture');
   static const String _kPendingKey = 'dg_auto_capture_pending_v1';
 
   final Ref _ref;
@@ -57,15 +58,14 @@ class AutoCaptureNotifier extends StateNotifier<AutoCaptureState> {
   }
 
   Future<dynamic> _handleNativeCall(MethodCall call) async {
-    if (call.method == 'onLiveNotification' && call.arguments is String) {
-      _ingestRawJsonString(call.arguments as String);
+    if (call.method == 'onSharedPayload' && call.arguments is String) {
+      await _ingestSharedJson(call.arguments as String);
     }
   }
 
   Future<void> _loadLocalState() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final enabled = prefs.getBool(_kEnabledKey) ?? true;
       final rawList = prefs.getString(_kPendingKey);
       final parsed = <CapturedTxCandidate>[];
       if (rawList != null && rawList.isNotEmpty) {
@@ -81,7 +81,7 @@ class AutoCaptureNotifier extends StateNotifier<AutoCaptureState> {
         }
       }
       if (mounted) {
-        state = state.copyWith(isEnabled: enabled, pendingItems: parsed);
+        state = state.copyWith(pendingItems: parsed);
       }
     } catch (_) {}
   }
@@ -96,72 +96,73 @@ class AutoCaptureNotifier extends StateNotifier<AutoCaptureState> {
     } catch (_) {}
   }
 
-  Future<void> setEnabled(bool enabled) async {
-    state = state.copyWith(isEnabled: enabled);
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_kEnabledKey, enabled);
-    } catch (_) {}
-  }
-
-  Future<void> refreshPermission() async {
-    if (kIsWeb) return;
-    try {
-      final granted =
-          await _channel.invokeMethod<bool>('isPermissionGranted') ?? false;
-      if (mounted) {
-        state = state.copyWith(hasAndroidPermission: granted);
+  List<String> _allActiveCategories() {
+    final presets = _ref.read(customPresetsProvider);
+    final result = <String>[];
+    for (final type in ['expense', 'income']) {
+      final defaults = CategoryChipSelector.defaultCategories[type] ?? const [];
+      for (final d in defaults) {
+        final lbl = d['label'] as String;
+        if (!presets.isHidden(type, lbl)) result.add(lbl);
       }
-    } catch (_) {}
-  }
-
-  Future<void> openAndroidPermissionSettings() async {
-    if (kIsWeb) return;
-    try {
-      await _channel.invokeMethod('openPermissionSettings');
-    } catch (_) {}
+      result.addAll(presets.categoriesFor(type));
+    }
+    return result;
   }
 
   Future<void> syncFromNative() async {
     if (kIsWeb) return;
-    await refreshPermission();
     try {
       final rawItems = await _channel
-              .invokeMethod<List<dynamic>>('consumePendingNotifications') ??
+              .invokeMethod<List<dynamic>>('consumePendingShares') ??
           const [];
       for (final raw in rawItems) {
         if (raw is String) {
-          _ingestRawJsonString(raw);
+          await _ingestSharedJson(raw);
         }
       }
     } catch (_) {}
   }
 
-  void _ingestRawJsonString(String rawJson) {
-    if (!state.isEnabled) return;
+  Future<void> _ingestSharedJson(String rawJson) async {
     try {
       final map = jsonDecode(rawJson);
       if (map is! Map) return;
-      final pkg = (map['packageName'] as String?) ?? '';
-      final title = (map['title'] as String?) ?? '';
-      final body = (map['body'] as String?) ?? '';
-      final tsMs = (map['timestamp'] as num?)?.toInt();
-      final ts = tsMs != null
-          ? DateTime.fromMillisecondsSinceEpoch(tsMs)
-          : DateTime.now();
-
+      final kind = (map['kind'] as String?) ?? '';
       final wallets = _ref.read(walletsProvider).valueOrNull ?? [];
-      final candidate = BankNotificationParser.parseNotification(
-        packageName: pkg,
-        title: title,
-        body: body,
-        timestamp: ts,
-        wallets: wallets,
-      );
+      final categories = _allActiveCategories();
+
+      CapturedTxCandidate? candidate;
+      if (kind == 'image') {
+        final path = (map['path'] as String?) ?? '';
+        if (path.isNotEmpty) {
+          final res = await ReceiptOcrService.parseImagePath(
+            path,
+            wallets: wallets,
+            availableCategories: categories,
+          );
+          candidate = res.candidate;
+        }
+      } else if (kind == 'text') {
+        final title = (map['title'] as String?) ?? '';
+        final body = (map['body'] as String?) ?? '';
+        candidate = BankNotificationParser.parseNotification(
+          packageName: 'android.share',
+          title: title,
+          body: body,
+          wallets: wallets,
+          availableCategories: categories,
+        );
+      }
+
       if (candidate != null) {
-        _enqueueCandidate(candidate);
+        _enqueueCandidate(candidate, openSheetImmediately: true);
       }
     } catch (_) {}
+  }
+
+  void clearLatestSharedCandidate() {
+    state = state.copyWith(clearSharedCandidate: true);
   }
 
   CapturedTxCandidate? simulateBankNotification({
@@ -170,19 +171,21 @@ class AutoCaptureNotifier extends StateNotifier<AutoCaptureState> {
     required String body,
   }) {
     final wallets = _ref.read(walletsProvider).valueOrNull ?? [];
+    final categories = _allActiveCategories();
     final candidate = BankNotificationParser.parseNotification(
       packageName: packageName,
       title: title,
       body: body,
       timestamp: DateTime.now(),
       wallets: wallets,
+      availableCategories: categories,
       isSimulated: true,
     );
 
     if (candidate == null) {
       state = state.copyWith(
         lastDebugSummary:
-            'GAGAL PARSE: Tidak ditemukan nominal Rp/IDR valid pada teks notifikasi.',
+            'GAGAL PARSE: Tidak ditemukan nominal Rp/IDR valid pada teks.',
       );
       return null;
     }
@@ -195,7 +198,10 @@ class AutoCaptureNotifier extends StateNotifier<AutoCaptureState> {
     return candidate;
   }
 
-  void _enqueueCandidate(CapturedTxCandidate candidate) {
+  void _enqueueCandidate(
+    CapturedTxCandidate candidate, {
+    bool openSheetImmediately = false,
+  }) {
     final isDup = state.pendingItems.any((e) =>
         e.amount == candidate.amount &&
         e.merchantOrTitle == candidate.merchantOrTitle &&
@@ -203,7 +209,10 @@ class AutoCaptureNotifier extends StateNotifier<AutoCaptureState> {
     if (isDup) return;
 
     final next = [candidate, ...state.pendingItems].take(15).toList();
-    state = state.copyWith(pendingItems: next);
+    state = state.copyWith(
+      pendingItems: next,
+      latestSharedCandidate: openSheetImmediately ? candidate : null,
+    );
     _persistPending(next);
   }
 
@@ -215,9 +224,8 @@ class AutoCaptureNotifier extends StateNotifier<AutoCaptureState> {
     final nonCredit = wallets.where((w) => !w.isCredit).toList();
     if (nonCredit.isEmpty) return false;
 
-    final targetId = overrideWalletId ??
-        item.matchedWalletId ??
-        nonCredit.first.id;
+    final targetId =
+        overrideWalletId ?? item.matchedWalletId ?? nonCredit.first.id;
     final wallet = nonCredit.firstWhere(
       (w) => w.id == targetId,
       orElse: () => nonCredit.first,
@@ -245,11 +253,6 @@ class AutoCaptureNotifier extends StateNotifier<AutoCaptureState> {
     final next = state.pendingItems.where((e) => e.id != id).toList();
     state = state.copyWith(pendingItems: next);
     _persistPending(next);
-  }
-
-  void clearAll() {
-    state = state.copyWith(pendingItems: const []);
-    _persistPending(const []);
   }
 }
 

@@ -24,21 +24,14 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
   final _msgCtrl = TextEditingController();
   final _simTitleCtrl = TextEditingController(text: 'Transaksi QRIS Berhasil');
   final _simBodyCtrl = TextEditingController(
-    text: 'Pembayaran QRIS sebesar Rp 28.000 di KOPI KENANGAN SUDIRMAN berhasil diproses.',
+    text:
+        'Pembayaran QRIS sebesar Rp 28.000 di KOPI KENANGAN SUDIRMAN berhasil diproses.',
   );
   String _simPackage = 'com.bca.mybca.omni.android';
   bool _isMaintenance = false;
   bool _initialized = false;
   bool _savingStatus = false;
   String? _feedback;
-
-  @override
-  void initState() {
-    super.initState();
-    Future.microtask(() {
-      ref.read(autoCaptureProvider.notifier).refreshPermission();
-    });
-  }
 
   @override
   void dispose() {
@@ -85,11 +78,30 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
 
   void _triggerSimulatedNotif() {
     HapticFeedback.mediumImpact();
-    ref.read(autoCaptureProvider.notifier).simulateBankNotification(
-          packageName: _simPackage,
-          title: _simTitleCtrl.text.trim(),
-          body: _simBodyCtrl.text.trim(),
-        );
+    final candidate =
+        ref.read(autoCaptureProvider.notifier).simulateBankNotification(
+              packageName: _simPackage,
+              title: _simTitleCtrl.text.trim(),
+              body: _simBodyCtrl.text.trim(),
+            );
+    if (!mounted) return;
+    final pal = context.colors;
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: candidate != null ? pal.primary : pal.danger,
+        content: Text(
+          candidate != null
+              ? 'Simulasi berhasil! Kartu "${candidate.merchantOrTitle}" siap dicatat di Beranda.'
+              : 'Gagal parse nominal pada teks simulasi.',
+          style: const TextStyle(
+            color: Color(0xFF090D16),
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -118,7 +130,6 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
             onPressed: () {
               ref.invalidate(adminUsersProvider);
               ref.invalidate(systemStatusProvider);
-              ref.read(autoCaptureProvider.notifier).refreshPermission();
             },
             icon: Icon(Icons.refresh_rounded, color: pal.primary),
           ),
@@ -137,8 +148,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 children: [
                   Row(
                     children: [
-                      _statBox(
-                          pal, tr.totalUsersHeader, '${users.length}', pal.primary),
+                      _statBox(pal, tr.totalUsersHeader, '${users.length}',
+                          pal.primary),
                       const SizedBox(width: 10),
                       _statBox(pal, tr.ojolPartnersHeader, '$ojolUsers',
                           pal.secondary),
@@ -148,7 +159,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                   UserWorldMapCard(users: users),
                   const SizedBox(height: 14),
 
-                  // --- PANEL DEBUG & SIMULATOR NOTIFIKASI BANK (KHUSUS ADMIN) ---
+                  // --- PANEL DEBUG & SIMULATOR PARSER BANK (KHUSUS ADMIN) ---
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
@@ -172,7 +183,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                'DEBUG & SIMULATOR NOTIFIKASI BANK (ADMIN)',
+                                'DEBUG & SIMULATOR PARSER BANK (ADMIN)',
                                 style: TextStyle(
                                   color: pal.primary,
                                   fontSize: 11,
@@ -185,7 +196,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Uji parser auto-catat tanpa perlu transaksi uang asli. Hasil simulasi langsung muncul sebagai kartu konfirmasi di Beranda.',
+                          'Uji parser mutasi & share sheet tanpa transaksi uang asli. Hasil simulasi langsung muncul di bagian atas Beranda.',
                           style: TextStyle(
                             color: pal.textSecondary,
                             fontSize: 11,
@@ -193,56 +204,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: pal.surfaceLight,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: pal.border),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                captureState.hasAndroidPermission
-                                    ? LucideIcons.checkCircle2
-                                    : LucideIcons.shieldAlert,
-                                size: 16,
-                                color: captureState.hasAndroidPermission
-                                    ? pal.primary
-                                    : pal.warning,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  captureState.hasAndroidPermission
-                                      ? 'Izin Listener Notifikasi Android: AKTIF'
-                                      : 'Izin Listener Notifikasi Android: BELUM AKTIF',
-                                  style: TextStyle(
-                                    color: pal.textPrimary,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              TextButton(
-                                onPressed: () => ref
-                                    .read(autoCaptureProvider.notifier)
-                                    .openAndroidPermissionSettings(),
-                                child: Text(
-                                  'Buka Izin',
-                                  style: TextStyle(
-                                    color: pal.primary,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
                         Text(
-                          'PRESET NOTIFIKASI 1-TAP',
+                          'PRESET SIMULASI 1-TAP',
                           style: TextStyle(
                             color: pal.textSecondary,
                             fontSize: 10,
@@ -253,7 +216,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                         Wrap(
                           spacing: 6,
                           runSpacing: 6,
-                          children: BankNotificationParser.debugPresets.map((p) {
+                          children:
+                              BankNotificationParser.debugPresets.map((p) {
                             return InkWell(
                               onTap: () {
                                 HapticFeedback.selectionClick();
@@ -290,18 +254,20 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                         const SizedBox(height: 12),
                         TextField(
                           controller: _simTitleCtrl,
-                          style: TextStyle(color: pal.textPrimary, fontSize: 13),
+                          style:
+                              TextStyle(color: pal.textPrimary, fontSize: 13),
                           decoration: const InputDecoration(
-                            labelText: 'Judul Notifikasi Bank / E-Wallet',
+                            labelText: 'Judul Mutasi / Notifikasi',
                           ),
                         ),
                         const SizedBox(height: 10),
                         TextField(
                           controller: _simBodyCtrl,
                           maxLines: 2,
-                          style: TextStyle(color: pal.textPrimary, fontSize: 13),
+                          style:
+                              TextStyle(color: pal.textPrimary, fontSize: 13),
                           decoration: const InputDecoration(
-                            labelText: 'Isi Teks Notifikasi',
+                            labelText: 'Isi Teks Mutasi',
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -319,7 +285,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                             onPressed: _triggerSimulatedNotif,
                             icon: const Icon(LucideIcons.send, size: 16),
                             label: const Text(
-                              'Simulasikan Notifikasi Masuk',
+                              'Simulasikan Mutasi Masuk',
                               style: TextStyle(fontWeight: FontWeight.w900),
                             ),
                           ),
@@ -400,16 +366,16 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                         TextField(
                           controller: _titleCtrl,
                           style: TextStyle(color: pal.textPrimary),
-                          decoration:
-                              InputDecoration(labelText: tr.announcementTitleLabel),
+                          decoration: InputDecoration(
+                              labelText: tr.announcementTitleLabel),
                         ),
                         const SizedBox(height: 10),
                         TextField(
                           controller: _msgCtrl,
                           maxLines: 2,
                           style: TextStyle(color: pal.textPrimary),
-                          decoration:
-                              InputDecoration(labelText: tr.announcementBodyLabel),
+                          decoration: InputDecoration(
+                              labelText: tr.announcementBodyLabel),
                         ),
                         const SizedBox(height: 12),
                         SizedBox(

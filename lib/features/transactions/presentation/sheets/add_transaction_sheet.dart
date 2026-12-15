@@ -123,9 +123,21 @@ class _AddTransactionSheetState extends ConsumerState<AddTransactionSheet> {
     });
 
     final wallets = ref.read(walletsProvider).valueOrNull ?? [];
+    final presets = ref.read(customPresetsProvider);
+    final availableCats = <String>[];
+    for (final t in ['expense', 'income']) {
+      final defaults = CategoryChipSelector.defaultCategories[t] ?? const [];
+      for (final d in defaults) {
+        final lbl = d['label'] as String;
+        if (!presets.isHidden(t, lbl)) availableCats.add(lbl);
+      }
+      availableCats.addAll(presets.categoriesFor(t));
+    }
+
     final res = await ReceiptOcrService.pickAndParse(
       source: source,
       wallets: wallets,
+      availableCategories: availableCats,
     );
 
     if (!mounted) return;
