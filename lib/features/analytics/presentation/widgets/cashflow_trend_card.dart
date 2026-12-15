@@ -116,6 +116,29 @@ class _CashflowTrendCardState extends ConsumerState<CashflowTrendCard> {
                       maxX: math.max(1, points.length - 1).toDouble(),
                       minY: 0,
                       maxY: maxY,
+                      lineTouchData: LineTouchData(
+                        touchTooltipData: LineTouchTooltipData(
+                          getTooltipColor: (_) => const Color(0xFF0F172A),
+                          tooltipRoundedRadius: 10,
+                          fitInsideHorizontally: true,
+                          getTooltipItems: (touchedSpots) {
+                            return touchedSpots.map((spot) {
+                              final isExpenseLine = spot.barIndex == 1;
+                              final prefix =
+                                  isExpenseLine ? 'Keluar: ' : 'Masuk: ';
+                              return LineTooltipItem(
+                                '$prefix${CurrencyFormatter.format(spot.y.round())}',
+                                TextStyle(
+                                  color:
+                                      isExpenseLine ? pal.danger : pal.primary,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              );
+                            }).toList();
+                          },
+                        ),
+                      ),
                       gridData: FlGridData(
                         show: true,
                         drawVerticalLine: false,
@@ -195,6 +218,7 @@ class _CashflowTrendCardState extends ConsumerState<CashflowTrendCard> {
                                   i.toDouble(), points[i].income.toDouble()),
                           ],
                           isCurved: true,
+                          preventCurveOverShooting: true,
                           color: pal.primary,
                           barWidth: 2.6,
                           dotData: FlDotData(show: points.length <= 8),
@@ -210,6 +234,7 @@ class _CashflowTrendCardState extends ConsumerState<CashflowTrendCard> {
                                   i.toDouble(), points[i].expense.toDouble()),
                           ],
                           isCurved: true,
+                          preventCurveOverShooting: true,
                           color: pal.danger,
                           barWidth: 2.6,
                           dotData: FlDotData(show: points.length <= 8),
