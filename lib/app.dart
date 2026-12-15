@@ -45,6 +45,7 @@ class DompetGuaApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode =
         ref.watch(userPrefsProvider.select((s) => s.flutterThemeMode));
+    final hasUpdate = ref.watch(appUpdateProvider).valueOrNull != null;
 
     return MaterialApp(
       title: 'DompetGua',
@@ -66,7 +67,18 @@ class DompetGuaApp extends ConsumerWidget {
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 430),
-              child: child ?? const SizedBox.shrink(),
+              child: Column(
+                children: [
+                  const AppUpdateBanner(),
+                  Expanded(
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeTop: hasUpdate,
+                      child: child ?? const SizedBox.shrink(),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -461,11 +473,44 @@ class _MainShellState extends ConsumerState<MainShell> {
   Widget build(BuildContext context) {
     final settingsAsync = ref.watch(settingsProvider);
     final prefs = ref.watch(userPrefsProvider);
+    final wallets = ref.watch(walletsProvider).valueOrNull;
+    final installments = ref.watch(installmentsProvider).valueOrNull;
     final isOjolEnabled = prefs.isOjolEnabled;
     final isFullOjol = prefs.effectiveFullTimeOjol;
     final tr = ref.watch(appStringsProvider);
     final fmt = DateFormat('dd MMM');
     final pal = context.colors;
+
+    if (wallets != null) {
+      final s = settingsAsync.valueOrNull ?? AppSettingsModel.fallback();
+      final cycle = CycleDateHelper.getCycle(
+        payday: s.paydayDate,
+        isCalendarMonth: isFullOjol,
+      );
+      final daysLeft = CycleDateHelper.daysLeft(
+        payday: s.paydayDate,
+        isCalendarMonth: isFullOjol,
+      ).clamp(1, 31);
+      final total = wallets
+          .where((w) => !w.isCredit)
+          .fold<int>(0, (sum, w) => sum + w.balance);
+      final cycleUnpaid = (installments ?? const []).where((e) {
+        if (e.status == 'paid') return false;
+        final d = DateTime(e.dueDate.year, e.dueDate.month, e.dueDate.day);
+        return d.isBefore(cycle.end);
+      }).fold<int>(0, (sum, e) => sum + e.amountDue);
+      final safeRemaining = total - cycleUnpaid;
+      final dailySafe = safeRemaining > 0 ? (safeRemaining ~/ daysLeft) : 0;
+
+      Future.microtask(() {
+        BillNotificationService.updateTaskbarAndHomeWidgets(
+          safeRemaining: safeRemaining,
+          dailySafe: dailySafe,
+          totalBalance: total,
+          languageCode: tr.isEn ? 'en' : 'id',
+        );
+      });
+    }
 
     final pages = isOjolEnabled
         ? const [
@@ -565,7 +610,6 @@ class _MainShellState extends ConsumerState<MainShell> {
           child: Column(
             children: [
               const SystemAnnouncementBanner(),
-              const AppUpdateBanner(),
               settingsAsync.when(
                 loading: () => const LinearProgressIndicator(minHeight: 2),
                 error: (_, __) => _buildStreamlinedHeader(

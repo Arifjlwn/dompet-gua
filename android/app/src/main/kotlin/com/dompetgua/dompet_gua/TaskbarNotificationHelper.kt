@@ -11,7 +11,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 
 object TaskbarNotificationHelper {
-    private const val CHANNEL_ID = "dompetgua_taskbar_quick_v2"
+    private const val CHANNEL_ID = "dompetgua_taskbar_quick_v3"
     private const val CHANNEL_NAME = "Widget Taskbar Cepat"
     private const val NOTIF_ID = 880002
 
@@ -38,10 +38,12 @@ object TaskbarNotificationHelper {
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 CHANNEL_NAME,
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
                 description = "Akses cepat Mutasi, Scan Struk, Cicilan, dan Catat Transaksi"
                 setShowBadge(false)
+                setSound(null, null)
+                enableVibration(false)
             }
             manager.createNotificationChannel(channel)
         }
@@ -74,7 +76,8 @@ object TaskbarNotificationHelper {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setContentIntent(buildActionIntent(context, "quick_add_tx", 400))
             .build()
 

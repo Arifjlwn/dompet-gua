@@ -15,6 +15,7 @@ class BillNotificationService {
   static const MethodChannel _widgetChannel =
       MethodChannel('id.dompetgua.app/widgets');
   static bool _initialized = false;
+  static bool _askedPermissionOnce = false;
 
   static const _channelId = 'dompetgua_bill_reminders_v1';
   static const _channelName = 'Pengingat Jatuh Tempo Cicilan';
@@ -195,12 +196,17 @@ class BillNotificationService {
     );
 
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    await init();
+
     final enabled = await isTaskbarWidgetEnabled();
+    if (enabled && !_askedPermissionOnce) {
+      _askedPermissionOnce = true;
+      await requestPermission();
+    }
+
     final sig = '$safeRemaining|$dailySafe|$totalBalance|$enabled|$languageCode';
     if (!force && sig == _lastWidgetSignature) return;
-    _lastWidgetSignature = sig;
 
-    await init();
     final isEn = languageCode == 'en';
     final safeText = CurrencyFormatter.format(safeRemaining);
     final dailyText =
@@ -214,6 +220,7 @@ class BillNotificationService {
         'balanceText': balanceText,
         'taskbarEnabled': enabled,
       });
+      _lastWidgetSignature = sig;
     } catch (_) {}
   }
 
