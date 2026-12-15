@@ -1,9 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/theme/card_brand_theme.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/motion_widgets.dart';
 import '../../../wallets/models/wallet_model.dart';
@@ -32,29 +34,22 @@ class WalletCarousel extends ConsumerStatefulWidget {
 }
 
 class _WalletCarouselState extends ConsumerState<WalletCarousel> {
-  final PageController _pageCtrl = PageController(viewportFraction: 0.66);
   String _localTab = 'all';
-  int _currentPage = 0;
+  String? _expandedWalletId;
 
   String get _selectedTab => widget.selectedCategory ?? _localTab;
 
-  @override
-  void dispose() {
-    _pageCtrl.dispose();
-    super.dispose();
-  }
-
   int _typePriority(String type) {
     switch (type) {
-      case 'bank':
+      case 'cash':
         return 1;
-      case 'ewallet':
-        return 2;
       case 'nfc_card':
+        return 2;
+      case 'ewallet':
         return 3;
       case 'credit':
         return 4;
-      case 'cash':
+      case 'bank':
         return 5;
       default:
         return 6;
@@ -164,6 +159,7 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
   Widget build(BuildContext context) {
     final pal = context.colors;
     final tr = ref.watch(appStringsProvider);
+    final designMap = ref.watch(cardDesignProvider);
 
     final sortedAll = [...widget.wallets]..sort((a, b) {
         final p =
@@ -191,8 +187,22 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
     final nfcCount =
         sortedAll.where((w) => w.walletType == 'nfc_card').length;
     final creditCount = sortedAll.where((w) => w.isCredit).length;
-    final safePage =
-        filtered.isEmpty ? 0 : _currentPage.clamp(0, filtered.length - 1);
+
+    final deckCards = [...filtered];
+    final targetFrontId = widget.selectedWalletId ?? _expandedWalletId;
+    if (targetFrontId != null) {
+      final idx = deckCards.indexWhere((w) => w.id == targetFrontId);
+      if (idx != -1 && idx != deckCards.length - 1) {
+        final picked = deckCards.removeAt(idx);
+        deckCards.add(picked);
+      }
+    }
+
+    const double peekOffset = 46.0;
+    const double frontCardHeight = 172.0;
+    final double totalStackHeight = deckCards.isEmpty
+        ? 0
+        : ((deckCards.length - 1) * peekOffset) + frontCardHeight;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -200,14 +210,27 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              tr.myWalletsHeader,
-              style: TextStyle(
-                color: pal.textSecondary,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.0,
-              ),
+            Row(
+              children: [
+                Text(
+                  tr.myWalletsHeader,
+                  style: TextStyle(
+                    color: pal.textSecondary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.0,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '${filtered.length} ${tr.statAccounts}',
+                  style: TextStyle(
+                    color: pal.textSecondary.withValues(alpha: 0.75),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
             InkWell(
               onTap: () => _openSheet(),
@@ -282,8 +305,8 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
             ],
           ),
         ],
-        const SizedBox(height: 10),
-        if (filtered.isEmpty)
+        const SizedBox(height: 12),
+        if (deckCards.isEmpty)
           InkWell(
             onTap: () => _openSheet(),
             borderRadius: BorderRadius.circular(18),
@@ -303,56 +326,146 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
               ),
             ),
           )
-        else ...[
+        else
           SizedBox(
-            height: 156,
-            child: PageView.builder(
-              controller: _pageCtrl,
-              padEnds: false,
+            height: totalStackHeight,
+            width: double.infinity,
+            child: Stack(
               clipBehavior: Clip.none,
-              itemCount: filtered.length,
-              onPageChanged: (idx) => setState(() => _currentPage = idx),
-              itemBuilder: (_, i) {
-                final w = filtered[i];
-                final isSelected = widget.selectedWalletId == w.id;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: WalletCardItem(
-                    wallet: w,
-                    width: double.infinity,
-                    isSelected: isSelected,
+              children: List.generate(deckCards.length, (i) {
+                final w = deckCards[i];
+                final isFront = i == deckCards.length - 1;
+                final isFiltered = widget.selectedWalletId == w.id;
+                final topPos = i * peekOffset;
+
+                if (isFront) {
+                  return AnimatedPositioned(
+                    key: ValueKey('deck_${w.id}'),
+                    duration: const Duration(milliseconds: 280),
+                    curve: Curves.easeOutCubic,
+                    top: topPos,
+                    left: 0,
+                    right: 0,
+                    height: frontCardHeight,
+                    child: WalletCardItem(
+                      wallet: w,
+                      width: double.infinity,
+                      height: frontCardHeight,
+                      isSelected: isFiltered,
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        widget.onWalletSelected?.call(isFiltered ? null : w.id);
+                      },
+                      onMoreTap: () => _showCardActions(w),
+                    ),
+                  );
+                }
+
+                final cfg = CardBrandConfig.resolveWithDesign(
+                  walletName: w.name,
+                  walletType: w.walletType,
+                  walletId: w.id,
+                  designMap: designMap,
+                );
+
+                return AnimatedPositioned(
+                  key: ValueKey('deck_${w.id}'),
+                  duration: const Duration(milliseconds: 280),
+                  curve: Curves.easeOutCubic,
+                  top: topPos,
+                  left: 0,
+                  right: 0,
+                  height: 76,
+                  child: GestureDetector(
                     onTap: () {
                       HapticFeedback.selectionClick();
-                      widget.onWalletSelected?.call(isSelected ? null : w.id);
+                      setState(() => _expandedWalletId = w.id);
+                      widget.onWalletSelected?.call(w.id);
                     },
-                    onMoreTap: () => _showCardActions(w),
-                  ),
-                );
-              },
-            ),
-          ),
-          if (filtered.length > 1) ...[
-            const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(filtered.length, (i) {
-                final isCurrent = i == safePage;
-                return AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  width: isCurrent ? 18 : 6,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: isCurrent
-                        ? pal.primary
-                        : pal.textSecondary.withValues(alpha: 0.28),
-                    borderRadius: BorderRadius.circular(99),
+                    onLongPress: () => _showCardActions(w),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: cfg.gradient,
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(22),
+                        ),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.24),
+                          width: 1.0,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.38),
+                            blurRadius: 12,
+                            offset: const Offset(0, -3),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(21),
+                        ),
+                        child: Stack(
+                          children: [
+                            Positioned.fill(
+                              child: CustomPaint(
+                                painter: CardWatermarkPainter(config: cfg),
+                              ),
+                            ),
+                            Padding(
+                              padding:
+                                  const EdgeInsets.fromLTRB(14, 10, 14, 24),
+                              child: Row(
+                                children: [
+                                  BrandLogoBadge(config: cfg, height: 22),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      w.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  if (w.walletType == 'nfc_card')
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 6),
+                                      child: Icon(
+                                        LucideIcons.nfc,
+                                        size: 14,
+                                        color:
+                                            Colors.white.withValues(alpha: 0.8),
+                                      ),
+                                    ),
+                                  Text(
+                                    CurrencyFormatter.format(w.balance),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 );
               }),
             ),
-          ],
-        ],
+          ),
       ],
     );
   }
@@ -364,12 +477,9 @@ class _WalletCarouselState extends ConsumerState<WalletCarousel> {
       onTap: () {
         if (_selectedTab == key) return;
         HapticFeedback.selectionClick();
-        if (_pageCtrl.hasClients) {
-          _pageCtrl.jumpToPage(0);
-        }
         setState(() {
           _localTab = key;
-          _currentPage = 0;
+          _expandedWalletId = null;
         });
         widget.onCategoryChanged?.call(key);
         widget.onWalletSelected?.call(null);

@@ -20,6 +20,7 @@ enum CardTextureStyle {
 class CardDesignVariant {
   final String id;
   final String brandKey;
+  final String walletType;
   final String title;
   final String tierLabel;
   final List<Color> gradient;
@@ -34,6 +35,7 @@ class CardDesignVariant {
   const CardDesignVariant({
     required this.id,
     required this.brandKey,
+    required this.walletType,
     required this.title,
     required this.tierLabel,
     required this.gradient,
@@ -74,6 +76,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'bca_platinum_batik',
       brandKey: 'bca',
+      walletType: 'bank',
       title: 'BCA',
       tierLabel: 'PASPOR PLATINUM DEBIT',
       gradient: [Color(0xFF005AA7), Color(0xFF003876), Color(0xFF041633)],
@@ -86,6 +89,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'bca_xpresi',
       brandKey: 'bca',
+      walletType: 'bank',
       title: 'BCA Xpresi',
       tierLabel: 'TAHAPAN XPRESI',
       gradient: [Color(0xFF0284C7), Color(0xFF1D4ED8), Color(0xFF091433)],
@@ -99,6 +103,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'bca_prioritas',
       brandKey: 'bca',
+      walletType: 'bank',
       title: 'BCA Prioritas',
       tierLabel: 'SOLITAIRE / PRIORITAS',
       gradient: [Color(0xFF1E293B), Color(0xFF0F172A), Color(0xFF05080F)],
@@ -112,6 +117,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'bca_gold',
       brandKey: 'bca',
+      walletType: 'bank',
       title: 'BCA Gold',
       tierLabel: 'PASPOR GOLD DEBIT',
       gradient: [Color(0xFF1E3A8A), Color(0xFF78350F), Color(0xFF14110F)],
@@ -127,6 +133,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'mandiri_livin_blue',
       brandKey: 'mandiri',
+      walletType: 'bank',
       title: 'mandiri',
       tierLabel: "LIVIN' DEBIT GOLD",
       gradient: [Color(0xFF003D79), Color(0xFF0A2E5C), Color(0xFF141E30)],
@@ -139,6 +146,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'mandiri_batik',
       brandKey: 'mandiri',
+      walletType: 'bank',
       title: 'mandiri',
       tierLabel: 'PLATINUM BATIK EDITION',
       gradient: [Color(0xFF002855), Color(0xFF1E293B), Color(0xFF090D16)],
@@ -151,6 +159,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'mandiri_prioritas',
       brandKey: 'mandiri',
+      walletType: 'bank',
       title: 'Mandiri Prioritas',
       tierLabel: 'PRIVATE / PRIORITAS',
       gradient: [Color(0xFF18181B), Color(0xFF27272A), Color(0xFF09090B)],
@@ -166,6 +175,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'bri_britama',
       brandKey: 'bri',
+      walletType: 'bank',
       title: 'BRI',
       tierLabel: 'BRITAMA DEBIT',
       gradient: [Color(0xFF00529C), Color(0xFF003566), Color(0xFF07152B)],
@@ -178,6 +188,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'bri_prioritas',
       brandKey: 'bri',
+      walletType: 'bank',
       title: 'BRI Prioritas',
       tierLabel: 'BRI PRIORITAS BLACK',
       gradient: [Color(0xFF0F172A), Color(0xFF1E3A8A), Color(0xFF060B19)],
@@ -193,6 +204,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'bni_taplus',
       brandKey: 'bni',
+      walletType: 'bank',
       title: 'BNI',
       tierLabel: 'BNI TAPLUS DEBIT',
       gradient: [Color(0xFF006677), Color(0xFF004B57), Color(0xFF0D1D24)],
@@ -205,6 +217,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'bni_emerald',
       brandKey: 'bni',
+      walletType: 'bank',
       title: 'BNI Emerald',
       tierLabel: 'BNI EMERALD PRIVATE',
       gradient: [Color(0xFF065F46), Color(0xFF064E3B), Color(0xFF041D17)],
@@ -220,6 +233,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'seabank_orange',
       brandKey: 'seabank',
+      walletType: 'bank',
       title: 'SeaBank',
       tierLabel: 'DIGITAL SAVINGS',
       gradient: [Color(0xFFFF5722), Color(0xFFC2410C), Color(0xFF210E08)],
@@ -232,6 +246,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'seabank_midnight',
       brandKey: 'seabank',
+      walletType: 'bank',
       title: 'SeaBank Dark',
       tierLabel: 'OBSIDIAN EDITION',
       gradient: [Color(0xFF1F120D), Color(0xFF7C2D12), Color(0xFF0F0A08)],
@@ -246,6 +261,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'jago_visa',
       brandKey: 'jago',
+      walletType: 'bank',
       title: 'Bank Jago',
       tierLabel: 'JAGO VISA DEBIT',
       gradient: [Color(0xFFF59E0B), Color(0xFF6D28D9), Color(0xFF170D2E)],
@@ -258,6 +274,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'jago_syariah',
       brandKey: 'jago',
+      walletType: 'bank',
       title: 'Jago Syariah',
       tierLabel: 'JAGO SYARIAH DEBIT',
       gradient: [Color(0xFF10B981), Color(0xFF065F46), Color(0xFF071D18)],
@@ -273,6 +290,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'blu_cyan',
       brandKey: 'blu',
+      walletType: 'bank',
       title: 'blu by BCA',
       tierLabel: 'BLU VIRTUAL & DEBIT',
       gradient: [Color(0xFF00B4D8), Color(0xFF0077B6), Color(0xFF041B33)],
@@ -287,6 +305,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'bsi_hasanah',
       brandKey: 'bsi',
+      walletType: 'bank',
       title: 'BSI',
       tierLabel: 'BSI DEBIT SYARIAH',
       gradient: [Color(0xFF00A39D), Color(0xFF007570), Color(0xFF061F1E)],
@@ -301,6 +320,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'gopay_sonic',
       brandKey: 'gopay',
+      walletType: 'ewallet',
       title: 'gopay',
       tierLabel: 'GOPAY E-WALLET',
       gradient: [Color(0xFF00AED6), Color(0xFF007B9E), Color(0xFF061E26)],
@@ -313,6 +333,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'gopay_plus_dark',
       brandKey: 'gopay',
+      walletType: 'ewallet',
       title: 'GoPay Plus',
       tierLabel: 'GOPAY PLUS DARK',
       gradient: [Color(0xFF082F49), Color(0xFF0F766E), Color(0xFF04141C)],
@@ -326,6 +347,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'ovo_purple',
       brandKey: 'ovo',
+      walletType: 'ewallet',
       title: 'OVO',
       tierLabel: 'OVO PREMIER',
       gradient: [Color(0xFF4C3494), Color(0xFF311B70), Color(0xFF13092B)],
@@ -338,6 +360,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'dana_blue',
       brandKey: 'dana',
+      walletType: 'ewallet',
       title: 'DANA',
       tierLabel: 'DANA PREMIUM',
       gradient: [Color(0xFF118EEA), Color(0xFF0A66C2), Color(0xFF061A33)],
@@ -350,6 +373,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'shopeepay_orange',
       brandKey: 'shopeepay',
+      walletType: 'ewallet',
       title: 'ShopeePay',
       tierLabel: 'SHOPEEPAY PLUS',
       gradient: [Color(0xFFEE4D2D), Color(0xFFB91C1C), Color(0xFF210D08)],
@@ -359,11 +383,25 @@ class CardDesignCatalog {
       svgAsset: 'assets/logos/shopeepay.svg',
       networkBadge: 'QRIS',
     ),
+    CardDesignVariant(
+      id: 'linkaja_red',
+      brandKey: 'linkaja',
+      walletType: 'ewallet',
+      title: 'LinkAja',
+      tierLabel: 'LINKAJA FULL SERVICE',
+      gradient: [Color(0xFFE82529), Color(0xFF991B1B), Color(0xFF1F090A)],
+      accentGlow: Color(0xFFFCA5A5),
+      brandColor: Color(0xFFDC2626),
+      texture: CardTextureStyle.ripple,
+      svgAsset: 'assets/logos/linkaja.svg',
+      networkBadge: 'QRIS',
+    ),
 
     // --- KARTU NFC ---
     CardDesignVariant(
       id: 'emoney_carbon',
       brandKey: 'emoney',
+      walletType: 'nfc_card',
       title: 'e-money',
       tierLabel: 'MANDIRI E-MONEY NFC',
       gradient: [Color(0xFF1E293B), Color(0xFF0F172A), Color(0xFF060911)],
@@ -376,6 +414,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'emoney_blue',
       brandKey: 'emoney',
+      walletType: 'nfc_card',
       title: 'e-money Blue',
       tierLabel: 'MANDIRI E-MONEY EDITION',
       gradient: [Color(0xFF003D79), Color(0xFF0A2E5C), Color(0xFF141E30)],
@@ -388,6 +427,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'flazz_blue',
       brandKey: 'flazz',
+      walletType: 'nfc_card',
       title: 'flazz',
       tierLabel: 'BCA FLAZZ GEN 2',
       gradient: [Color(0xFF009FE3), Color(0xFF00529C), Color(0xFF041C3C)],
@@ -400,6 +440,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'flazz_carbon',
       brandKey: 'flazz',
+      walletType: 'nfc_card',
       title: 'flazz Carbon',
       tierLabel: 'BCA FLAZZ MATTE',
       gradient: [Color(0xFF1E293B), Color(0xFF0B2545), Color(0xFF050B14)],
@@ -412,6 +453,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'tapcash_carbon',
       brandKey: 'tapcash',
+      walletType: 'nfc_card',
       title: 'TapCash',
       tierLabel: 'BNI TAPCASH NFC',
       gradient: [Color(0xFF006677), Color(0xFFE85D04), Color(0xFF121C24)],
@@ -424,6 +466,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'brizzi_carbon',
       brandKey: 'brizzi',
+      walletType: 'nfc_card',
       title: 'BRIZZI',
       tierLabel: 'BRI BRIZZI NFC',
       gradient: [Color(0xFF0077B6), Color(0xFF00529C), Color(0xFF08162E)],
@@ -438,6 +481,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'kredivo_titanium',
       brandKey: 'kredivo',
+      walletType: 'credit',
       title: 'Kredivo',
       tierLabel: 'KREDIVO FLEXI LIMIT',
       gradient: [Color(0xFF0284C7), Color(0xFFEA580C), Color(0xFF111A29)],
@@ -450,6 +494,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'spaylater_titanium',
       brandKey: 'spaylater',
+      walletType: 'credit',
       title: 'SPayLater',
       tierLabel: 'SHOPEE PAYLATER LIMIT',
       gradient: [Color(0xFFEE4D2D), Color(0xFFC2410C), Color(0xFF1F110A)],
@@ -462,6 +507,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'yup_titanium',
       brandKey: 'yup',
+      walletType: 'credit',
       title: 'YUP',
       tierLabel: 'YUP CREDIT CARD',
       gradient: [Color(0xFF7C3AED), Color(0xFF4C1D95), Color(0xFF140B29)],
@@ -471,11 +517,25 @@ class CardDesignCatalog {
       svgAsset: 'assets/logos/yup.svg',
       networkBadge: 'GPN',
     ),
+    CardDesignVariant(
+      id: 'akulaku_titanium',
+      brandKey: 'akulaku',
+      walletType: 'credit',
+      title: 'Akulaku',
+      tierLabel: 'AKULAKU PAYLATER',
+      gradient: [Color(0xFFE11D48), Color(0xFF881337), Color(0xFF1C0A11)],
+      accentGlow: Color(0xFFFB7185),
+      brandColor: Color(0xFFE11D48),
+      texture: CardTextureStyle.titanium,
+      svgAsset: 'assets/logos/akulaku.svg',
+      networkBadge: 'LIMIT',
+    ),
 
     // --- TUNAI / CASH ---
     CardDesignVariant(
       id: 'cash_obsidian_gold',
       brandKey: 'cash',
+      walletType: 'cash',
       title: 'TUNAI',
       tierLabel: 'DOMPET FISIK',
       gradient: [Color(0xFF1F1C14), Color(0xFF14171D), Color(0xFF090D16)],
@@ -488,6 +548,7 @@ class CardDesignCatalog {
     CardDesignVariant(
       id: 'cash_emerald',
       brandKey: 'cash',
+      walletType: 'cash',
       title: 'TUNAI EMERALD',
       tierLabel: 'UANG TUNAI HARIAN',
       gradient: [Color(0xFF065F46), Color(0xFF064E3B), Color(0xFF051B14)],
@@ -508,7 +569,7 @@ class CardDesignCatalog {
     return _byId[id];
   }
 
-  static String detectBrandKey(String walletName, String walletType) {
+  static String? detectBrandKey(String walletName, String walletType) {
     final lower = walletName.toLowerCase().trim();
     if (lower.contains('flazz')) return 'flazz';
     if (lower.contains('blu')) return 'blu';
@@ -529,15 +590,16 @@ class CardDesignCatalog {
       return 'spaylater';
     }
     if (lower.contains('shopee')) return 'shopeepay';
+    if (lower.contains('linkaja') || lower.contains('link aja')) return 'linkaja';
     if (lower.contains('kredivo')) return 'kredivo';
+    if (lower.contains('akulaku')) return 'akulaku';
     if (lower.contains('yup')) return 'yup';
-    if (walletType == 'cash' || lower.contains('cash') || lower.contains('tunai')) {
+    if (walletType == 'cash' ||
+        lower.contains('cash') ||
+        lower.contains('tunai')) {
       return 'cash';
     }
-    if (walletType == 'nfc_card') return 'emoney';
-    if (walletType == 'credit') return 'kredivo';
-    if (walletType == 'ewallet') return 'gopay';
-    return 'bca';
+    return null;
   }
 
   static List<CardDesignVariant> designsFor(
@@ -545,15 +607,13 @@ class CardDesignCatalog {
     String walletType,
   ) {
     final brand = detectBrandKey(walletName, walletType);
-    final exact = allDesigns.where((d) => d.brandKey == brand).toList();
-    if (exact.isNotEmpty) {
-      final others = allDesigns
-          .where((d) => d.brandKey != brand)
-          .take(4)
-          .toList();
-      return [...exact, ...others];
+    if (brand != null) {
+      final exact = allDesigns.where((d) => d.brandKey == brand).toList();
+      if (exact.isNotEmpty) return exact;
     }
-    return allDesigns;
+    final byType =
+        allDesigns.where((d) => d.walletType == walletType).toList();
+    return byType.isNotEmpty ? byType : allDesigns;
   }
 }
 
@@ -842,9 +902,8 @@ class CardBrandConfig {
           .toConfig(fallbackTag: 'ShopeePay');
     }
     if (lower.contains('linkaja') || lower.contains('link aja')) {
-      return _brand('linkaja', [0xFFE82529, 0xFF991B1B, 0xFF1F090A], 0xFFFCA5A5,
-          'LinkAja', 0xFFDC2626,
-          svg: 'linkaja', texture: CardTextureStyle.ripple);
+      return CardDesignCatalog.byId('linkaja_red')!
+          .toConfig(fallbackTag: 'LinkAja');
     }
     if (lower.contains('astrapay') || lower.contains('astra pay')) {
       return _brand('astrapay', [0xFF005BAA, 0xFF003B73, 0xFF071629],
@@ -858,9 +917,8 @@ class CardBrandConfig {
           .toConfig(fallbackTag: 'Kredivo');
     }
     if (lower.contains('akulaku')) {
-      return _brand('akulaku', [0xFFE11D48, 0xFF881337, 0xFF1C0A11], 0xFFFB7185,
-          'Akulaku', 0xFFE11D48,
-          svg: 'akulaku', texture: CardTextureStyle.titanium);
+      return CardDesignCatalog.byId('akulaku_titanium')!
+          .toConfig(fallbackTag: 'Akulaku');
     }
     if (lower.contains('indodana')) {
       return _brand('indodana', [0xFF00A896, 0xFF028090, 0xFF061E24],
