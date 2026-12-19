@@ -48,7 +48,7 @@ extension EWalletCardProviderX on EWalletCardProvider {
     if (supportsChipHistory) {
       return isEn ? 'Full History' : 'Full Riwayat';
     }
-    return isEn ? 'Balance Only • Beta' : 'Saldo Only • Beta';
+    return isEn ? 'In Development • Beta' : 'Tahap Pengembangan • Beta';
   }
 
   int get maxChipRecords {
@@ -142,16 +142,16 @@ class NfcTransactionItem {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'amount': amount,
-        'balanceAfter': balanceAfter,
-        'timestamp': timestamp.toIso8601String(),
-        'fromChip': fromChip,
-        'location': location,
-        'terminalId': terminalId,
-        'note': note,
-      };
+    'id': id,
+    'title': title,
+    'amount': amount,
+    'balanceAfter': balanceAfter,
+    'timestamp': timestamp.toIso8601String(),
+    'fromChip': fromChip,
+    'location': location,
+    'terminalId': terminalId,
+    'note': note,
+  };
 
   factory NfcTransactionItem.fromJson(Map<String, dynamic> json) {
     return NfcTransactionItem(
@@ -159,7 +159,8 @@ class NfcTransactionItem {
       title: (json['title'] as String?) ?? 'Pembayaran',
       amount: (json['amount'] as num?)?.toInt() ?? 0,
       balanceAfter: (json['balanceAfter'] as num?)?.toInt() ?? 0,
-      timestamp: DateTime.tryParse((json['timestamp'] as String?) ?? '') ??
+      timestamp:
+          DateTime.tryParse((json['timestamp'] as String?) ?? '') ??
           DateTime.now(),
       fromChip: json['fromChip'] == true,
       location: json['location'] as String?,
@@ -177,6 +178,7 @@ class NfcCardInfo {
   final DateTime lastScannedAt;
   final List<NfcTransactionItem> chipTransactions;
   final List<NfcTransactionItem> savedTransactions;
+  final bool isChipLogUnsupported;
   final String? debugLog;
 
   const NfcCardInfo({
@@ -187,13 +189,14 @@ class NfcCardInfo {
     required this.lastScannedAt,
     this.chipTransactions = const [],
     this.savedTransactions = const [],
+    this.isChipLogUnsupported = false,
     this.debugLog,
   });
 
   String get titleLabel =>
       (customLabel != null && customLabel!.trim().isNotEmpty)
-          ? customLabel!.trim()
-          : provider.displayName;
+      ? customLabel!.trim()
+      : provider.displayName;
 
   String get formattedCardNumber {
     final clean = cardNumber.replaceAll(' ', '');
@@ -209,6 +212,7 @@ class NfcCardInfo {
     DateTime? lastScannedAt,
     List<NfcTransactionItem>? chipTransactions,
     List<NfcTransactionItem>? savedTransactions,
+    bool? isChipLogUnsupported,
     String? debugLog,
   }) {
     return NfcCardInfo(
@@ -219,19 +223,21 @@ class NfcCardInfo {
       lastScannedAt: lastScannedAt ?? this.lastScannedAt,
       chipTransactions: chipTransactions ?? this.chipTransactions,
       savedTransactions: savedTransactions ?? this.savedTransactions,
+      isChipLogUnsupported: isChipLogUnsupported ?? this.isChipLogUnsupported,
       debugLog: debugLog ?? this.debugLog,
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'cardNumber': cardNumber,
-        'provider': provider.name,
-        'customLabel': customLabel,
-        'balance': balance,
-        'lastScannedAt': lastScannedAt.toIso8601String(),
-        'chipTransactions': chipTransactions.map((e) => e.toJson()).toList(),
-        'savedTransactions': savedTransactions.map((e) => e.toJson()).toList(),
-      };
+    'cardNumber': cardNumber,
+    'provider': provider.name,
+    'customLabel': customLabel,
+    'balance': balance,
+    'lastScannedAt': lastScannedAt.toIso8601String(),
+    'chipTransactions': chipTransactions.map((e) => e.toJson()).toList(),
+    'savedTransactions': savedTransactions.map((e) => e.toJson()).toList(),
+    'isChipLogUnsupported': isChipLogUnsupported,
+  };
 
   factory NfcCardInfo.fromJson(Map<String, dynamic> json) {
     final rawChip = (json['chipTransactions'] as List?) ?? const [];
@@ -243,7 +249,7 @@ class NfcCardInfo {
       balance: (json['balance'] as num?)?.toInt() ?? 0,
       lastScannedAt:
           DateTime.tryParse((json['lastScannedAt'] as String?) ?? '') ??
-              DateTime.now(),
+          DateTime.now(),
       chipTransactions: rawChip
           .whereType()
           .map((e) => NfcTransactionItem.fromJson(Map<String, dynamic>.from(e)))
@@ -252,6 +258,7 @@ class NfcCardInfo {
           .whereType()
           .map((e) => NfcTransactionItem.fromJson(Map<String, dynamic>.from(e)))
           .toList(),
+      isChipLogUnsupported: json['isChipLogUnsupported'] == true,
     );
   }
 }
@@ -261,11 +268,7 @@ class NfcScanResult {
   final String? errorMessage;
   final String debugLog;
 
-  const NfcScanResult({
-    this.card,
-    this.errorMessage,
-    required this.debugLog,
-  });
+  const NfcScanResult({this.card, this.errorMessage, required this.debugLog});
 
   bool get isSuccess => card != null;
 }

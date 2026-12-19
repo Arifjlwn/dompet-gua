@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 import 'package:nfc_manager/nfc_manager.dart';
 import 'package:nfc_manager/platform_tags.dart';
 
@@ -21,6 +22,11 @@ class NfcApduHelper {
       res[res.length - 1] == 0x00;
 
   static bool isAnyOk(Uint8List res) => isOk9000(res) || isDesfire9100(res);
+
+  static bool isInsNotSupported6D00(Uint8List res) =>
+      res.length >= 2 &&
+      res[res.length - 2] == 0x6D &&
+      res[res.length - 1] == 0x00;
 
   static bool isNonZeroOkData(Uint8List res, {int minPayload = 4}) {
     if (!isAnyOk(res) || res.length < minPayload + 2) return false;
@@ -101,9 +107,7 @@ class NfcApduHelper {
     final nfcA = NfcA.from(tag);
     if (nfcA != null) {
       lines.add('NfcA UID: ${bytesToHex(nfcA.identifier)}');
-      lines.add(
-        'ATQA: ${bytesToHex(nfcA.atqa)} | SAK: 0x${bHex(nfcA.sak)}',
-      );
+      lines.add('ATQA: ${bytesToHex(nfcA.atqa)} | SAK: 0x${bHex(nfcA.sak)}');
     }
 
     final nfcB = NfcB.from(tag);

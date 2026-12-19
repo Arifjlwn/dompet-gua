@@ -1,6 +1,8 @@
 import 'dart:typed_data';
+
 import 'package:nfc_manager/nfc_manager.dart';
 import 'package:nfc_manager/platform_tags.dart';
+
 import '../../models/nfc_card_models.dart';
 import '../nfc_apdu_helper.dart';
 import 'nfc_card_parser.dart';
@@ -15,12 +17,37 @@ class MandiriEmoneyParser implements NfcCardParser {
     if (isoDep == null) return null;
 
     final aid8 = [
-      0x00, 0xA4, 0x04, 0x00, 0x08,
-      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
+      0x00,
+      0xA4,
+      0x04,
+      0x00,
+      0x08,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x01,
     ];
     final aid11 = [
-      0x00, 0xA4, 0x04, 0x00, 0x0B,
-      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
+      0x00,
+      0xA4,
+      0x04,
+      0x00,
+      0x0B,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x00,
+      0x01,
     ];
 
     var sel = await NfcApduHelper.sendAuto(
@@ -59,22 +86,24 @@ class MandiriEmoneyParser implements NfcCardParser {
         ? NfcApduHelper.bcdToCardNumber(infoRes.sublist(0, 8))
         : NfcApduHelper.bytesToHex(isoDep.identifier);
 
-    final logs = await _readLogsD1(isoDep, trace);
+    final logResult = await _readLogsD1(isoDep, trace);
 
     return NfcCardInfo(
       cardNumber: cardNumber,
       provider: EWalletCardProvider.mandiriEmoney,
       balance: balance,
       lastScannedAt: DateTime.now(),
-      chipTransactions: logs,
+      chipTransactions: logResult.logs,
+      isChipLogUnsupported: logResult.isUnsupported,
     );
   }
 
-  Future<List<NfcTransactionItem>> _readLogsD1(
+  Future<({List<NfcTransactionItem> logs, bool isUnsupported})> _readLogsD1(
     IsoDep isoDep,
     List<String> trace,
   ) async {
     final rawChunks = <Uint8List>[];
+    bool isUnsupported = false;
 
     for (int p1 = 0x00; p1 <= 0x06; p1++) {
       final res = await NfcApduHelper.sendAuto(
@@ -83,6 +112,10 @@ class MandiriEmoneyParser implements NfcCardParser {
         trace: trace,
         label: 'EMoney-Log-$p1',
       );
+      if (p1 == 0x00 && NfcApduHelper.isInsNotSupported6D00(res)) {
+        isUnsupported = true;
+        break;
+      }
       if (!NfcApduHelper.isNonZeroOkData(res, minPayload: 24)) break;
 
       final payload = res.sublist(0, res.length - 2);
@@ -107,7 +140,7 @@ class MandiriEmoneyParser implements NfcCardParser {
     }
 
     parsed.sort((a, b) => b.timestamp.compareTo(a.timestamp));
-    return parsed;
+    return (logs: parsed, isUnsupported: isUnsupported);
   }
 
   NfcTransactionItem? _parse24ByteRecord(Uint8List data, int index) {
@@ -209,10 +242,7 @@ class MandiriEmoneyParser implements NfcCardParser {
     }
 
     if (instHex.startsWith('01') || prefix4 == '1147' || prefix4 == '1201') {
-      return (
-        title: 'Jalan tol',
-        defaultLocation: 'Gerbang Tol ($shortCode)',
-      );
+      return (title: 'Jalan tol', defaultLocation: 'Gerbang Tol ($shortCode)');
     }
 
     if (instHex.startsWith('02') || instHex.startsWith('03')) {
@@ -222,9 +252,6 @@ class MandiriEmoneyParser implements NfcCardParser {
       );
     }
 
-    return (
-      title: 'Pembayaran',
-      defaultLocation: 'Merchant EDC ($shortCode)',
-    );
+    return (title: 'Pembayaran', defaultLocation: 'Merchant EDC ($shortCode)');
   }
 }

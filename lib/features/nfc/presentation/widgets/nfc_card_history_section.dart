@@ -1,7 +1,8 @@
-import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../models/nfc_card_models.dart';
@@ -26,12 +27,18 @@ class NfcCardHistorySection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final pal = context.colors;
     final tr = ref.watch(appStringsProvider);
-    final items =
-        historyTab == 0 ? card.chipTransactions : card.savedTransactions;
+    final items = historyTab == 0
+        ? card.chipTransactions
+        : card.savedTransactions;
     final dayFmt = DateFormat('EEE, d MMM');
     final timeFmt = DateFormat('HH:mm');
+    final showLockedChipLogNotice =
+        historyTab == 0 && card.isChipLogUnsupported && items.isEmpty;
     final showBetaChipNotice =
-        historyTab == 0 && !card.provider.supportsChipHistory && items.isEmpty;
+        historyTab == 0 &&
+        !card.isChipLogUnsupported &&
+        !card.provider.supportsChipHistory &&
+        items.isEmpty;
 
     return Container(
       padding: const EdgeInsets.all(18),
@@ -78,37 +85,25 @@ class NfcCardHistorySection extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 14),
-          if (showBetaChipNotice)
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: pal.surfaceLight,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: pal.border),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(
-                    LucideIcons.info,
-                    size: 16,
-                    color: Color(0xFFFBBF24),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      tr.isEn
-                          ? 'Chip history log is currently only supported on Mandiri e-Money & BCA Flazz Gen 2. For ${card.provider.displayName}, balance changes are still recorded automatically in the Saved tab on every tap.'
-                          : 'Pembacaan log riwayat chip baru tersedia penuh untuk Mandiri e-Money & BCA Flazz Gen 2. Untuk ${card.provider.displayName}, perubahan saldo tetap tercatat otomatis di tab Tersimpan setiap kali tap.',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: pal.textSecondary,
-                        height: 1.45,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+          if (showLockedChipLogNotice)
+            _buildChipNotice(
+              pal: pal,
+              icon: Icons.lock_outline_rounded,
+              accentColor: const Color(0xFF38BDF8),
+              badgeText: tr.isEn ? 'Chip Log Locked' : 'Log Chip Terkunci',
+              message: tr.isEn
+                  ? 'This ${card.provider.displayName} chip revision does not expose internal transaction logs (status 6D 00). Balance and changes on every tap are still recorded automatically in the Saved tab.'
+                  : 'Seri chip ${card.provider.displayName} ini tidak membuka riwayat transaksi internal (kode 6D 00). Tenang, saldo & perubahan tiap tap tetap tercatat otomatis di tab Tersimpan.',
+            )
+          else if (showBetaChipNotice)
+            _buildChipNotice(
+              pal: pal,
+              icon: LucideIcons.info,
+              accentColor: const Color(0xFFFBBF24),
+              badgeText: tr.isEn ? 'In Development' : 'Tahap Pengembangan',
+              message: tr.isEn
+                  ? 'Balance and chip history reading for ${card.provider.displayName} is still in development (parser has not been tested with a physical card yet). Full reading is currently available for Mandiri e-Money & BCA Flazz. If the balance is read successfully, changes are still recorded automatically in the Saved tab.'
+                  : 'Pembacaan saldo & riwayat chip untuk ${card.provider.displayName} masih dalam tahap pengembangan (parser belum diuji dengan kartu fisik). Saat ini pembacaan penuh tersedia untuk Mandiri e-Money & BCA Flazz. Jika saldo berhasil terbaca, perubahannya tetap tercatat otomatis di tab Tersimpan.',
             )
           else if (items.isEmpty)
             Padding(
@@ -126,8 +121,9 @@ class NfcCardHistorySection extends ConsumerWidget {
               final absRp = rp.format(tx.amount.abs());
               final loc = (tx.location ?? '').trim();
               final primaryTitle = loc.isNotEmpty ? loc : tx.title;
-              final categoryPrefix =
-                  (loc.isNotEmpty && loc != tx.title) ? '${tx.title} • ' : '';
+              final categoryPrefix = (loc.isNotEmpty && loc != tx.title)
+                  ? '${tx.title} • '
+                  : '';
 
               return InkWell(
                 borderRadius: BorderRadius.circular(14),
@@ -165,8 +161,9 @@ class NfcCardHistorySection extends ConsumerWidget {
                             width: 36,
                             height: 36,
                             decoration: BoxDecoration(
-                              color: (isPositive ? pal.primary : pal.textPrimary)
-                                  .withValues(alpha: 0.1),
+                              color:
+                                  (isPositive ? pal.primary : pal.textPrimary)
+                                      .withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(11),
                               border: Border.all(color: pal.border),
                             ),
@@ -251,6 +248,64 @@ class NfcCardHistorySection extends ConsumerWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildChipNotice({
+    required AppPalette pal,
+    required IconData icon,
+    required Color accentColor,
+    required String badgeText,
+    required String message,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: pal.surfaceLight,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: accentColor.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 16, color: accentColor),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: accentColor.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    badgeText,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      color: accentColor,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  message,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: pal.textSecondary,
+                    height: 1.45,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
