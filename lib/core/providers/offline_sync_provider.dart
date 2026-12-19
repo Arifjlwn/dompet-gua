@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../features/installments/providers/installment_provider.dart';
+import '../../features/settings/providers/settings_provider.dart';
 import '../../features/transactions/providers/transaction_provider.dart';
 import '../../features/wallets/providers/wallet_provider.dart';
 import '../services/offline_sync_service.dart';
@@ -24,8 +26,9 @@ class OfflineSyncState {
     return OfflineSyncState(
       pendingCount: pendingCount ?? this.pendingCount,
       isSyncing: isSyncing ?? this.isSyncing,
-      statusMessage:
-          clearMessage ? null : (statusMessage ?? this.statusMessage),
+      statusMessage: clearMessage
+          ? null
+          : (statusMessage ?? this.statusMessage),
     );
   }
 }
@@ -34,7 +37,43 @@ class OfflineSyncNotifier extends StateNotifier<OfflineSyncState> {
   final Ref _ref;
 
   OfflineSyncNotifier(this._ref) : super(const OfflineSyncState()) {
+    OfflineSyncService.onPendingCountChanged = _handlePendingCountChanged;
+    OfflineSyncService.onActionsSynced = _handleActionsSynced;
     refreshCount();
+  }
+
+  @override
+  void dispose() {
+    if (OfflineSyncService.onPendingCountChanged ==
+        _handlePendingCountChanged) {
+      OfflineSyncService.onPendingCountChanged = null;
+    }
+    if (OfflineSyncService.onActionsSynced == _handleActionsSynced) {
+      OfflineSyncService.onActionsSynced = null;
+    }
+    super.dispose();
+  }
+
+  void _handlePendingCountChanged(int count) {
+    if (mounted) {
+      state = state.copyWith(pendingCount: count);
+    }
+  }
+
+  void _handleActionsSynced(Set<String> actions) {
+    if (!mounted || actions.isEmpty) return;
+    if (actions.any((a) => a.startsWith('wallet_'))) {
+      _ref.invalidate(walletsProvider);
+    }
+    if (actions.any((a) => a.startsWith('tx_'))) {
+      _ref.invalidate(transactionsProvider);
+    }
+    if (actions.any((a) => a.startsWith('inst_'))) {
+      _ref.invalidate(installmentsProvider);
+    }
+    if (actions.any((a) => a.startsWith('settings_'))) {
+      _ref.invalidate(settingsProvider);
+    }
   }
 
   Future<void> refreshCount() async {
@@ -55,7 +94,7 @@ class OfflineSyncNotifier extends StateNotifier<OfflineSyncState> {
       );
     }
 
-    final synced = await OfflineSyncService.flushQueue();
+    final synced = await OfflineSyncService.flushQueue(bypassCooldown: true);
     final remaining = await OfflineSyncService.getPendingCount();
 
     if (mounted) {
@@ -67,16 +106,10 @@ class OfflineSyncNotifier extends StateNotifier<OfflineSyncState> {
             : null,
       );
     }
-
-    if (synced > 0) {
-      _ref.invalidate(walletsProvider);
-      _ref.invalidate(transactionsProvider);
-      _ref.invalidate(installmentsProvider);
-    }
   }
 }
 
 final offlineSyncProvider =
     StateNotifierProvider<OfflineSyncNotifier, OfflineSyncState>(
-  (ref) => OfflineSyncNotifier(ref),
-);
+      (ref) => OfflineSyncNotifier(ref),
+    );

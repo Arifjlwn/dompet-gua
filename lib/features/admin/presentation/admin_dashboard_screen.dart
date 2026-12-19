@@ -9,6 +9,7 @@ import '../../auth/providers/auth_provider.dart';
 import '../models/admin_user_model.dart';
 import '../repositories/admin_repository.dart';
 import 'widgets/admin_control_tab.dart';
+import 'widgets/admin_licenses_tab.dart';
 import 'widgets/admin_sandbox_tab.dart';
 import 'widgets/admin_users_tab.dart';
 import 'widgets/user_world_map_card.dart';
@@ -25,7 +26,7 @@ class AdminDashboardScreen extends ConsumerWidget {
     final prefs = ref.watch(userPrefsProvider);
 
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
         appBar: AppBar(
           elevation: 0,
@@ -66,6 +67,7 @@ class AdminDashboardScreen extends ConsumerWidget {
               onPressed: () {
                 ref.invalidate(adminUsersProvider);
                 ref.invalidate(adminTerminalsProvider);
+                ref.invalidate(adminLicensesProvider);
                 ref.invalidate(systemStatusProvider);
               },
               icon: Icon(Icons.refresh_rounded, color: pal.primary),
@@ -76,8 +78,9 @@ class AdminDashboardScreen extends ConsumerWidget {
             indicatorColor: pal.primary,
             labelColor: pal.primary,
             unselectedLabelColor: pal.textSecondary,
+            labelPadding: const EdgeInsets.symmetric(horizontal: 2),
             labelStyle: const TextStyle(
-              fontSize: 11,
+              fontSize: 10.5,
               fontWeight: FontWeight.w800,
             ),
             tabs: const [
@@ -86,6 +89,10 @@ class AdminDashboardScreen extends ConsumerWidget {
                 text: 'Overview',
               ),
               Tab(icon: Icon(LucideIcons.users, size: 16), text: 'Users'),
+              Tab(
+                icon: Icon(Icons.confirmation_number_outlined, size: 16),
+                text: 'Voucher',
+              ),
               Tab(icon: Icon(LucideIcons.radio, size: 16), text: 'Kontrol'),
               Tab(icon: Icon(LucideIcons.flaskConical, size: 16), text: 'QA'),
             ],
@@ -134,6 +141,7 @@ class AdminDashboardScreen extends ConsumerWidget {
                                     sysStatus.bannerMessage.trim().isNotEmpty),
                           ),
                           AdminUsersTab(users: users),
+                          const AdminLicensesTab(),
                           const AdminControlTab(),
                           const AdminSandboxTab(),
                         ],
@@ -184,7 +192,6 @@ class _AdminOverviewTab extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 40),
       children: [
-        // Status Kesehatan Sistem
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
@@ -224,8 +231,6 @@ class _AdminOverviewTab extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 12),
-
-        // 2x2 KPI Cards
         Row(
           children: [
             _statBox(
@@ -266,12 +271,8 @@ class _AdminOverviewTab extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 14),
-
-        // Peta Dunia ESRI GIS
         UserWorldMapCard(users: users),
         const SizedBox(height: 14),
-
-        // Distribusi Versi Aplikasi
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(

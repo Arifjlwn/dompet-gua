@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../../../core/services/offline_sync_service.dart';
 import '../models/wallet_model.dart';
 
@@ -23,7 +24,17 @@ class WalletRepository {
       return readCachedWallets();
     }
 
-    await OfflineSyncService.flushQueue();
+    // Jika masih ada perubahan dompet yang belum terkirim, utamakan cache lokal
+    // agar tampilan tetap instan & tidak tertimpa data lama dari server.
+    if (await OfflineSyncService.hasPendingPrefix('wallet_')) {
+      OfflineSyncService.triggerBackgroundFlush();
+      return readCachedWallets();
+    }
+
+    if (OfflineSyncService.isInOfflineCooldown) {
+      return readCachedWallets();
+    }
+
     try {
       final res = await _client
           .from('wallets')
@@ -31,6 +42,7 @@ class WalletRepository {
           .eq('is_archived', false)
           .order('updated_at', ascending: false)
           .timeout(OfflineSyncService.netTimeout);
+      OfflineSyncService.markOnline();
       final rows = <JsonMap>[
         for (final e in res as List) JsonMap.from(e as Map),
       ];
@@ -41,6 +53,7 @@ class WalletRepository {
       return rows.map(WalletModel.fromJson).toList();
     } catch (e) {
       if (OfflineSyncService.isNetworkError(e)) {
+        OfflineSyncService.markOffline();
         return readCachedWallets();
       }
       rethrow;
@@ -67,22 +80,7 @@ class WalletRepository {
       'updated_at': nowIso,
     };
 
-    if (!OfflineSyncService.isLocalOnly) {
-      try {
-        await _client.from('wallets').insert({
-          'id': id,
-          'name': name,
-          'wallet_type': walletType,
-          'balance': balance,
-          'credit_limit': creditLimit,
-          'due_day': dueDay,
-        }).timeout(OfflineSyncService.netTimeout);
-      } catch (e) {
-        if (!OfflineSyncService.isNetworkError(e)) rethrow;
-        await OfflineSyncService.enqueue('wallet_create', row);
-      }
-    }
-
+    // Optimistic local-first: tulis cache dulu agar instan 0 ms.
     final cached = await OfflineSyncService.readCacheList(
       OfflineSyncService.walletsCacheKey,
     );
@@ -91,26 +89,16 @@ class WalletRepository {
       OfflineSyncService.walletsCacheKey,
       cached,
     );
+
+    if (!OfflineSyncService.isLocalOnly) {
+      await OfflineSyncService.enqueue('wallet_create', row);
+      OfflineSyncService.triggerBackgroundFlush();
+    }
     return id;
   }
 
   Future<void> updateBalance(String id, int newBalance) async {
     final nowIso = DateTime.now().toUtc().toIso8601String();
-    if (!OfflineSyncService.isLocalOnly) {
-      try {
-        await _client.from('wallets').update({
-          'balance': newBalance,
-          'updated_at': nowIso,
-        }).eq('id', id).timeout(OfflineSyncService.netTimeout);
-      } catch (e) {
-        if (!OfflineSyncService.isNetworkError(e)) rethrow;
-        await OfflineSyncService.enqueue('wallet_adjust_balance', {
-          'id': id,
-          'balance': newBalance,
-        });
-      }
-    }
-
     final cached = await OfflineSyncService.readCacheList(
       OfflineSyncService.walletsCacheKey,
     );
@@ -124,6 +112,14 @@ class WalletRepository {
       OfflineSyncService.walletsCacheKey,
       cached,
     );
+
+    if (!OfflineSyncService.isLocalOnly) {
+      await OfflineSyncService.enqueue('wallet_adjust_balance', {
+        'id': id,
+        'balance': newBalance,
+      });
+      OfflineSyncService.triggerBackgroundFlush();
+    }
   }
 
   Future<void> updateWallet({
@@ -135,29 +131,6 @@ class WalletRepository {
     int dueDay = 10,
   }) async {
     final nowIso = DateTime.now().toUtc().toIso8601String();
-    if (!OfflineSyncService.isLocalOnly) {
-      try {
-        await _client.from('wallets').update({
-          'name': name,
-          'wallet_type': walletType,
-          'balance': balance,
-          'credit_limit': creditLimit,
-          'due_day': dueDay,
-          'updated_at': nowIso,
-        }).eq('id', id).timeout(OfflineSyncService.netTimeout);
-      } catch (e) {
-        if (!OfflineSyncService.isNetworkError(e)) rethrow;
-        await OfflineSyncService.enqueue('wallet_update', {
-          'id': id,
-          'name': name,
-          'wallet_type': walletType,
-          'balance': balance,
-          'credit_limit': creditLimit,
-          'due_day': dueDay,
-        });
-      }
-    }
-
     final cached = await OfflineSyncService.readCacheList(
       OfflineSyncService.walletsCacheKey,
     );
@@ -175,22 +148,21 @@ class WalletRepository {
       OfflineSyncService.walletsCacheKey,
       cached,
     );
+
+    if (!OfflineSyncService.isLocalOnly) {
+      await OfflineSyncService.enqueue('wallet_update', {
+        'id': id,
+        'name': name,
+        'wallet_type': walletType,
+        'balance': balance,
+        'credit_limit': creditLimit,
+        'due_day': dueDay,
+      });
+      OfflineSyncService.triggerBackgroundFlush();
+    }
   }
 
   Future<void> archiveWallet(String id) async {
-    final nowIso = DateTime.now().toUtc().toIso8601String();
-    if (!OfflineSyncService.isLocalOnly) {
-      try {
-        await _client.from('wallets').update({
-          'is_archived': true,
-          'updated_at': nowIso,
-        }).eq('id', id).timeout(OfflineSyncService.netTimeout);
-      } catch (e) {
-        if (!OfflineSyncService.isNetworkError(e)) rethrow;
-        await OfflineSyncService.enqueue('wallet_archive', {'id': id});
-      }
-    }
-
     final cached = await OfflineSyncService.readCacheList(
       OfflineSyncService.walletsCacheKey,
     );
@@ -199,5 +171,10 @@ class WalletRepository {
       OfflineSyncService.walletsCacheKey,
       cached,
     );
+
+    if (!OfflineSyncService.isLocalOnly) {
+      await OfflineSyncService.enqueue('wallet_archive', {'id': id});
+      OfflineSyncService.triggerBackgroundFlush();
+    }
   }
 }

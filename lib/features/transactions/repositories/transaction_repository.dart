@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../../../core/services/offline_sync_service.dart';
 import '../models/transaction_model.dart';
 
@@ -12,8 +13,11 @@ class TransactionRepository {
     final cached = await OfflineSyncService.readCacheList(
       OfflineSyncService.transactionsCacheKey,
     );
-    cached.sort((a, b) =>
-        (b['created_at'] as String).compareTo(a['created_at'] as String));
+    cached.sort(
+      (a, b) => ((b['created_at'] as String?) ?? '').compareTo(
+        (a['created_at'] as String?) ?? '',
+      ),
+    );
     return cached.map(TransactionModel.fromJson).toList();
   }
 
@@ -22,7 +26,15 @@ class TransactionRepository {
       return readCachedTransactions();
     }
 
-    await OfflineSyncService.flushQueue();
+    if (await OfflineSyncService.hasPendingPrefix('tx_')) {
+      OfflineSyncService.triggerBackgroundFlush();
+      return readCachedTransactions();
+    }
+
+    if (OfflineSyncService.isInOfflineCooldown) {
+      return readCachedTransactions();
+    }
+
     try {
       final res = await _client
           .from('transactions')
@@ -30,6 +42,7 @@ class TransactionRepository {
           .order('created_at', ascending: false)
           .limit(100)
           .timeout(OfflineSyncService.netTimeout);
+      OfflineSyncService.markOnline();
       final rows = <JsonMap>[
         for (final e in res as List) JsonMap.from(e as Map),
       ];
@@ -40,6 +53,7 @@ class TransactionRepository {
       return rows.map(TransactionModel.fromJson).toList();
     } catch (e) {
       if (OfflineSyncService.isNetworkError(e)) {
+        OfflineSyncService.markOffline();
         return readCachedTransactions();
       }
       rethrow;
@@ -64,18 +78,6 @@ class TransactionRepository {
       'created_at': createdIso,
     };
 
-    if (!OfflineSyncService.isLocalOnly) {
-      try {
-        await _client
-            .from('transactions')
-            .insert(payload)
-            .timeout(OfflineSyncService.netTimeout);
-      } catch (e) {
-        if (!OfflineSyncService.isNetworkError(e)) rethrow;
-        await OfflineSyncService.enqueue('tx_create', payload);
-      }
-    }
-
     final cached = await OfflineSyncService.readCacheList(
       OfflineSyncService.transactionsCacheKey,
     );
@@ -84,6 +86,11 @@ class TransactionRepository {
       OfflineSyncService.transactionsCacheKey,
       cached,
     );
+
+    if (!OfflineSyncService.isLocalOnly) {
+      await OfflineSyncService.enqueue('tx_create', payload);
+      OfflineSyncService.triggerBackgroundFlush();
+    }
   }
 
   Future<void> updateTransaction({
@@ -104,21 +111,6 @@ class TransactionRepository {
       'created_at': createdIso,
     };
 
-    if (!OfflineSyncService.isLocalOnly) {
-      try {
-        await _client.from('transactions').update({
-          'wallet_id': walletId,
-          'type': type,
-          'amount': amount,
-          'note': note,
-          'created_at': createdIso,
-        }).eq('id', id).timeout(OfflineSyncService.netTimeout);
-      } catch (e) {
-        if (!OfflineSyncService.isNetworkError(e)) rethrow;
-        await OfflineSyncService.enqueue('tx_update', payload);
-      }
-    }
-
     final cached = await OfflineSyncService.readCacheList(
       OfflineSyncService.transactionsCacheKey,
     );
@@ -135,22 +127,14 @@ class TransactionRepository {
       OfflineSyncService.transactionsCacheKey,
       cached,
     );
+
+    if (!OfflineSyncService.isLocalOnly) {
+      await OfflineSyncService.enqueue('tx_update', payload);
+      OfflineSyncService.triggerBackgroundFlush();
+    }
   }
 
   Future<void> deleteTransaction(String id) async {
-    if (!OfflineSyncService.isLocalOnly) {
-      try {
-        await _client
-            .from('transactions')
-            .delete()
-            .eq('id', id)
-            .timeout(OfflineSyncService.netTimeout);
-      } catch (e) {
-        if (!OfflineSyncService.isNetworkError(e)) rethrow;
-        await OfflineSyncService.enqueue('tx_delete', {'id': id});
-      }
-    }
-
     final cached = await OfflineSyncService.readCacheList(
       OfflineSyncService.transactionsCacheKey,
     );
@@ -159,5 +143,10 @@ class TransactionRepository {
       OfflineSyncService.transactionsCacheKey,
       cached,
     );
+
+    if (!OfflineSyncService.isLocalOnly) {
+      await OfflineSyncService.enqueue('tx_delete', {'id': id});
+      OfflineSyncService.triggerBackgroundFlush();
+    }
   }
 }

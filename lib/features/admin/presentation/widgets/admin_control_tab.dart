@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../auth/models/system_status_model.dart';
 import '../../../auth/providers/auth_provider.dart';
 import '../../../nfc/providers/nfc_provider.dart';
 import '../../models/admin_user_model.dart';
@@ -22,9 +23,14 @@ class _AdminControlTabState extends ConsumerState<AdminControlTab> {
   final _msgCtrl = TextEditingController();
   final _termSearchCtrl = TextEditingController();
   bool _isMaintenance = false;
+  String _billingMode = 'license';
+  bool _enforceProLimits = false;
   bool _initialized = false;
   bool _savingStatus = false;
+  bool _savingBilling = false;
   String? _feedback;
+  String? _billingFeedback;
+  bool _billingFeedbackError = false;
 
   static const _categories = [
     'Jalan tol',
@@ -55,6 +61,30 @@ class _AdminControlTabState extends ConsumerState<AdminControlTab> {
       title: 'Promo Early Bird DompetGua PRO',
       msg:
           'Buka dompet & kartu NFC tanpa batas. Hubungi Admin untuk aktivasi Trial PRO 7 hari gratis!',
+    ),
+  ];
+
+  static const _billingOptions = [
+    (
+      mode: 'license',
+      label: 'Kode Lisensi (Pre-Play Store)',
+      desc:
+          'Tampilkan menu Langganan & input kode 1 perangkat. Cocok untuk APK GitHub Releases.',
+      icon: Icons.vpn_key_rounded,
+    ),
+    (
+      mode: 'hidden',
+      label: 'Nonaktif / Sembunyikan',
+      desc:
+          'Sembunyikan menu Langganan dari Settings user biasa (Admin tetap bisa preview).',
+      icon: Icons.visibility_off_rounded,
+    ),
+    (
+      mode: 'play_billing',
+      label: 'Google Play Billing',
+      desc:
+          'Sembunyikan input kode manual & siapkan tampilan jalur pembayaran Play Store.',
+      icon: Icons.storefront_rounded,
     ),
   ];
 
@@ -128,6 +158,46 @@ class _AdminControlTabState extends ConsumerState<AdminControlTab> {
           _feedback = 'Error: $e';
         });
       }
+    }
+  }
+
+  Future<void> _saveBillingConfig() async {
+    HapticFeedback.lightImpact();
+    setState(() {
+      _savingBilling = true;
+      _billingFeedback = null;
+      _billingFeedbackError = false;
+    });
+    try {
+      await ref
+          .read(adminRepositoryProvider)
+          .updateBillingConfig(
+            billingMode: _billingMode,
+            enforceProLimits: _enforceProLimits,
+          );
+      ref.invalidate(systemStatusProvider);
+      if (!mounted) return;
+      final label = _billingMode == 'license'
+          ? 'Kode Lisensi aktif'
+          : (_billingMode == 'play_billing'
+                ? 'Mode Google Play Billing aktif'
+                : 'Menu Langganan disembunyikan dari user');
+      setState(() {
+        _savingBilling = false;
+        _billingFeedback =
+            '$label • Limit PRO: ${_enforceProLimits ? "ON" : "OFF"}';
+        _billingFeedbackError = false;
+      });
+      _toast('Pengaturan langganan global berhasil disimpan!');
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e.toString().replaceFirst('Exception: ', '');
+      setState(() {
+        _savingBilling = false;
+        _billingFeedback = msg;
+        _billingFeedbackError = true;
+      });
+      _toast(msg, isError: true);
     }
   }
 
@@ -481,8 +551,17 @@ class _AdminControlTabState extends ConsumerState<AdminControlTab> {
       _isMaintenance = sysStatus.isMaintenance;
       _titleCtrl.text = sysStatus.bannerTitle;
       _msgCtrl.text = sysStatus.bannerMessage;
+      _billingMode = sysStatus.billingMode;
+      _enforceProLimits = sysStatus.enforceProLimits;
       _initialized = true;
     }
+
+    final billingBadgeColor = _billingMode == 'license'
+        ? pal.primary
+        : (_billingMode == 'play_billing' ? pal.secondary : pal.warning);
+    final billingBadgeText = _billingMode == 'license'
+        ? 'LICENSE'
+        : (_billingMode == 'play_billing' ? 'PLAY BILLING' : 'HIDDEN');
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 40),
@@ -642,6 +721,270 @@ class _AdminControlTabState extends ConsumerState<AdminControlTab> {
                 Text(
                   _feedback!,
                   style: TextStyle(color: pal.primary, fontSize: 11),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // --- KONTROL LANGGANAN & MONETISASI GLOBAL ---
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: pal.surface,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+              color: billingBadgeColor.withValues(alpha: 0.45),
+            ),
+            boxShadow: pal.cardShadow,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(LucideIcons.crown, size: 16, color: billingBadgeColor),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'KONTROL LANGGANAN & MONETISASI',
+                      style: TextStyle(
+                        color: pal.textPrimary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: billingBadgeColor.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      billingBadgeText,
+                      style: TextStyle(
+                        color: billingBadgeColor,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 5),
+              Text(
+                'Atur visibilitas menu Langganan di Settings user tanpa build ulang APK.',
+                style: TextStyle(
+                  color: pal.textSecondary,
+                  fontSize: 11,
+                  height: 1.35,
+                ),
+              ),
+              if (SystemStatusModel.isPlayStoreBuild) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: pal.warning.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: pal.warning.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        LucideIcons.shieldAlert,
+                        size: 15,
+                        color: pal.warning,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Build ini dikompilasi dengan STORE_CHANNEL=play_store. Mode Kode Lisensi otomatis terkunci mati di perangkat ini.',
+                          style: TextStyle(
+                            color: pal.textPrimary,
+                            fontSize: 10.5,
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              ..._billingOptions.map((opt) {
+                final selected = _billingMode == opt.mode;
+                final accent = opt.mode == 'license'
+                    ? pal.primary
+                    : (opt.mode == 'play_billing'
+                          ? pal.secondary
+                          : pal.warning);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: InkWell(
+                    onTap: _savingBilling
+                        ? null
+                        : () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _billingMode = opt.mode);
+                          },
+                    borderRadius: BorderRadius.circular(14),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? accent.withValues(alpha: 0.12)
+                            : pal.surfaceLight,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: selected ? accent : pal.border,
+                          width: selected ? 1.4 : 1.0,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: accent.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(opt.icon, size: 17, color: accent),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  opt.label,
+                                  style: TextStyle(
+                                    color: pal.textPrimary,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  opt.desc,
+                                  style: TextStyle(
+                                    color: pal.textSecondary,
+                                    fontSize: 10.5,
+                                    height: 1.3,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(
+                            selected
+                                ? Icons.check_circle_rounded
+                                : Icons.radio_button_unchecked_rounded,
+                            size: 19,
+                            color: selected ? accent : pal.textSecondary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }),
+              const SizedBox(height: 4),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: pal.surfaceLight,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: _enforceProLimits
+                        ? pal.primary.withValues(alpha: 0.45)
+                        : pal.border,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Kunci Batas Free vs PRO',
+                            style: TextStyle(
+                              color: pal.textPrimary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Flag global (enforce_pro_limits) di Supabase untuk membatasi dompet/cicilan saat fitur gate sudah dipasang.',
+                            style: TextStyle(
+                              color: pal.textSecondary,
+                              fontSize: 10,
+                              height: 1.3,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch(
+                      activeThumbColor: pal.primary,
+                      value: _enforceProLimits,
+                      onChanged: _savingBilling
+                          ? null
+                          : (v) {
+                              HapticFeedback.selectionClick();
+                              setState(() => _enforceProLimits = v);
+                            },
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: pal.primary,
+                    foregroundColor: const Color(0xFF090D16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: _savingBilling ? null : _saveBillingConfig,
+                  child: Text(
+                    _savingBilling
+                        ? tr.savingText
+                        : 'Simpan Pengaturan Langganan',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+              if (_billingFeedback != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _billingFeedback!,
+                  style: TextStyle(
+                    color: _billingFeedbackError ? pal.danger : pal.primary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ],
             ],

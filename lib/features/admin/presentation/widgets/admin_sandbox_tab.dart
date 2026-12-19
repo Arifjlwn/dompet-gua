@@ -54,8 +54,8 @@ class _AdminSandboxTabState extends ConsumerState<AdminSandboxTab> {
           candidate != null
               ? 'Simulasi berhasil! Kartu "${candidate.merchantOrTitle}" siap dicatat di Beranda.'
               : 'Gagal parse nominal pada teks simulasi.',
-          style: const TextStyle(
-            color: Color(0xFF090D16),
+          style: TextStyle(
+            color: candidate != null ? const Color(0xFF090D16) : Colors.white,
             fontWeight: FontWeight.w800,
           ),
         ),

@@ -15,6 +15,8 @@ const BULAN_SHORT_ID = [
   'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
   'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
 ];
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_REPORT_RECIPIENTS = 3;
 
 interface WalletRow {
   id: string;
@@ -30,7 +32,6 @@ interface TxRow {
   type: string;
   amount: number;
   note?: string;
-  category?: string;
   created_at: string;
 }
 
@@ -104,9 +105,7 @@ function getCycleWib(payday: number, monthOffset = 0): { start: Date; end: Date;
 function parseCategoryFromTx(t: TxRow): string {
   const note = (t.note ?? '').trim();
   const bracketMatch = note.match(/^\[([^\]]+)\]/);
-  const rawCat = bracketMatch
-    ? bracketMatch[1].trim()
-    : (t.category && t.category.trim().length > 0 ? t.category.trim() : 'Lainnya');
+  const rawCat = bracketMatch ? bracketMatch[1].trim() : 'Lainnya';
   return rawCat.replace(/\s*•\s*\d+x$/i, '').trim() || 'Lainnya';
 }
 
@@ -470,17 +469,77 @@ Deno.serve(async (req) => {
       );
     }
 
+    // Cek akses PRO saat enforce_pro_limits diaktifkan dari Admin Control
+    const { data: sysStatus } = await supabase
+      .from('system_status')
+      .select('enforce_pro_limits')
+      .eq('id', 1)
+      .maybeSingle();
+
+    if (sysStatus?.enforce_pro_limits === true) {
+      const { data: profile } = await supabase
+        .from('user_profiles')
+        .select('is_admin, plan_tier, pro_expires_at')
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      const nowMs = Date.now();
+      const isAdmin = profile?.is_admin === true;
+      const hasProfilePro =
+        profile?.plan_tier === 'pro' &&
+        (!profile.pro_expires_at || new Date(profile.pro_expires_at).getTime() > nowMs);
+
+      let hasLicensePro = false;
+      if (!isAdmin && !hasProfilePro) {
+        const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+        if (serviceRoleKey) {
+          const adminClient = createClient(supabaseUrl, serviceRoleKey);
+          const { data: licRows } = await adminClient
+            .from('pro_licenses')
+            .select('code, expires_at')
+            .eq('bound_user_id', user.id)
+            .eq('status', 'active')
+            .limit(5);
+
+          hasLicensePro = (licRows ?? []).some(
+            (l) => !l.expires_at || new Date(l.expires_at).getTime() > nowMs
+          );
+        }
+      }
+
+      if (!isAdmin && !hasProfilePro && !hasLicensePro) {
+        return new Response(
+          JSON.stringify({
+            error: 'Fitur laporan email bulanan khusus pengguna DompetGua PRO.',
+          }),
+          { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+    }
+
     const { data: settings } = await supabase
       .from('app_settings')
-      .select('report_emails, payday_date, side_income_target_pct')
+      .select('report_emails, payday_date')
+      .eq('user_id', user.id)
       .limit(1)
       .maybeSingle();
 
-    const recipients: string[] = (settings?.report_emails ?? []).filter(
-      (e: string) => typeof e === 'string' && e.includes('@')
-    );
-    if (recipients.length === 0 && user.email) {
-      recipients.push(user.email);
+    const rawRecipients: string[] = Array.isArray(settings?.report_emails)
+      ? settings.report_emails
+      : [];
+    const seen = new Set<string>();
+    const recipients: string[] = [];
+    for (const entry of rawRecipients) {
+      if (typeof entry !== 'string') continue;
+      const clean = entry.trim().toLowerCase();
+      if (!EMAIL_REGEX.test(clean) || seen.has(clean)) continue;
+      seen.add(clean);
+      recipients.push(clean);
+      if (recipients.length >= MAX_REPORT_RECIPIENTS) break;
+    }
+
+    if (recipients.length === 0 && user.email && EMAIL_REGEX.test(user.email.trim())) {
+      recipients.push(user.email.trim().toLowerCase());
     }
     if (recipients.length === 0) {
       return new Response(
@@ -492,7 +551,6 @@ Deno.serve(async (req) => {
     const paydayDate = Number(settings?.payday_date ?? 28);
     const curCycle = getCycleWib(paydayDate, 0);
     const prevCycle = getCycleWib(paydayDate, -1);
-    const cycleEndExclusive = new Date(curCycle.end.getTime() + 24 * 60 * 60 * 1000);
 
     const now = new Date();
     const wNow = toWibPseudoDate(now);
@@ -508,15 +566,17 @@ Deno.serve(async (req) => {
     const generatedDateLabel = formatWibDateFull(now);
 
     const [{ data: walletsRaw }, { data: txsRaw }, { data: schedulesRaw }] = await Promise.all([
-      supabase.from('wallets').select('*'),
+      supabase.from('wallets').select('*').eq('user_id', user.id),
       supabase
         .from('transactions')
         .select('*')
+        .eq('user_id', user.id)
         .gte('created_at', prevCycle.start.toISOString())
         .order('created_at', { ascending: false }),
       supabase
         .from('installment_schedules')
         .select('*, installment_contracts(title, total_tenor)')
+        .eq('user_id', user.id)
         .order('due_date', { ascending: true }),
     ]);
 
@@ -575,7 +635,7 @@ Deno.serve(async (req) => {
     const prevTxs: TxRow[] = [];
     for (const t of allTxs) {
       const dt = new Date(t.created_at);
-      if (dt >= curCycle.start && dt < cycleEndExclusive) {
+      if (dt >= curCycle.start && dt < curCycle.end) {
         currentTxs.push(t);
       } else if (dt >= prevCycle.start && dt < curCycle.start) {
         prevTxs.push(t);

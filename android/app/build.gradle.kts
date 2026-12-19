@@ -29,6 +29,7 @@ android {
 
     defaultConfig {
         applicationId = "com.dompetgua.app"
+        
         minSdk = maxOf(flutter.minSdkVersion, 23)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -36,6 +37,7 @@ android {
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
+        manifestPlaceholders["appName"] = "DompetGua"
     }
 
     signingConfigs {
@@ -57,6 +59,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            manifestPlaceholders["appName"] = "DompetGua Debug"
             versionNameSuffix = "-debug"
         }
         release {

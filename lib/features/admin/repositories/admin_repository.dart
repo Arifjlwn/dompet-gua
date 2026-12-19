@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/admin_license_model.dart';
 import '../models/admin_user_model.dart';
 
 class AdminRepository {
@@ -32,6 +33,31 @@ class AdminRepository {
           'updated_at': DateTime.now().toUtc().toIso8601String(),
         })
         .eq('id', 1);
+  }
+
+  /// Sakelar global mode langganan (hidden / license / play_billing) & penegakan limit PRO.
+  Future<void> updateBillingConfig({
+    required String billingMode,
+    required bool enforceProLimits,
+  }) async {
+    try {
+      await _client
+          .from('system_status')
+          .update({
+            'billing_mode': billingMode,
+            'enforce_pro_limits': enforceProLimits,
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          })
+          .eq('id', 1);
+    } on PostgrestException catch (e) {
+      if (e.message.contains('billing_mode') ||
+          e.message.contains('enforce_pro_limits')) {
+        throw Exception(
+          'Kolom billing_mode / enforce_pro_limits belum ada di tabel system_status. Jalankan SQL ALTER TABLE di Supabase terlebih dahulu.',
+        );
+      }
+      rethrow;
+    }
   }
 
   /// Override langganan user (Free / Pro Trial / Bulanan / Tahunan / Lifetime).
@@ -120,6 +146,76 @@ class AdminRepository {
   Future<void> deleteNfcTerminal(String terminalId) async {
     await _client.from('nfc_terminals').delete().eq('terminal_id', terminalId);
   }
+
+  // --- Lisensi PRO (1 Kode = 1 Perangkat) ---
+
+  Future<List<AdminProLicenseModel>> fetchProLicenses() async {
+    final res = await _client.rpc('admin_list_pro_licenses');
+    if (res is List) {
+      return res
+          .map(
+            (e) => AdminProLicenseModel.fromJson(
+              Map<String, dynamic>.from(e as Map),
+            ),
+          )
+          .toList();
+    }
+    return const [];
+  }
+
+  Future<List<AdminProLicenseModel>> createProLicenses({
+    required int count,
+    required int? durationDays,
+    String prefix = 'DGPRO',
+    String? note,
+  }) async {
+    final res = await _client.rpc(
+      'admin_create_pro_licenses',
+      params: {
+        'p_count': count,
+        'p_duration_days': durationDays,
+        'p_prefix': prefix,
+        'p_note': note,
+      },
+    );
+    if (res is List) {
+      return res
+          .map(
+            (e) => AdminProLicenseModel.fromJson(
+              Map<String, dynamic>.from(e as Map),
+            ),
+          )
+          .toList();
+    }
+    return const [];
+  }
+
+  Future<String> forceUnbindLicense(String code) async {
+    final res = await _client.rpc(
+      'admin_force_unbind_pro_license',
+      params: {'p_code': code},
+    );
+    final map = res is Map ? Map<String, dynamic>.from(res) : const {};
+    if (map['success'] != true) {
+      throw Exception(map['message'] ?? 'Gagal melepas perangkat.');
+    }
+    return (map['message'] as String?) ?? 'Perangkat berhasil dilepas.';
+  }
+
+  Future<String> setLicenseRevoked({
+    required String code,
+    required bool revoked,
+  }) async {
+    final res = await _client.rpc(
+      'admin_set_pro_license_revoked',
+      params: {'p_code': code, 'p_revoked': revoked},
+    );
+    final map = res is Map ? Map<String, dynamic>.from(res) : const {};
+    if (map['success'] != true) {
+      throw Exception(map['message'] ?? 'Gagal mengubah status lisensi.');
+    }
+    return (map['message'] as String?) ?? 'Status lisensi diperbarui.';
+  }
 }
 
 final adminRepositoryProvider = Provider((_) => AdminRepository());
@@ -132,4 +228,8 @@ final adminTerminalsProvider = FutureProvider<List<AdminNfcTerminalModel>>((
   ref,
 ) {
   return ref.read(adminRepositoryProvider).fetchNfcTerminals();
+});
+
+final adminLicensesProvider = FutureProvider<List<AdminProLicenseModel>>((ref) {
+  return ref.read(adminRepositoryProvider).fetchProLicenses();
 });

@@ -1,14 +1,16 @@
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/offline_sync_provider.dart';
 import '../../../core/providers/user_prefs_provider.dart';
 import '../../../core/utils/cycle_date_helper.dart';
 import '../../admin/presentation/admin_dashboard_screen.dart';
+import '../../auth/models/system_status_model.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../installments/providers/installment_provider.dart';
 import '../../monetization/presentation/sheets/pro_plan_sheet.dart';
@@ -60,7 +62,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       case 'PIN Active':
         return isEn ? '6-Digit PIN Enabled' : 'Kunci PIN 6-Digit Aktif';
       case 'PIN Disabled':
-        return isEn ? '6-Digit PIN Disabled' : 'Kunci PIN 6-Digit Dinonaktifkan';
+        return isEn
+            ? '6-Digit PIN Disabled'
+            : 'Kunci PIN 6-Digit Dinonaktifkan';
       case 'PIN Updated':
         return isEn ? '6-Digit PIN Updated' : 'Kunci PIN Berhasil Diperbarui';
       case 'Biometric failed':
@@ -165,7 +169,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
         ),
         content: Text(
-          isGuest ? tr.localModeSub : tr.verifiedGoogleTitle,
+          isGuest
+              ? (tr.isEn
+                    ? 'Leave local mode on this device? Local records remain saved unless cleared.'
+                    : 'Keluar dari Mode Lokal di perangkat ini?')
+              : (tr.isEn
+                    ? 'Sign out from your Google account on this device?'
+                    : 'Keluar dari akun Google di perangkat ini?'),
           style: TextStyle(color: pal.textSecondary, fontSize: 13),
         ),
         actions: [
@@ -174,10 +184,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             child: Text(tr.cancel),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: pal.danger),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: pal.danger,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(
-              tr.delete,
+              tr.isEn ? 'Sign Out' : 'Keluar',
               style: const TextStyle(fontWeight: FontWeight.w800),
             ),
           ),
@@ -199,6 +212,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final installments = ref.watch(installmentsProvider).valueOrNull ?? [];
     final syncState = ref.watch(offlineSyncProvider);
     final prefs = ref.watch(userPrefsProvider);
+    final sysStatus =
+        ref.watch(systemStatusProvider).valueOrNull ??
+        const SystemStatusModel();
     final tr = ref.watch(appStringsProvider);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
@@ -218,23 +234,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final isFullOjol = _isOjolMode && prefs.isFullTimeOjol;
 
     final cycleInstallment = installments
-        .where((e) =>
-            e.status == 'unpaid' &&
-            CycleDateHelper.isInCycle(
-              e.dueDate,
-              payday: previewPayday,
-              isCalendarMonth: isFullOjol,
-            ))
+        .where(
+          (e) =>
+              e.status == 'unpaid' &&
+              CycleDateHelper.isInCycle(
+                e.dueDate,
+                payday: previewPayday,
+                isCalendarMonth: isFullOjol,
+              ),
+        )
         .fold<int>(0, (sum, e) => sum + e.amountDue);
 
     final authUser = ref.read(authRepositoryProvider).currentUser;
-    final userEmail = authUser?.email ??
+    final userEmail =
+        authUser?.email ??
         (s.reportEmails.isNotEmpty ? s.reportEmails.first : '');
     final userName = prefs.fullName.isNotEmpty
         ? prefs.fullName
         : ((authUser?.userMetadata?['full_name'] as String?) ?? '');
 
     final planLabel = prefs.isPro ? tr.planProActive : tr.planFreeActive;
+    final showPlanCard = sysStatus.isSubscriptionVisible || prefs.isAdmin;
 
     return Scaffold(
       appBar: AppBar(
@@ -290,12 +310,40 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                       ),
                     ),
-                    Divider(color: pal.border, height: 14),
+                  ],
+                ),
+              ],
+              if (showPlanCard) ...[
+                const SizedBox(height: 16),
+                SettingsSectionCard(
+                  title: tr.secPlan,
+                  icon: LucideIcons.crown,
+                  children: [
                     SettingsActionTile(
                       icon: LucideIcons.crown,
-                      accentColor: prefs.isPro ? pal.primary : pal.warning,
-                      title: '$planLabel (Debug)',
-                      subtitle: tr.planSub,
+                      accentColor:
+                          prefs.isAdmin && !sysStatus.isSubscriptionVisible
+                          ? pal.textSecondary
+                          : (prefs.isPro ? pal.primary : pal.warning),
+                      title: prefs.isAdmin && !sysStatus.isSubscriptionVisible
+                          ? '$planLabel (Hidden di User)'
+                          : planLabel,
+                      subtitle: !sysStatus.isSubscriptionVisible
+                          ? (tr.isEn
+                                ? 'Hidden from regular users • Tap to preview'
+                                : 'Disembunyikan dari user biasa • Ketuk untuk preview')
+                          : (sysStatus.isPlayBillingMode
+                                ? (tr.isEn
+                                      ? 'Managed via Google Play Store'
+                                      : 'Dikelola melalui Google Play Store')
+                                : (prefs.hasActiveLicense &&
+                                          !prefs.isLicenseExpired
+                                      ? (tr.isEn
+                                            ? 'Device license active • Tap to manage'
+                                            : 'Lisensi perangkat aktif • Ketuk untuk kelola')
+                                      : (tr.isEn
+                                            ? 'Activate PRO code or view plans'
+                                            : 'Aktivasi kode PRO atau lihat paket'))),
                       onTap: () => ProPlanSheet.show(context),
                     ),
                   ],

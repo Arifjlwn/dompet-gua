@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../../../core/services/offline_sync_service.dart';
 import '../models/installment_model.dart';
 
@@ -12,8 +13,11 @@ class InstallmentRepository {
     final cached = await OfflineSyncService.readCacheList(
       OfflineSyncService.installmentsCacheKey,
     );
-    cached.sort((a, b) =>
-        (a['due_date'] as String).compareTo(b['due_date'] as String));
+    cached.sort(
+      (a, b) => ((a['due_date'] as String?) ?? '').compareTo(
+        (b['due_date'] as String?) ?? '',
+      ),
+    );
     return cached.map(InstallmentScheduleModel.fromJson).toList();
   }
 
@@ -22,13 +26,22 @@ class InstallmentRepository {
       return readCachedSchedules();
     }
 
-    await OfflineSyncService.flushQueue();
+    if (await OfflineSyncService.hasPendingPrefix('inst_')) {
+      OfflineSyncService.triggerBackgroundFlush();
+      return readCachedSchedules();
+    }
+
+    if (OfflineSyncService.isInOfflineCooldown) {
+      return readCachedSchedules();
+    }
+
     try {
       final res = await _client
           .from('installment_schedules')
           .select('*, installment_contracts(title, total_tenor)')
           .order('due_date', ascending: true)
           .timeout(OfflineSyncService.netTimeout);
+      OfflineSyncService.markOnline();
       final rows = <JsonMap>[
         for (final e in res as List) JsonMap.from(e as Map),
       ];
@@ -39,6 +52,7 @@ class InstallmentRepository {
       return rows.map(InstallmentScheduleModel.fromJson).toList();
     } catch (e) {
       if (OfflineSyncService.isNetworkError(e)) {
+        OfflineSyncService.markOffline();
         return readCachedSchedules();
       }
       rethrow;
@@ -77,8 +91,8 @@ class InstallmentRepository {
     final contractId = OfflineSyncService.generateUuid();
     final now = DateTime.now();
     final monthOffset = startNextMonth ? 1 : 0;
-    final resolvedTotalTenor = totalTenorOverride ??
-        (startInstallmentNo - 1 + monthlyAmounts.length);
+    final resolvedTotalTenor =
+        totalTenorOverride ?? (startInstallmentNo - 1 + monthlyAmounts.length);
 
     final remoteSchedules = <JsonMap>[];
     final cacheSchedules = <JsonMap>[];
@@ -115,32 +129,6 @@ class InstallmentRepository {
       });
     }
 
-    if (!OfflineSyncService.isLocalOnly) {
-      try {
-        await _client.from('installment_contracts').insert({
-          'id': contractId,
-          'title': title,
-          'monthly_amount': monthlyAmounts.first,
-          'total_tenor': resolvedTotalTenor,
-          'due_day': dueDay,
-        }).timeout(OfflineSyncService.netTimeout);
-        await _client
-            .from('installment_schedules')
-            .insert(remoteSchedules)
-            .timeout(OfflineSyncService.netTimeout);
-      } catch (e) {
-        if (!OfflineSyncService.isNetworkError(e)) rethrow;
-        await OfflineSyncService.enqueue('inst_create_contract', {
-          'contract_id': contractId,
-          'title': title,
-          'monthly_amount': monthlyAmounts.first,
-          'total_tenor': resolvedTotalTenor,
-          'due_day': dueDay,
-          'schedules': remoteSchedules,
-        });
-      }
-    }
-
     final cached = await OfflineSyncService.readCacheList(
       OfflineSyncService.installmentsCacheKey,
     );
@@ -149,25 +137,22 @@ class InstallmentRepository {
       OfflineSyncService.installmentsCacheKey,
       cached,
     );
+
+    if (!OfflineSyncService.isLocalOnly) {
+      await OfflineSyncService.enqueue('inst_create_contract', {
+        'contract_id': contractId,
+        'title': title,
+        'monthly_amount': monthlyAmounts.first,
+        'total_tenor': resolvedTotalTenor,
+        'due_day': dueDay,
+        'schedules': remoteSchedules,
+      });
+      OfflineSyncService.triggerBackgroundFlush();
+    }
   }
 
   Future<void> markAsPaid(String scheduleId) async {
     final paidIso = DateTime.now().toUtc().toIso8601String();
-    if (!OfflineSyncService.isLocalOnly) {
-      try {
-        await _client.from('installment_schedules').update({
-          'status': 'paid',
-          'paid_at': paidIso,
-        }).eq('id', scheduleId).timeout(OfflineSyncService.netTimeout);
-      } catch (e) {
-        if (!OfflineSyncService.isNetworkError(e)) rethrow;
-        await OfflineSyncService.enqueue('inst_mark_paid', {
-          'id': scheduleId,
-          'paid_at': paidIso,
-        });
-      }
-    }
-
     final cached = await OfflineSyncService.readCacheList(
       OfflineSyncService.installmentsCacheKey,
     );
@@ -181,30 +166,17 @@ class InstallmentRepository {
       OfflineSyncService.installmentsCacheKey,
       cached,
     );
+
+    if (!OfflineSyncService.isLocalOnly) {
+      await OfflineSyncService.enqueue('inst_mark_paid', {
+        'id': scheduleId,
+        'paid_at': paidIso,
+      });
+      OfflineSyncService.triggerBackgroundFlush();
+    }
   }
 
   Future<void> deleteContract(String contractId) async {
-    if (!OfflineSyncService.isLocalOnly) {
-      try {
-        await _client
-            .from('installment_schedules')
-            .delete()
-            .eq('contract_id', contractId)
-            .timeout(OfflineSyncService.netTimeout);
-        await _client
-            .from('installment_contracts')
-            .delete()
-            .eq('id', contractId)
-            .timeout(OfflineSyncService.netTimeout);
-      } catch (e) {
-        if (!OfflineSyncService.isNetworkError(e)) rethrow;
-        await OfflineSyncService.enqueue(
-          'inst_delete_contract',
-          {'contract_id': contractId},
-        );
-      }
-    }
-
     final cached = await OfflineSyncService.readCacheList(
       OfflineSyncService.installmentsCacheKey,
     );
@@ -213,5 +185,12 @@ class InstallmentRepository {
       OfflineSyncService.installmentsCacheKey,
       cached,
     );
+
+    if (!OfflineSyncService.isLocalOnly) {
+      await OfflineSyncService.enqueue('inst_delete_contract', {
+        'contract_id': contractId,
+      });
+      OfflineSyncService.triggerBackgroundFlush();
+    }
   }
 }

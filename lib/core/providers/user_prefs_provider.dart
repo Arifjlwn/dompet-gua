@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../features/monetization/providers/pro_license_provider.dart';
 import '../services/device_session_service.dart';
 import '../services/offline_sync_service.dart';
 import '../utils/currency_formatter.dart';
@@ -19,6 +20,8 @@ class UserPrefsState {
   final String currencyCode; // 'IDR' | 'USD' | 'SGD' | 'MYR'
   final String planTier; // 'free' | 'pro'
   final DateTime? proExpiresAt;
+  final bool hasActiveLicense;
+  final DateTime? licenseExpiresAt;
   final bool simulateFreePreview;
   final String themeMode; // 'dark' | 'light' | 'system'
   final String? kickedByDeviceName;
@@ -33,19 +36,27 @@ class UserPrefsState {
     this.isAdmin = false,
     this.languageCode = 'id',
     this.currencyCode = 'IDR',
-    this.planTier = 'pro',
+    this.planTier = 'free',
     this.proExpiresAt,
+    this.hasActiveLicense = false,
+    this.licenseExpiresAt,
     this.simulateFreePreview = false,
     this.themeMode = 'dark',
     this.kickedByDeviceName,
   });
 
   bool get isSubscriptionExpired =>
-      proExpiresAt != null && proExpiresAt!.isBefore(DateTime.now().toUtc());
+      proExpiresAt != null &&
+      !proExpiresAt!.toUtc().isAfter(DateTime.now().toUtc());
+
+  bool get isLicenseExpired =>
+      licenseExpiresAt != null &&
+      !licenseExpiresAt!.toUtc().isAfter(DateTime.now().toUtc());
 
   bool get isPro {
     if (simulateFreePreview) return false;
     if (isAdmin) return true;
+    if (hasActiveLicense && !isLicenseExpired) return true;
     return planTier == 'pro' && !isSubscriptionExpired;
   }
 
@@ -76,6 +87,9 @@ class UserPrefsState {
     String? planTier,
     DateTime? proExpiresAt,
     bool clearProExpires = false,
+    bool? hasActiveLicense,
+    DateTime? licenseExpiresAt,
+    bool clearLicenseExpires = false,
     bool? simulateFreePreview,
     String? themeMode,
     String? kickedByDeviceName,
@@ -95,6 +109,10 @@ class UserPrefsState {
       proExpiresAt: clearProExpires
           ? null
           : (proExpiresAt ?? this.proExpiresAt),
+      hasActiveLicense: hasActiveLicense ?? this.hasActiveLicense,
+      licenseExpiresAt: clearLicenseExpires
+          ? null
+          : (licenseExpiresAt ?? this.licenseExpiresAt),
       simulateFreePreview: simulateFreePreview ?? this.simulateFreePreview,
       themeMode: themeMode ?? this.themeMode,
       kickedByDeviceName: clearKicked
@@ -114,11 +132,13 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
   static const _kLang = 'dg_pref_lang_v1';
   static const _kCurr = 'dg_pref_curr_v1';
   static const _kPlan = 'dg_pref_plan_v1';
+  static const _kProExpires = 'dg_pref_pro_expires_v1';
   static const _kTheme = 'dg_pref_theme_v1';
 
+  final Ref? _ref;
   bool _isEnforcingKick = false;
 
-  UserPrefsNotifier() : super(const UserPrefsState()) {
+  UserPrefsNotifier([this._ref]) : super(const UserPrefsState()) {
     _load();
   }
 
@@ -137,8 +157,20 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
       isAdmin: prefs.getBool(_kAdmin) ?? false,
       languageCode: prefs.getString(_kLang) ?? 'id',
       currencyCode: curr,
-      planTier: prefs.getString(_kPlan) ?? 'pro',
+      planTier: prefs.getString(_kPlan) ?? 'free',
+      proExpiresAt: DateTime.tryParse(prefs.getString(_kProExpires) ?? ''),
       themeMode: prefs.getString(_kTheme) ?? 'dark',
+    );
+    // Picu bootstrap & verifikasi diam-diam lisensi perangkat saat app dibuka.
+    _ref?.read(proLicenseProvider);
+  }
+
+  void applyLicenseOverride({required bool active, DateTime? expiresAt}) {
+    if (!mounted) return;
+    state = state.copyWith(
+      hasActiveLicense: active,
+      licenseExpiresAt: active ? expiresAt : null,
+      clearLicenseExpires: !active || expiresAt == null,
     );
   }
 
@@ -189,12 +221,16 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
     await prefs.remove(_kName);
     await prefs.remove(_kOjol);
     await prefs.remove(_kAdmin);
+    await prefs.remove(_kPlan);
+    await prefs.remove(_kProExpires);
     if (mounted) {
       state = UserPrefsState(
         loaded: true,
         languageCode: state.languageCode,
         currencyCode: state.currencyCode,
         themeMode: state.themeMode,
+        hasActiveLicense: state.hasActiveLicense,
+        licenseExpiresAt: state.licenseExpiresAt,
       );
     }
   }
@@ -217,12 +253,16 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
       await prefs.remove(_kName);
       await prefs.remove(_kOjol);
       await prefs.remove(_kAdmin);
+      await prefs.remove(_kPlan);
+      await prefs.remove(_kProExpires);
       if (mounted) {
         state = UserPrefsState(
           loaded: true,
           languageCode: state.languageCode,
           currencyCode: state.currencyCode,
           themeMode: state.themeMode,
+          hasActiveLicense: state.hasActiveLicense,
+          licenseExpiresAt: state.licenseExpiresAt,
           kickedByDeviceName: remoteDeviceName.isNotEmpty
               ? remoteDeviceName
               : 'Perangkat Lain',
@@ -305,6 +345,7 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
   }
 
   Future<void> setPlanTier(String tier) async {
+    if (!state.isAdmin) return;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kPlan, tier);
     if (mounted) state = state.copyWith(planTier: tier);
@@ -360,7 +401,7 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
             (existing?['language'] as String?) ?? state.languageCode;
         final cloudCurr =
             (existing?['currency'] as String?) ?? state.currencyCode;
-        final cloudPlan = (existing?['plan_tier'] as String?) ?? 'pro';
+        final cloudPlan = (existing?['plan_tier'] as String?) ?? 'free';
         final cloudExpires = DateTime.tryParse(
           (existing?['pro_expires_at'] as String?) ?? '',
         );
@@ -372,6 +413,14 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
         await prefs.setString(_kLang, cloudLang);
         await prefs.setString(_kCurr, cloudCurr);
         await prefs.setString(_kPlan, cloudPlan);
+        if (cloudExpires != null) {
+          await prefs.setString(
+            _kProExpires,
+            cloudExpires.toUtc().toIso8601String(),
+          );
+        } else {
+          await prefs.remove(_kProExpires);
+        }
 
         final updateMap = <String, dynamic>{
           'email': user.email ?? '',
@@ -445,7 +494,8 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
         'is_ojol': state.isOjolEnabled,
         'language': state.languageCode,
         'currency': state.currencyCode,
-        'plan_tier': state.planTier,
+        if (existing == null || isAdmin)
+          'plan_tier': isAdmin ? state.planTier : 'free',
         'city': existing?['city'] ?? cityGuess,
         'country': existing?['country'] ?? 'Indonesia',
         'timezone': tzName,
@@ -480,12 +530,16 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
     await prefs.remove(_kOjol);
     await prefs.remove(_kFullOjol);
     await prefs.remove(_kAdmin);
+    await prefs.remove(_kPlan);
+    await prefs.remove(_kProExpires);
     if (mounted) {
       state = UserPrefsState(
         loaded: true,
         languageCode: state.languageCode,
         currencyCode: state.currencyCode,
         themeMode: state.themeMode,
+        hasActiveLicense: state.hasActiveLicense,
+        licenseExpiresAt: state.licenseExpiresAt,
       );
     }
   }
@@ -493,5 +547,5 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
 
 final userPrefsProvider =
     StateNotifierProvider<UserPrefsNotifier, UserPrefsState>(
-      (_) => UserPrefsNotifier(),
+      (ref) => UserPrefsNotifier(ref),
     );

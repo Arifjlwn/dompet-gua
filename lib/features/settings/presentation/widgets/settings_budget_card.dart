@@ -1,9 +1,10 @@
-import 'package:iconsax_flutter/iconsax_flutter.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:iconsax_flutter/iconsax_flutter.dart';
 import 'package:intl/intl.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/providers/user_prefs_provider.dart';
@@ -84,10 +85,7 @@ class SettingsBudgetCard extends ConsumerWidget {
           isEn
               ? 'Test notification sent! Check your phone status bar.'
               : 'Notifikasi tes dikirim! Cek bilah status HP kamu.',
-          style: TextStyle(
-            color: pal.primary,
-            fontWeight: FontWeight.w700,
-          ),
+          style: TextStyle(color: pal.primary, fontWeight: FontWeight.w700),
         ),
       ),
     );
@@ -108,10 +106,7 @@ class SettingsBudgetCard extends ConsumerWidget {
           behavior: SnackBarBehavior.floating,
           content: Text(
             msg,
-            style: TextStyle(
-              color: pal.primary,
-              fontWeight: FontWeight.w700,
-            ),
+            style: TextStyle(color: pal.primary, fontWeight: FontWeight.w700),
           ),
         ),
       );
@@ -142,8 +137,10 @@ class SettingsBudgetCard extends ConsumerWidget {
     final isFullOjol = isOjolMode && prefs.isFullTimeOjol;
 
     final previewPayday =
-        (int.tryParse(paydayCtrl.text.trim()) ?? settings.paydayDate)
-            .clamp(1, 31);
+        (int.tryParse(paydayCtrl.text.trim()) ?? settings.paydayDate).clamp(
+          1,
+          31,
+        );
     final previewPct =
         (double.tryParse(ojolPctCtrl.text.trim().replaceAll(',', '.')) ??
                 settings.sideIncomeTargetPct)
@@ -158,10 +155,10 @@ class SettingsBudgetCard extends ConsumerWidget {
       isCalendarMonth: isFullOjol,
     );
     final dateFmt = DateFormat('dd MMM');
-    final estimatedOjolTarget =
-        ((monthlyInstallment * previewPct) / 100).round();
-    final estimatedSalaryPortion =
-        (monthlyInstallment - estimatedOjolTarget).clamp(0, monthlyInstallment);
+    final estimatedOjolTarget = ((monthlyInstallment * previewPct) / 100)
+        .round();
+    final estimatedSalaryPortion = (monthlyInstallment - estimatedOjolTarget)
+        .clamp(0, monthlyInstallment);
 
     return Column(
       children: [
@@ -204,11 +201,14 @@ class SettingsBudgetCard extends ConsumerWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(tr.paydayLabel,
-                      style: TextStyle(
-                          color: pal.textPrimary,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700)),
+                  Text(
+                    tr.paydayLabel,
+                    style: TextStyle(
+                      color: pal.textPrimary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                   Row(
                     children: [1, 25, 28].map((d) {
                       return Padding(
@@ -239,17 +239,21 @@ class SettingsBudgetCard extends ConsumerWidget {
               Text(
                 '${tr.cycleLabel}: ${dateFmt.format(cycle.start)} – ${dateFmt.format(cycle.displayEnd)} ($daysLeft ${tr.daysToPayday})',
                 style: TextStyle(
-                    color: pal.primary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700),
+                  color: pal.primary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ],
             const SizedBox(height: 14),
-            Text(tr.weeklyDividerLabel,
-                style: TextStyle(
-                    color: pal.textPrimary,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700)),
+            Text(
+              tr.weeklyDividerLabel,
+              style: TextStyle(
+                color: pal.textPrimary,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.all(4),
@@ -260,10 +264,18 @@ class SettingsBudgetCard extends ConsumerWidget {
               ),
               child: Row(
                 children: [
-                  _segment(pal, tr.weeks4Label, weeklyDivider == 4,
-                      () => onDividerChanged(4)),
-                  _segment(pal, tr.weeks5Label, weeklyDivider == 5,
-                      () => onDividerChanged(5)),
+                  _segment(
+                    pal,
+                    tr.weeks4Label,
+                    weeklyDivider == 4,
+                    () => onDividerChanged(4),
+                  ),
+                  _segment(
+                    pal,
+                    tr.weeks5Label,
+                    weeklyDivider == 5,
+                    () => onDividerChanged(5),
+                  ),
                 ],
               ),
             ),
@@ -278,20 +290,27 @@ class SettingsBudgetCard extends ConsumerWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(tr.ojolSubsidyLabel,
-                      style: TextStyle(
-                          color: pal.textPrimary,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700)),
+                  Text(
+                    tr.ojolSubsidyLabel,
+                    style: TextStyle(
+                      color: pal.textPrimary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                   Row(
                     children: [25, 50, 100].map((p) {
                       return Padding(
                         padding: const EdgeInsets.only(left: 6),
                         child: _miniChip(
-                            pal, '$p%', ojolPctCtrl.text.trim() == '$p', () {
-                          ojolPctCtrl.text = p.toString();
-                          onChanged();
-                        }),
+                          pal,
+                          '$p%',
+                          ojolPctCtrl.text.trim() == '$p',
+                          () {
+                            ojolPctCtrl.text = p.toString();
+                            onChanged();
+                          },
+                        ),
                       );
                     }).toList(),
                   ),
@@ -303,8 +322,9 @@ class SettingsBudgetCard extends ConsumerWidget {
                 scrollPadding: const EdgeInsets.only(bottom: 140),
                 onChanged: (_) => onChanged(),
                 style: TextStyle(color: pal.textPrimary),
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 inputFormatters: [
                   FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
                   LengthLimitingTextInputFormatter(5),
@@ -350,20 +370,27 @@ class SettingsBudgetCard extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(tr.reminderLabel,
-                    style: TextStyle(
-                        color: pal.textPrimary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700)),
+                Text(
+                  tr.reminderLabel,
+                  style: TextStyle(
+                    color: pal.textPrimary,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 Row(
                   children: [1, 3, 7].map((h) {
                     return Padding(
                       padding: const EdgeInsets.only(left: 6),
                       child: _miniChip(
-                          pal, 'H-$h', reminderCtrl.text.trim() == '$h', () {
-                        reminderCtrl.text = h.toString();
-                        onChanged();
-                      }),
+                        pal,
+                        'H-$h',
+                        reminderCtrl.text.trim() == '$h',
+                        () {
+                          reminderCtrl.text = h.toString();
+                          onChanged();
+                        },
+                      ),
                     );
                   }).toList(),
                 ),
@@ -421,7 +448,9 @@ class SettingsBudgetCard extends ConsumerWidget {
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   foregroundColor: pal.secondary,
-                  side: BorderSide(color: pal.secondary.withValues(alpha: 0.45)),
+                  side: BorderSide(
+                    color: pal.secondary.withValues(alpha: 0.45),
+                  ),
                   padding: const EdgeInsets.symmetric(vertical: 11),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -434,7 +463,7 @@ class SettingsBudgetCard extends ConsumerWidget {
                 label: Text(
                   tr.isEn
                       ? 'Send Monthly Report Now'
-                      : 'Kirim Laporan ke Email Sekaran',
+                      : 'Kirim Laporan ke Email Sekarang',
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
@@ -451,7 +480,8 @@ class SettingsBudgetCard extends ConsumerWidget {
                   backgroundColor: pal.primary,
                   foregroundColor: const Color(0xFF090D16),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                 ),
                 onPressed: saving ? null : onSave,
                 icon: const Icon(Iconsax.tick_circle, size: 18),
@@ -468,7 +498,11 @@ class SettingsBudgetCard extends ConsumerWidget {
   }
 
   Widget _miniChip(
-      AppPalette pal, String label, bool active, VoidCallback onTap) {
+    AppPalette pal,
+    String label,
+    bool active,
+    VoidCallback onTap,
+  ) {
     return InkWell(
       onTap: () {
         HapticFeedback.selectionClick();
@@ -478,7 +512,9 @@ class SettingsBudgetCard extends ConsumerWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: active ? pal.primary.withValues(alpha: 0.18) : pal.surfaceLight,
+          color: active
+              ? pal.primary.withValues(alpha: 0.18)
+              : pal.surfaceLight,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(color: active ? pal.primary : pal.border),
         ),
@@ -495,7 +531,11 @@ class SettingsBudgetCard extends ConsumerWidget {
   }
 
   Widget _segment(
-      AppPalette pal, String label, bool active, VoidCallback onTap) {
+    AppPalette pal,
+    String label,
+    bool active,
+    VoidCallback onTap,
+  ) {
     return Expanded(
       child: InkWell(
         onTap: () {

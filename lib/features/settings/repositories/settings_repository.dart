@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../../../core/services/offline_sync_service.dart';
 import '../models/app_settings_model.dart';
 
@@ -22,7 +23,15 @@ class SettingsRepository {
       return readCachedSettings();
     }
 
-    await OfflineSyncService.flushQueue();
+    if (await OfflineSyncService.hasPendingPrefix('settings_')) {
+      OfflineSyncService.triggerBackgroundFlush();
+      return readCachedSettings();
+    }
+
+    if (OfflineSyncService.isInOfflineCooldown) {
+      return readCachedSettings();
+    }
+
     try {
       final res = await _client
           .from('app_settings')
@@ -30,6 +39,7 @@ class SettingsRepository {
           .limit(1)
           .maybeSingle()
           .timeout(OfflineSyncService.netTimeout);
+      OfflineSyncService.markOnline();
       if (res != null) {
         final map = JsonMap.from(res);
         await OfflineSyncService.writeCacheMap(
@@ -63,6 +73,7 @@ class SettingsRepository {
       return AppSettingsModel.fromJson(map);
     } catch (e) {
       if (OfflineSyncService.isNetworkError(e)) {
+        OfflineSyncService.markOffline();
         return readCachedSettings();
       }
       rethrow;
@@ -80,54 +91,50 @@ class SettingsRepository {
     }
 
     final updatePayload = model.toUpdateJson();
-    try {
-      if (model.id == 'offline-default') {
-        final existing = await _client
-            .from('app_settings')
-            .select('id')
-            .limit(1)
-            .maybeSingle()
-            .timeout(OfflineSyncService.netTimeout);
-        if (existing != null) {
-          final realId = existing['id'] as String;
-          final res = await _client
-              .from('app_settings')
-              .update(updatePayload)
-              .eq('id', realId)
-              .select()
-              .single()
-              .timeout(OfflineSyncService.netTimeout);
-          final map = JsonMap.from(res);
-          await OfflineSyncService.writeCacheMap(
-            OfflineSyncService.settingsCacheKey,
-            map,
-          );
-          return AppSettingsModel.fromJson(map);
-        }
-      }
+    if (model.id != 'offline-default') {
+      await OfflineSyncService.enqueue('settings_update', {
+        'id': model.id,
+        ...updatePayload,
+      });
+      OfflineSyncService.triggerBackgroundFlush();
+      return model;
+    }
 
-      final res = await _client
+    if (OfflineSyncService.isInOfflineCooldown) {
+      return model;
+    }
+
+    try {
+      final existing = await _client
           .from('app_settings')
-          .update(updatePayload)
-          .eq('id', model.id)
-          .select()
-          .single()
+          .select('id')
+          .limit(1)
+          .maybeSingle()
           .timeout(OfflineSyncService.netTimeout);
-      final map = JsonMap.from(res);
-      await OfflineSyncService.writeCacheMap(
-        OfflineSyncService.settingsCacheKey,
-        map,
-      );
-      return AppSettingsModel.fromJson(map);
-    } catch (e) {
-      if (!OfflineSyncService.isNetworkError(e)) rethrow;
-      if (model.id != 'offline-default') {
-        await OfflineSyncService.enqueue('settings_update', {
-          'id': model.id,
-          ...updatePayload,
-        });
+      OfflineSyncService.markOnline();
+      if (existing != null) {
+        final realId = existing['id'] as String;
+        final res = await _client
+            .from('app_settings')
+            .update(updatePayload)
+            .eq('id', realId)
+            .select()
+            .single()
+            .timeout(OfflineSyncService.netTimeout);
+        final map = JsonMap.from(res);
+        await OfflineSyncService.writeCacheMap(
+          OfflineSyncService.settingsCacheKey,
+          map,
+        );
+        return AppSettingsModel.fromJson(map);
       }
       return model;
+    } catch (e) {
+      if (OfflineSyncService.isNetworkError(e)) {
+        OfflineSyncService.markOffline();
+        return model;
+      }
+      rethrow;
     }
   }
 }
