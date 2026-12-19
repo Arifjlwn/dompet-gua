@@ -1,516 +1,363 @@
-import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../core/localization/app_strings.dart';
+import '../../../core/providers/user_prefs_provider.dart';
 import '../../auth/providers/auth_provider.dart';
-import '../../auto_capture/providers/auto_capture_provider.dart';
-import '../../auto_capture/services/bank_notification_parser.dart';
+import '../models/admin_user_model.dart';
 import '../repositories/admin_repository.dart';
+import 'widgets/admin_control_tab.dart';
+import 'widgets/admin_sandbox_tab.dart';
+import 'widgets/admin_users_tab.dart';
 import 'widgets/user_world_map_card.dart';
 
-class AdminDashboardScreen extends ConsumerStatefulWidget {
+class AdminDashboardScreen extends ConsumerWidget {
   const AdminDashboardScreen({super.key});
 
   @override
-  ConsumerState<AdminDashboardScreen> createState() =>
-      _AdminDashboardScreenState();
-}
-
-class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
-  final _titleCtrl = TextEditingController();
-  final _msgCtrl = TextEditingController();
-  final _simTitleCtrl = TextEditingController(text: 'Transaksi QRIS Berhasil');
-  final _simBodyCtrl = TextEditingController(
-    text:
-        'Pembayaran QRIS sebesar Rp 28.000 di KOPI KENANGAN SUDIRMAN berhasil diproses.',
-  );
-  String _simPackage = 'com.bca.mybca.omni.android';
-  bool _isMaintenance = false;
-  bool _initialized = false;
-  bool _savingStatus = false;
-  String? _feedback;
-
-  @override
-  void dispose() {
-    _titleCtrl.dispose();
-    _msgCtrl.dispose();
-    _simTitleCtrl.dispose();
-    _simBodyCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _saveBroadcast(AppStrings tr, {bool clearAll = false}) async {
-    setState(() {
-      _savingStatus = true;
-      _feedback = null;
-      if (clearAll) {
-        _isMaintenance = false;
-        _titleCtrl.clear();
-        _msgCtrl.clear();
-      }
-    });
-    try {
-      await ref.read(adminRepositoryProvider).updateSystemStatus(
-            isMaintenance: _isMaintenance,
-            bannerTitle: _titleCtrl.text,
-            bannerMessage: _msgCtrl.text,
-          );
-      ref.invalidate(systemStatusProvider);
-      if (mounted) {
-        setState(() {
-          _savingStatus = false;
-          _feedback =
-              clearAll ? tr.bannerClearedMsg : tr.broadcastAppliedMsg;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _savingStatus = false;
-          _feedback = 'Error: $e';
-        });
-      }
-    }
-  }
-
-  void _triggerSimulatedNotif() {
-    HapticFeedback.mediumImpact();
-    final candidate =
-        ref.read(autoCaptureProvider.notifier).simulateBankNotification(
-              packageName: _simPackage,
-              title: _simTitleCtrl.text.trim(),
-              body: _simBodyCtrl.text.trim(),
-            );
-    if (!mounted) return;
-    final pal = context.colors;
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: candidate != null ? pal.primary : pal.danger,
-        content: Text(
-          candidate != null
-              ? 'Simulasi berhasil! Kartu "${candidate.merchantOrTitle}" siap dicatat di Beranda.'
-              : 'Gagal parse nominal pada teks simulasi.',
-          style: const TextStyle(
-            color: Color(0xFF090D16),
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final pal = context.colors;
     final tr = ref.watch(appStringsProvider);
     final usersAsync = ref.watch(adminUsersProvider);
     final sysStatus = ref.watch(systemStatusProvider).valueOrNull;
-    final captureState = ref.watch(autoCaptureProvider);
-    final fmt = DateFormat('dd MMM, HH:mm');
+    final prefs = ref.watch(userPrefsProvider);
 
-    if (!_initialized && sysStatus != null) {
-      _isMaintenance = sysStatus.isMaintenance;
-      _titleCtrl.text = sysStatus.bannerTitle;
-      _msgCtrl.text = sysStatus.bannerMessage;
-      _initialized = true;
-    }
-
-    return Scaffold(
-      appBar: AppBar(
-        elevation: 0,
-        title: Text(tr.adminCenterTitle,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-        actions: [
-          IconButton(
-            onPressed: () {
-              ref.invalidate(adminUsersProvider);
-              ref.invalidate(systemStatusProvider);
-            },
-            icon: Icon(Icons.refresh_rounded, color: pal.primary),
-          ),
-        ],
-      ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 430),
-          child: usersAsync.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, _) => Center(child: Text('Error: $e')),
-            data: (users) {
-              final ojolUsers = users.where((u) => u.isOjol).length;
-              return ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
-                children: [
-                  Row(
-                    children: [
-                      _statBox(pal, tr.totalUsersHeader, '${users.length}',
-                          pal.primary),
-                      const SizedBox(width: 10),
-                      _statBox(pal, tr.ojolPartnersHeader, '$ojolUsers',
-                          pal.secondary),
-                    ],
+    return DefaultTabController(
+      length: 4,
+      child: Scaffold(
+        appBar: AppBar(
+          elevation: 0,
+          title: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  tr.adminCenterTitle,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
                   ),
-                  const SizedBox(height: 14),
-                  UserWorldMapCard(users: users),
-                  const SizedBox(height: 14),
-
-                  // --- PANEL DEBUG & SIMULATOR PARSER BANK (KHUSUS ADMIN) ---
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: pal.surface,
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(
-                        color: pal.primary.withValues(alpha: 0.45),
-                      ),
-                      boxShadow: pal.cardShadow,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              LucideIcons.flaskConical,
-                              size: 16,
-                              color: pal.primary,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'DEBUG & SIMULATOR PARSER BANK (ADMIN)',
-                                style: TextStyle(
-                                  color: pal.primary,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 0.5,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Uji parser mutasi & share sheet tanpa transaksi uang asli. Hasil simulasi langsung muncul di bagian atas Beranda.',
-                          style: TextStyle(
-                            color: pal.textSecondary,
-                            fontSize: 11,
-                            height: 1.4,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          'PRESET SIMULASI 1-TAP',
-                          style: TextStyle(
-                            color: pal.textSecondary,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children:
-                              BankNotificationParser.debugPresets.map((p) {
-                            return InkWell(
-                              onTap: () {
-                                HapticFeedback.selectionClick();
-                                setState(() {
-                                  _simPackage = p.packageName;
-                                  _simTitleCtrl.text = p.title;
-                                  _simBodyCtrl.text = p.body;
-                                });
-                                _triggerSimulatedNotif();
-                              },
-                              borderRadius: BorderRadius.circular(10),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: pal.surfaceLight,
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(color: pal.border),
-                                ),
-                                child: Text(
-                                  p.label,
-                                  style: TextStyle(
-                                    color: pal.textPrimary,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _simTitleCtrl,
-                          style:
-                              TextStyle(color: pal.textPrimary, fontSize: 13),
-                          decoration: const InputDecoration(
-                            labelText: 'Judul Mutasi / Notifikasi',
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        TextField(
-                          controller: _simBodyCtrl,
-                          maxLines: 2,
-                          style:
-                              TextStyle(color: pal.textPrimary, fontSize: 13),
-                          decoration: const InputDecoration(
-                            labelText: 'Isi Teks Mutasi',
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 44,
-                          child: ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: pal.primary,
-                              foregroundColor: const Color(0xFF090D16),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            onPressed: _triggerSimulatedNotif,
-                            icon: const Icon(LucideIcons.send, size: 16),
-                            label: const Text(
-                              'Simulasikan Mutasi Masuk',
-                              style: TextStyle(fontWeight: FontWeight.w900),
-                            ),
-                          ),
-                        ),
-                        if (captureState.lastDebugSummary != null) ...[
-                          const SizedBox(height: 10),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: pal.background,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: pal.border),
-                            ),
-                            child: Text(
-                              captureState.lastDebugSummary!,
-                              style: TextStyle(
-                                color: pal.primary,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
+                ),
+              ),
+              if (prefs.simulateFreePreview)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 3,
                   ),
-                  const SizedBox(height: 14),
-
-                  // --- MAINTENANCE & BROADCAST ---
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: pal.surface,
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(
-                        color: _isMaintenance ? pal.danger : pal.border,
-                      ),
-                      boxShadow: pal.cardShadow,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    tr.globalMaintenanceHeader,
-                                    style: TextStyle(
-                                      color: pal.warning,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  Text(
-                                    tr.globalMaintenanceSub,
-                                    style: TextStyle(
-                                      color: pal.textSecondary,
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Switch(
-                              activeThumbColor: pal.danger,
-                              value: _isMaintenance,
-                              onChanged: (v) =>
-                                  setState(() => _isMaintenance = v),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _titleCtrl,
-                          style: TextStyle(color: pal.textPrimary),
-                          decoration: InputDecoration(
-                              labelText: tr.announcementTitleLabel),
-                        ),
-                        const SizedBox(height: 10),
-                        TextField(
-                          controller: _msgCtrl,
-                          maxLines: 2,
-                          style: TextStyle(color: pal.textPrimary),
-                          decoration: InputDecoration(
-                              labelText: tr.announcementBodyLabel),
-                        ),
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 44,
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: pal.primary,
-                              foregroundColor: const Color(0xFF090D16),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12)),
-                            ),
-                            onPressed: _savingStatus
-                                ? null
-                                : () => _saveBroadcast(tr),
-                            child: Text(
-                              _savingStatus
-                                  ? tr.savingText
-                                  : tr.applyBroadcastBtn,
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w800),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 40,
-                          child: OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: pal.textSecondary,
-                              side: BorderSide(color: pal.border),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12)),
-                            ),
-                            onPressed: _savingStatus
-                                ? null
-                                : () => _saveBroadcast(tr, clearAll: true),
-                            child: Text(
-                              tr.clearBannerBtn,
-                              style: const TextStyle(
-                                  fontSize: 12, fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                        ),
-                        if (_feedback != null) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            _feedback!,
-                            style: TextStyle(color: pal.primary, fontSize: 11),
-                          ),
-                        ],
-                      ],
-                    ),
+                  decoration: BoxDecoration(
+                    color: pal.warning.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                  const SizedBox(height: 16),
-                  Text(
-                    '${tr.registeredUsersHeader} (${users.length})',
+                  child: Text(
+                    'FREE SIM',
                     style: TextStyle(
-                      color: pal.textSecondary,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.9,
+                      color: pal.warning,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w900,
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  ...users.map((u) => Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: pal.surface,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: pal.border),
-                          boxShadow: pal.cardShadow,
+                ),
+            ],
+          ),
+          actions: [
+            IconButton(
+              onPressed: () {
+                ref.invalidate(adminUsersProvider);
+                ref.invalidate(adminTerminalsProvider);
+                ref.invalidate(systemStatusProvider);
+              },
+              icon: Icon(Icons.refresh_rounded, color: pal.primary),
+            ),
+          ],
+          bottom: TabBar(
+            isScrollable: false,
+            indicatorColor: pal.primary,
+            labelColor: pal.primary,
+            unselectedLabelColor: pal.textSecondary,
+            labelStyle: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+            ),
+            tabs: const [
+              Tab(
+                icon: Icon(LucideIcons.layoutDashboard, size: 16),
+                text: 'Overview',
+              ),
+              Tab(icon: Icon(LucideIcons.users, size: 16), text: 'Users'),
+              Tab(icon: Icon(LucideIcons.radio, size: 16), text: 'Kontrol'),
+              Tab(icon: Icon(LucideIcons.flaskConical, size: 16), text: 'QA'),
+            ],
+          ),
+        ),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 430),
+            child: Builder(
+              builder: (context) {
+                final users = usersAsync.valueOrNull;
+                if (users == null) {
+                  if (usersAsync.isLoading) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (usersAsync.hasError) {
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Text(
+                          'Error memuat data admin: ${usersAsync.error}',
                         ),
-                        child: Row(
-                          children: [
-                            CircleAvatar(
-                              radius: 18,
-                              backgroundColor:
-                                  pal.primary.withValues(alpha: 0.16),
-                              child: Text(
-                                u.fullName.isNotEmpty
-                                    ? u.fullName[0].toUpperCase()
-                                    : 'U',
-                                style: TextStyle(
-                                  color: pal.primary,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${u.fullName}${u.isAdmin ? ' (ADMIN)' : ''}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                        color: pal.textPrimary,
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 13),
-                                  ),
-                                  Text(
-                                    '${u.email} • ${u.city}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                        color: pal.textSecondary,
-                                        fontSize: 11),
-                                  ),
-                                  Text(
-                                    '${fmt.format(u.lastActiveAt.toLocal())} • ${u.isOjol ? tr.ojolModeTag : tr.generalModeTag}',
-                                    style: TextStyle(
-                                        color: pal.textSecondary,
-                                        fontSize: 10),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      )),
-                ],
-              );
-            },
+                      ),
+                    );
+                  }
+                  return const SizedBox.shrink();
+                }
+
+                return Column(
+                  children: [
+                    if (usersAsync.isRefreshing)
+                      LinearProgressIndicator(
+                        minHeight: 2,
+                        backgroundColor: pal.surfaceLight,
+                        valueColor: AlwaysStoppedAnimation<Color>(pal.primary),
+                      ),
+                    Expanded(
+                      child: TabBarView(
+                        children: [
+                          _AdminOverviewTab(
+                            users: users,
+                            isMaintenance: sysStatus?.isMaintenance ?? false,
+                            hasBanner:
+                                sysStatus != null &&
+                                (sysStatus.bannerTitle.trim().isNotEmpty ||
+                                    sysStatus.bannerMessage.trim().isNotEmpty),
+                          ),
+                          AdminUsersTab(users: users),
+                          const AdminControlTab(),
+                          const AdminSandboxTab(),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _statBox(AppPalette pal, String label, String val, Color color) {
+class _AdminOverviewTab extends ConsumerWidget {
+  final List<AdminUserModel> users;
+  final bool isMaintenance;
+  final bool hasBanner;
+
+  const _AdminOverviewTab({
+    required this.users,
+    required this.isMaintenance,
+    required this.hasBanner,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pal = context.colors;
+    final tr = ref.watch(appStringsProvider);
+
+    final totalUsers = users.length;
+    final proUsers = users.where((u) => u.isEffectivePro).length;
+    final active24h = users.where((u) => u.isActive24h).length;
+    final ojolUsers = users.where((u) => u.isOjol).length;
+    final proRate = totalUsers > 0
+        ? ((proUsers / totalUsers) * 100).toStringAsFixed(0)
+        : '0';
+
+    final versionCounts = <String, int>{};
+    for (final u in users) {
+      versionCounts[u.appVersion] = (versionCounts[u.appVersion] ?? 0) + 1;
+    }
+    final sortedVersions = versionCounts.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 40),
+      children: [
+        // Status Kesehatan Sistem
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: (isMaintenance ? pal.danger : pal.primary).withValues(
+              alpha: 0.12,
+            ),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: (isMaintenance ? pal.danger : pal.primary).withValues(
+                alpha: 0.45,
+              ),
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                isMaintenance
+                    ? LucideIcons.shieldAlert
+                    : LucideIcons.checkCircle2,
+                size: 17,
+                color: isMaintenance ? pal.danger : pal.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isMaintenance
+                      ? 'Server dalam MODE MAINTENANCE (Non-Admin terkunci)'
+                      : 'Server Online Normal${hasBanner ? ' • Banner Pengumuman Aktif' : ''}',
+                  style: TextStyle(
+                    color: pal.textPrimary,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // 2x2 KPI Cards
+        Row(
+          children: [
+            _statBox(
+              pal,
+              tr.totalUsersHeader,
+              '$totalUsers',
+              'Semua akun terdaftar',
+              pal.primary,
+            ),
+            const SizedBox(width: 10),
+            _statBox(
+              pal,
+              'USER PRO AKTIF',
+              '$proUsers',
+              '$proRate% konversi PRO',
+              const Color(0xFFFBBF24),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            _statBox(
+              pal,
+              'AKTIF 24 JAM',
+              '$active24h',
+              'Pengguna harian (DAU)',
+              pal.secondary,
+            ),
+            const SizedBox(width: 10),
+            _statBox(
+              pal,
+              tr.ojolPartnersHeader,
+              '$ojolUsers',
+              'Mode Ojol menyala',
+              pal.primary,
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+
+        // Peta Dunia ESRI GIS
+        UserWorldMapCard(users: users),
+        const SizedBox(height: 14),
+
+        // Distribusi Versi Aplikasi
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: pal.surface,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: pal.border),
+            boxShadow: pal.cardShadow,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(LucideIcons.smartphone, size: 15, color: pal.primary),
+                  const SizedBox(width: 6),
+                  Text(
+                    'DISTRIBUSI VERSI APLIKASI',
+                    style: TextStyle(
+                      color: pal.textSecondary,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.9,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              ...sortedVersions.map((entry) {
+                final ratio = totalUsers > 0
+                    ? (entry.value / totalUsers).clamp(0.0, 1.0)
+                    : 0.0;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'v${entry.key}',
+                            style: TextStyle(
+                              color: pal.textPrimary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            '${entry.value} user (${(ratio * 100).toStringAsFixed(0)}%)',
+                            style: TextStyle(
+                              color: pal.primary,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: ratio,
+                          minHeight: 4,
+                          backgroundColor: pal.surfaceLight,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            pal.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _statBox(
+    AppPalette pal,
+    String label,
+    String val,
+    String sub,
+    Color color,
+  ) {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.all(14),
@@ -523,15 +370,33 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label,
-                style: TextStyle(
-                    color: pal.textSecondary,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700)),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: pal.textSecondary,
+                fontSize: 9.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.5,
+              ),
+            ),
             const SizedBox(height: 4),
-            Text(val,
-                style: TextStyle(
-                    color: color, fontSize: 22, fontWeight: FontWeight.w900)),
+            Text(
+              val,
+              style: TextStyle(
+                color: color,
+                fontSize: 22,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              sub,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: pal.textSecondary, fontSize: 10),
+            ),
           ],
         ),
       ),

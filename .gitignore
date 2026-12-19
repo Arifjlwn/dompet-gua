@@ -50,3 +50,10 @@ app.*.map.json
 android/key.properties
 *.jks
 *.keystore
+
+# Android Release Signing
+android/key.properties
+*.jks
+*.keystore
+
+*.hprof

@@ -1,12 +1,9 @@
-import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../transactions/providers/transaction_provider.dart';
-import '../../wallets/models/wallet_model.dart';
-import '../../wallets/providers/wallet_provider.dart';
+
 import '../models/nfc_card_models.dart';
+import '../repositories/nfc_terminal_repository.dart';
 import '../services/nfc_card_reader_service.dart';
+import '../services/nfc_wallet_sync_service.dart';
 
 class NfcState {
   final List<NfcCardInfo> cards;
@@ -18,6 +15,7 @@ class NfcState {
   final String? feedbackMessage;
   final String? lastDebugLog;
   final Map<String, String> terminalAliases;
+  final Map<String, String> cardWalletMap;
 
   const NfcState({
     this.cards = const [],
@@ -29,6 +27,7 @@ class NfcState {
     this.feedbackMessage,
     this.lastDebugLog,
     this.terminalAliases = const {},
+    this.cardWalletMap = const {},
   });
 
   NfcCardInfo? get activeCard =>
@@ -45,6 +44,7 @@ class NfcState {
     bool clearFeedback = false,
     String? lastDebugLog,
     Map<String, String>? terminalAliases,
+    Map<String, String>? cardWalletMap,
   }) {
     return NfcState(
       cards: cards ?? this.cards,
@@ -53,22 +53,23 @@ class NfcState {
       hideBalance: hideBalance ?? this.hideBalance,
       deepDumpMode: deepDumpMode ?? this.deepDumpMode,
       customApduInput: customApduInput ?? this.customApduInput,
-      feedbackMessage:
-          clearFeedback ? null : (feedbackMessage ?? this.feedbackMessage),
+      feedbackMessage: clearFeedback
+          ? null
+          : (feedbackMessage ?? this.feedbackMessage),
       lastDebugLog: lastDebugLog ?? this.lastDebugLog,
       terminalAliases: terminalAliases ?? this.terminalAliases,
+      cardWalletMap: cardWalletMap ?? this.cardWalletMap,
     );
   }
 }
 
 class NfcNotifier extends StateNotifier<NfcState> {
-  static const String _kLocalCardsKey = 'dg_nfc_saved_cards_v1';
-  static const String _kLocalAliasesKey = 'dg_nfc_terminal_aliases_v1';
-
   final NfcCardReaderService _reader;
-  final Ref _ref;
+  final NfcTerminalRepository _terminalRepo;
+  final NfcWalletSyncService _walletSync;
 
-  NfcNotifier(this._reader, this._ref) : super(const NfcState()) {
+  NfcNotifier(this._reader, this._terminalRepo, this._walletSync)
+    : super(const NfcState()) {
     _bootstrapLocalAndCloud();
   }
 
@@ -81,118 +82,57 @@ class NfcNotifier extends StateNotifier<NfcState> {
   }
 
   Future<void> _bootstrapLocalAndCloud() async {
-    await _loadLocalCache();
+    final cached = await _terminalRepo.loadLocalCache();
+    if (mounted) {
+      state = state.copyWith(
+        terminalAliases: {...cached.aliases, ...state.terminalAliases},
+        cardWalletMap: {...cached.cardWalletMap, ...state.cardWalletMap},
+        cards: cached.cards.isNotEmpty ? cached.cards : state.cards,
+      );
+    }
     await _loadTerminalDirectory();
   }
 
-  Future<void> _loadLocalCache() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final rawAliases = prefs.getString(_kLocalAliasesKey);
-      final localAliases = <String, String>{};
-      if (rawAliases != null && rawAliases.isNotEmpty) {
-        final decoded = jsonDecode(rawAliases);
-        if (decoded is Map) {
-          decoded.forEach((k, v) {
-            if (k != null && v != null) {
-              localAliases[k.toString()] = v.toString();
-            }
-          });
-        }
-      }
-
-      final rawCards = prefs.getString(_kLocalCardsKey);
-      final localCards = <NfcCardInfo>[];
-      if (rawCards != null && rawCards.isNotEmpty) {
-        final decoded = jsonDecode(rawCards);
-        if (decoded is List) {
-          for (final item in decoded) {
-            if (item is Map) {
-              final card =
-                  NfcCardInfo.fromJson(Map<String, dynamic>.from(item));
-              if (card.cardNumber.isNotEmpty) {
-                localCards.add(
-                  card.copyWith(
-                    chipTransactions:
-                        _applyAliasesWith(card.chipTransactions, localAliases),
-                    savedTransactions:
-                        _applyAliasesWith(card.savedTransactions, localAliases),
-                  ),
-                );
-              }
-            }
-          }
-        }
-      }
-
-      if (!mounted) return;
-      state = state.copyWith(
-        terminalAliases: {...localAliases, ...state.terminalAliases},
-        cards: localCards.isNotEmpty ? localCards : state.cards,
-      );
-    } catch (_) {}
+  Future<void> _bindCardToWallet(String cardNumber, String walletId) async {
+    final key = NfcTerminalRepository.normalizeCardKey(cardNumber);
+    if (key.isEmpty || state.cardWalletMap[key] == walletId) return;
+    final nextMap = {...state.cardWalletMap, key: walletId};
+    if (mounted) {
+      state = state.copyWith(cardWalletMap: nextMap);
+    }
+    await _terminalRepo.persistLocalCache(cardWalletMap: nextMap);
   }
 
-  Future<void> _persistLocalCache({
-    List<NfcCardInfo>? cards,
-    Map<String, String>? aliases,
-  }) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      if (cards != null) {
-        await prefs.setString(
-          _kLocalCardsKey,
-          jsonEncode(cards.map((c) => c.toJson()).toList()),
-        );
-      }
-      if (aliases != null) {
-        await prefs.setString(_kLocalAliasesKey, jsonEncode(aliases));
-      }
-    } catch (_) {}
-  }
+  Future<void> refreshTerminalDirectory() =>
+      _loadTerminalDirectory(replaceLocal: true);
 
-  Future<void> _loadTerminalDirectory() async {
-    try {
-      final rows = await Supabase.instance.client
-          .from('nfc_terminals')
-          .select('terminal_id, label');
-      final loaded = <String, String>{};
-      for (final row in rows) {
-        final id = (row['terminal_id'] as String?)?.trim();
-        final label = (row['label'] as String?)?.trim();
-        if (id != null && id.isNotEmpty && label != null && label.isNotEmpty) {
-          loaded[id] = label;
-        }
-      }
-      if (loaded.isNotEmpty && mounted) {
-        final merged = {...loaded, ...state.terminalAliases};
-        final refreshedCards = state.cards
-            .map((c) => c.copyWith(
-                  chipTransactions:
-                      _applyAliasesWith(c.chipTransactions, merged),
-                  savedTransactions:
-                      _applyAliasesWith(c.savedTransactions, merged),
-                ))
-            .toList();
-        state = state.copyWith(terminalAliases: merged, cards: refreshedCards);
-        await _persistLocalCache(cards: refreshedCards, aliases: merged);
-      }
-    } catch (_) {}
-  }
+  Future<void> _loadTerminalDirectory({bool replaceLocal = false}) async {
+    final loaded = await _terminalRepo.fetchRemoteDirectory();
+    if (loaded == null || !mounted) return;
+    if (!replaceLocal && loaded.isEmpty) return;
 
-  Future<void> _saveTerminalAliasRemote(
-    String terminalId,
-    String label,
-    String category,
-  ) async {
-    try {
-      await Supabase.instance.client.from('nfc_terminals').upsert({
-        'terminal_id': terminalId,
-        'label': label,
-        'category': category,
-        'updated_at': DateTime.now().toIso8601String(),
-      });
-    } catch (_) {}
+    final merged = replaceLocal
+        ? loaded
+        : {...state.terminalAliases, ...loaded};
+    final refreshedCards = state.cards
+        .map(
+          (c) => c.copyWith(
+            chipTransactions: _terminalRepo.applyAliases(
+              c.chipTransactions,
+              merged,
+            ),
+            savedTransactions: _terminalRepo.applyAliases(
+              c.savedTransactions,
+              merged,
+            ),
+          ),
+        )
+        .toList();
+    state = state.copyWith(terminalAliases: merged, cards: refreshedCards);
+    await _terminalRepo.persistLocalCache(
+      cards: refreshedCards,
+      aliases: merged,
+    );
   }
 
   Future<void> toggleScan() async {
@@ -221,9 +161,17 @@ class NfcNotifier extends StateNotifier<NfcState> {
         if (scanRes.card != null) {
           final scanned = scanRes.card!;
           await _loadTerminalDirectory();
-          final aliasedChip = _applyAliases(scanned.chipTransactions);
-          final syncSummary =
-              await _syncScannedCardToWallets(scanned, aliasedChip);
+          final aliasedChip = _terminalRepo.applyAliases(
+            scanned.chipTransactions,
+            state.terminalAliases,
+          );
+          final syncSummary = await _walletSync.syncScannedCardToWallets(
+            scanned: scanned,
+            chipTxs: aliasedChip,
+            cardWalletMap: state.cardWalletMap,
+            existingCards: state.cards,
+            onBindWallet: _bindCardToWallet,
+          );
           _upsertCard(
             scanned,
             overrideMessage: syncSummary,
@@ -244,8 +192,17 @@ class NfcNotifier extends StateNotifier<NfcState> {
   Future<void> syncActiveCardToWallet() async {
     final active = state.activeCard;
     if (active == null) return;
-    final aliasedChip = _applyAliases(active.chipTransactions);
-    final summary = await _syncScannedCardToWallets(active, aliasedChip);
+    final aliasedChip = _terminalRepo.applyAliases(
+      active.chipTransactions,
+      state.terminalAliases,
+    );
+    final summary = await _walletSync.syncScannedCardToWallets(
+      scanned: active,
+      chipTxs: aliasedChip,
+      cardWalletMap: state.cardWalletMap,
+      existingCards: state.cards,
+      onBindWallet: _bindCardToWallet,
+    );
     if (mounted) {
       state = state.copyWith(
         feedbackMessage: summary ?? 'Saldo ${active.titleLabel} sudah sinkron!',
@@ -258,218 +215,22 @@ class NfcNotifier extends StateNotifier<NfcState> {
     _upsertCard(simulated, debugLog: simulated.debugLog);
   }
 
-  bool _belongsToOtherProvider(String walletNameLower, EWalletCardProvider p) {
-    const providerKeywords = {
-      EWalletCardProvider.mandiriEmoney: ['mandiri', 'emoney', 'e-money'],
-      EWalletCardProvider.bcaFlazz: ['bca', 'flazz'],
-      EWalletCardProvider.bniTapCash: ['bni', 'tapcash', 'tap cash'],
-      EWalletCardProvider.briBrizzi: ['bri', 'brizzi'],
-      EWalletCardProvider.kmtKrl: ['kmt', 'krl', 'commuter'],
-      EWalletCardProvider.jakLingko: ['jaklingko', 'jak lingko'],
-    };
-
-    for (final entry in providerKeywords.entries) {
-      if (entry.key == p) continue;
-      if (entry.value.any((kw) => walletNameLower.contains(kw))) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  WalletModel? _findMatchingWallet(
-    List<WalletModel> allWallets,
-    NfcCardInfo scanned,
-  ) {
-    final nfcWallets =
-        allWallets.where((w) => w.walletType == 'nfc_card').toList();
-
-    final digits = scanned.cardNumber.replaceAll(RegExp(r'[^0-9]'), '');
-    final last4 =
-        digits.length >= 4 ? digits.substring(digits.length - 4) : '';
-    final providerLower = scanned.provider.displayName.toLowerCase();
-
-    for (final w in nfcWallets) {
-      final nameLower = w.name.toLowerCase();
-      if (last4.isNotEmpty && nameLower.contains(last4)) {
-        return w;
-      }
-    }
-    for (final w in nfcWallets) {
-      final nameLower = w.name.toLowerCase();
-      if (nameLower.contains(providerLower) ||
-          (scanned.provider == EWalletCardProvider.mandiriEmoney &&
-              (nameLower.contains('emoney') ||
-                  nameLower.contains('e-money'))) ||
-          (scanned.provider == EWalletCardProvider.bcaFlazz &&
-              nameLower.contains('flazz')) ||
-          (scanned.provider == EWalletCardProvider.bniTapCash &&
-              nameLower.contains('tapcash')) ||
-          (scanned.provider == EWalletCardProvider.briBrizzi &&
-              nameLower.contains('brizzi')) ||
-          (scanned.provider == EWalletCardProvider.kmtKrl &&
-              nameLower.contains('kmt')) ||
-          (scanned.provider == EWalletCardProvider.jakLingko &&
-              nameLower.contains('jaklingko'))) {
-        return w;
-      }
-    }
-    if (nfcWallets.length == 1 &&
-        !_belongsToOtherProvider(
-            nfcWallets.first.name.toLowerCase(), scanned.provider)) {
-      return nfcWallets.first;
-    }
-    return null;
-  }
-
-  Future<String?> _syncScannedCardToWallets(
-    NfcCardInfo scanned,
-    List<NfcTransactionItem> chipTxs,
-  ) async {
-    try {
-      final allWallets = _ref.read(walletsProvider).valueOrNull ?? [];
-      final digits = scanned.cardNumber.replaceAll(RegExp(r'[^0-9]'), '');
-      final last4 =
-          digits.length >= 4 ? digits.substring(digits.length - 4) : '';
-      final matched = _findMatchingWallet(allWallets, scanned);
-
-      if (matched == null) {
-        final cardLabel = last4.isNotEmpty
-            ? '${scanned.provider.displayName} ($last4)'
-            : scanned.provider.displayName;
-        await _ref.read(walletsProvider.notifier).addWallet(
-              name: cardLabel,
-              type: 'nfc_card',
-              balance: scanned.balance,
-            );
-        return 'Kartu baru "$cardLabel" otomatis ditambahkan ke dompet!';
-      }
-
-      final oldBalance = matched.balance;
-      final delta = scanned.balance - oldBalance;
-
-      if (delta != 0) {
-        await _ref
-            .read(walletsProvider.notifier)
-            .adjustBalance(matched.id, scanned.balance);
-      }
-
-      final existingTxs = _ref.read(transactionsProvider).valueOrNull ?? [];
-      final walletTxs =
-          existingTxs.where((t) => t.walletId == matched.id).toList();
-      int syncedCount = 0;
-
-      if (delta != 0 && chipTxs.isNotEmpty) {
-        final toRecord = <NfcTransactionItem>[];
-        int walkBalance = scanned.balance;
-        bool reachedOldBalance = false;
-
-        for (final tx in chipTxs) {
-          if (tx.balanceAfter != walkBalance && toRecord.isNotEmpty) break;
-          toRecord.add(tx);
-          walkBalance = tx.balanceAfter - tx.amount;
-          if (walkBalance == oldBalance) {
-            reachedOldBalance = true;
-            break;
-          }
-        }
-
-        final candidates =
-            reachedOldBalance ? toRecord.reversed.toList() : [chipTxs.first];
-        for (final tx in candidates) {
-          final absAmt = tx.amount.abs();
-          final txUtc = tx.timestamp.toUtc();
-          final alreadyExists = walletTxs.any((row) {
-            return row.amount == absAmt &&
-                row.createdAt.toUtc().difference(txUtc).inSeconds.abs() <= 90;
-          });
-
-          if (!alreadyExists) {
-            await _ref.read(transactionsProvider.notifier).addTransaction(
-                  walletId: matched.id,
-                  currentWalletBalance: scanned.balance,
-                  type: tx.amount > 0 ? 'income' : 'expense',
-                  amount: absAmt,
-                  note: _formatSyncedNote(tx),
-                  createdAt: txUtc,
-                );
-            await _ref
-                .read(walletsProvider.notifier)
-                .adjustBalance(matched.id, scanned.balance);
-            syncedCount++;
-          }
-        }
-      } else if (delta != 0 && chipTxs.isEmpty) {
-        await _ref.read(transactionsProvider.notifier).addTransaction(
-              walletId: matched.id,
-              currentWalletBalance: scanned.balance,
-              type: delta > 0 ? 'income' : 'expense',
-              amount: delta.abs(),
-              note: delta > 0
-                  ? '[Top Up NFC] ${matched.name}'
-                  : '[NFC] Pengeluaran ${matched.name}',
-            );
-        await _ref
-            .read(walletsProvider.notifier)
-            .adjustBalance(matched.id, scanned.balance);
-        syncedCount = 1;
-      }
-
-      if (syncedCount > 0) {
-        return 'Tersinkron ke ${matched.name} (+$syncedCount mutasi dicatat)!';
-      }
-      if (delta != 0) {
-        return 'Saldo ${matched.name} diperbarui di dompet utama!';
-      }
-      return 'Saldo ${matched.name} sudah sinkron!';
-    } catch (_) {
-      return null;
-    }
-  }
-
-  String _formatSyncedNote(NfcTransactionItem tx) {
-    final loc = (tx.location ?? '').trim();
-    if (tx.amount > 0) {
-      return '[Top Up NFC] ${loc.isNotEmpty ? loc : tx.title}';
-    }
-    if (tx.title == 'Jalan tol' ||
-        loc.toLowerCase().contains('tol') ||
-        loc.toLowerCase().contains('parkir')) {
-      return '[Tol & Parkir] ${loc.isNotEmpty ? loc : 'Jalan tol'}';
-    }
-    if (tx.title == 'Transportasi' ||
-        loc.toLowerCase().contains('transjakarta') ||
-        loc.toLowerCase().contains('krl') ||
-        loc.toLowerCase().contains('stasiun')) {
-      return '[Transportasi] ${loc.isNotEmpty ? loc : 'Transportasi'}';
-    }
-    return '[NFC] ${loc.isNotEmpty ? loc : 'Pembayaran'}';
-  }
-
-  List<NfcTransactionItem> _applyAliases(List<NfcTransactionItem> list) =>
-      _applyAliasesWith(list, state.terminalAliases);
-
-  List<NfcTransactionItem> _applyAliasesWith(
-    List<NfcTransactionItem> list,
-    Map<String, String> aliases,
-  ) {
-    if (aliases.isEmpty) return list;
-    return list.map((tx) {
-      if (tx.terminalId != null && aliases.containsKey(tx.terminalId)) {
-        return tx.copyWith(location: aliases[tx.terminalId]);
-      }
-      return tx;
-    }).toList();
-  }
-
   void _upsertCard(
     NfcCardInfo incoming, {
     String? overrideMessage,
     String? debugLog,
   }) {
-    final aliasedChip = _applyAliases(incoming.chipTransactions);
-    final existingIdx =
-        state.cards.indexWhere((c) => c.cardNumber == incoming.cardNumber);
+    final aliasedChip = _terminalRepo.applyAliases(
+      incoming.chipTransactions,
+      state.terminalAliases,
+    );
+    final incomingKey = NfcTerminalRepository.normalizeCardKey(
+      incoming.cardNumber,
+    );
+    final existingIdx = state.cards.indexWhere(
+      (c) =>
+          NfcTerminalRepository.normalizeCardKey(c.cardNumber) == incomingKey,
+    );
     final updatedList = [...state.cards];
 
     if (existingIdx == -1) {
@@ -484,11 +245,12 @@ class NfcNotifier extends StateNotifier<NfcState> {
         cards: updatedList,
         selectedIndex: 0,
         isScanning: false,
-        feedbackMessage: overrideMessage ??
+        feedbackMessage:
+            overrideMessage ??
             '${incoming.provider.displayName} berhasil dipindai!',
         lastDebugLog: debugLog ?? incoming.debugLog,
       );
-      _persistLocalCache(cards: updatedList);
+      _terminalRepo.persistLocalCache(cards: updatedList);
       return;
     }
 
@@ -512,8 +274,9 @@ class NfcNotifier extends StateNotifier<NfcState> {
 
     updatedList[existingIdx] = incoming.copyWith(
       customLabel: oldCard.customLabel,
-      chipTransactions:
-          aliasedChip.isNotEmpty ? aliasedChip : oldCard.chipTransactions,
+      chipTransactions: aliasedChip.isNotEmpty
+          ? aliasedChip
+          : oldCard.chipTransactions,
       savedTransactions: mergedSaved,
       debugLog: debugLog ?? incoming.debugLog ?? oldCard.debugLog,
     );
@@ -522,11 +285,12 @@ class NfcNotifier extends StateNotifier<NfcState> {
       cards: updatedList,
       selectedIndex: existingIdx,
       isScanning: false,
-      feedbackMessage: overrideMessage ??
+      feedbackMessage:
+          overrideMessage ??
           'Saldo ${updatedList[existingIdx].titleLabel} diperbarui!',
       lastDebugLog: debugLog ?? incoming.debugLog,
     );
-    _persistLocalCache(cards: updatedList);
+    _terminalRepo.persistLocalCache(cards: updatedList);
   }
 
   void selectCard(int index) {
@@ -538,60 +302,15 @@ class NfcNotifier extends StateNotifier<NfcState> {
   }
 
   void renameCard(String cardNumber, String newLabel) {
+    final targetKey = NfcTerminalRepository.normalizeCardKey(cardNumber);
     final updated = state.cards.map((c) {
-      if (c.cardNumber == cardNumber) {
+      if (NfcTerminalRepository.normalizeCardKey(c.cardNumber) == targetKey) {
         return c.copyWith(customLabel: newLabel);
       }
       return c;
     }).toList();
     state = state.copyWith(cards: updated);
-    _persistLocalCache(cards: updated);
-  }
-
-  Future<void> _propagateLocationToMainTransactions({
-    required NfcCardInfo card,
-    required List<NfcTransactionItem> affectedTxs,
-    required String newLocation,
-  }) async {
-    try {
-      final allWallets = _ref.read(walletsProvider).valueOrNull ?? [];
-      final matchedWallet = _findMatchingWallet(allWallets, card);
-      if (matchedWallet == null) return;
-
-      final allTxs = _ref.read(transactionsProvider).valueOrNull ?? [];
-      final walletTxs =
-          allTxs.where((t) => t.walletId == matchedWallet.id).toList();
-      if (walletTxs.isEmpty) return;
-
-      final walletMap = {for (final w in allWallets) w.id: w};
-      final txNotifier = _ref.read(transactionsProvider.notifier);
-
-      for (final nfcTx in affectedTxs) {
-        final absAmt = nfcTx.amount.abs();
-        final txUtc = nfcTx.timestamp.toUtc();
-        for (final row in walletTxs) {
-          final sameAmt = row.amount == absAmt;
-          final closeTime =
-              row.createdAt.toUtc().difference(txUtc).inSeconds.abs() <= 90;
-          if (sameAmt && closeTime) {
-            final updatedNote = _formatSyncedNote(
-              nfcTx.copyWith(location: newLocation),
-            );
-            if (row.note != updatedNote) {
-              await txNotifier.updateTransaction(
-                oldTx: row,
-                newWalletId: row.walletId,
-                newType: row.type,
-                newAmount: row.amount,
-                newNote: updatedNote,
-                newCreatedAt: row.createdAt,
-                walletMap: walletMap,
-              );
-            }
-          }
-        }
-      }
-    } catch (_) {}
+    _terminalRepo.persistLocalCache(cards: updated);
   }
 
   Future<void> updateTransactionDetails({
@@ -600,6 +319,7 @@ class NfcNotifier extends StateNotifier<NfcState> {
     String? location,
     String? note,
   }) async {
+    final targetKey = NfcTerminalRepository.normalizeCardKey(cardNumber);
     final nextAliases = Map<String, String>.from(state.terminalAliases);
     String? targetTerminalId;
     String targetCategory = 'Pembayaran';
@@ -608,7 +328,9 @@ class NfcNotifier extends StateNotifier<NfcState> {
 
     final updatedCards = state.cards.map((card) {
       NfcTransactionItem patchTx(NfcTransactionItem tx) {
-        if (card.cardNumber == cardNumber && tx.id == txId) {
+        if (NfcTerminalRepository.normalizeCardKey(card.cardNumber) ==
+                targetKey &&
+            tx.id == txId) {
           targetCard = card;
           if (location != null && tx.terminalId != null) {
             targetTerminalId = tx.terminalId;
@@ -640,9 +362,11 @@ class NfcNotifier extends StateNotifier<NfcState> {
           return t;
         }).toList();
         saved = saved
-            .map((t) => t.terminalId == targetTerminalId
-                ? t.copyWith(location: location)
-                : t)
+            .map(
+              (t) => t.terminalId == targetTerminalId
+                  ? t.copyWith(location: location)
+                  : t,
+            )
             .toList();
       }
 
@@ -650,23 +374,28 @@ class NfcNotifier extends StateNotifier<NfcState> {
     }).toList();
 
     state = state.copyWith(cards: updatedCards, terminalAliases: nextAliases);
-    await _persistLocalCache(cards: updatedCards, aliases: nextAliases);
+    await _terminalRepo.persistLocalCache(
+      cards: updatedCards,
+      aliases: nextAliases,
+    );
 
     if (location != null && location.trim().isNotEmpty && targetCard != null) {
-      await _propagateLocationToMainTransactions(
+      await _walletSync.propagateLocationToMainTransactions(
         card: targetCard!,
         affectedTxs: affectedTxs,
         newLocation: location.trim(),
+        cardWalletMap: state.cardWalletMap,
+        existingCards: updatedCards,
       );
     }
 
     if (targetTerminalId != null &&
         location != null &&
         location.trim().isNotEmpty) {
-      await _saveTerminalAliasRemote(
-        targetTerminalId!,
-        location.trim(),
-        targetCategory,
+      await _terminalRepo.saveAliasRemote(
+        terminalId: targetTerminalId!,
+        label: location.trim(),
+        category: targetCategory,
       );
     }
   }
@@ -682,6 +411,18 @@ final nfcCardReaderServiceProvider = Provider<NfcCardReaderService>(
   (ref) => NfcCardReaderService(),
 );
 
+final nfcTerminalRepositoryProvider = Provider<NfcTerminalRepository>(
+  (ref) => NfcTerminalRepository(),
+);
+
+final nfcWalletSyncServiceProvider = Provider<NfcWalletSyncService>(
+  (ref) => NfcWalletSyncService(ref),
+);
+
 final nfcProvider = StateNotifierProvider<NfcNotifier, NfcState>(
-  (ref) => NfcNotifier(ref.watch(nfcCardReaderServiceProvider), ref),
+  (ref) => NfcNotifier(
+    ref.watch(nfcCardReaderServiceProvider),
+    ref.watch(nfcTerminalRepositoryProvider),
+    ref.watch(nfcWalletSyncServiceProvider),
+  ),
 );

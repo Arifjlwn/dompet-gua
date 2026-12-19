@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../services/device_session_service.dart';
 import '../services/offline_sync_service.dart';
 import '../utils/currency_formatter.dart';
@@ -17,6 +18,8 @@ class UserPrefsState {
   final String languageCode; // 'id' | 'en'
   final String currencyCode; // 'IDR' | 'USD' | 'SGD' | 'MYR'
   final String planTier; // 'free' | 'pro'
+  final DateTime? proExpiresAt;
+  final bool simulateFreePreview;
   final String themeMode; // 'dark' | 'light' | 'system'
   final String? kickedByDeviceName;
 
@@ -31,11 +34,20 @@ class UserPrefsState {
     this.languageCode = 'id',
     this.currencyCode = 'IDR',
     this.planTier = 'pro',
+    this.proExpiresAt,
+    this.simulateFreePreview = false,
     this.themeMode = 'dark',
     this.kickedByDeviceName,
   });
 
-  bool get isPro => planTier == 'pro' || isAdmin;
+  bool get isSubscriptionExpired =>
+      proExpiresAt != null && proExpiresAt!.isBefore(DateTime.now().toUtc());
+
+  bool get isPro {
+    if (simulateFreePreview) return false;
+    if (isAdmin) return true;
+    return planTier == 'pro' && !isSubscriptionExpired;
+  }
 
   /// Aktif hanya jika menu Ojol menyala DAN pengguna memilih mode Full-Time Ojol (tanpa gaji tetap).
   bool get effectiveFullTimeOjol => isOjolEnabled && isFullTimeOjol;
@@ -62,6 +74,9 @@ class UserPrefsState {
     String? languageCode,
     String? currencyCode,
     String? planTier,
+    DateTime? proExpiresAt,
+    bool clearProExpires = false,
+    bool? simulateFreePreview,
     String? themeMode,
     String? kickedByDeviceName,
     bool clearKicked = false,
@@ -77,6 +92,10 @@ class UserPrefsState {
       languageCode: languageCode ?? this.languageCode,
       currencyCode: currencyCode ?? this.currencyCode,
       planTier: planTier ?? this.planTier,
+      proExpiresAt: clearProExpires
+          ? null
+          : (proExpiresAt ?? this.proExpiresAt),
+      simulateFreePreview: simulateFreePreview ?? this.simulateFreePreview,
       themeMode: themeMode ?? this.themeMode,
       kickedByDeviceName: clearKicked
           ? null
@@ -292,6 +311,11 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
     await syncCloudProfile(forceOverwriteRemote: true);
   }
 
+  void setSimulateFreePreview(bool enabled) {
+    if (!state.isAdmin) return;
+    if (mounted) state = state.copyWith(simulateFreePreview: enabled);
+  }
+
   Future<void> syncCloudProfile({
     bool forceOverwriteRemote = false,
     bool claimDevice = false,
@@ -337,6 +361,9 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
         final cloudCurr =
             (existing?['currency'] as String?) ?? state.currencyCode;
         final cloudPlan = (existing?['plan_tier'] as String?) ?? 'pro';
+        final cloudExpires = DateTime.tryParse(
+          (existing?['pro_expires_at'] as String?) ?? '',
+        );
         CurrencyFormatter.currencyCode = cloudCurr;
 
         await prefs.setBool(_kSetup, true);
@@ -354,8 +381,9 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
         if (pendingClaim || remoteDeviceId.isEmpty) {
           updateMap['active_device_id'] = myDeviceId;
           updateMap['active_device_name'] = myDeviceLabel;
-          updateMap['device_updated_at'] =
-              DateTime.now().toUtc().toIso8601String();
+          updateMap['device_updated_at'] = DateTime.now()
+              .toUtc()
+              .toIso8601String();
         }
         await client
             .from('user_profiles')
@@ -372,6 +400,8 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
             languageCode: cloudLang,
             currencyCode: cloudCurr,
             planTier: cloudPlan,
+            proExpiresAt: cloudExpires,
+            clearProExpires: cloudExpires == null,
             clearKicked: true,
           );
         }
@@ -400,8 +430,9 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
         return;
       }
 
-      final resolvedName =
-          state.fullName.isNotEmpty ? state.fullName : cloudName;
+      final resolvedName = state.fullName.isNotEmpty
+          ? state.fullName
+          : cloudName;
       final tzName = DateTime.now().timeZoneName;
       final cityGuess = tzName.contains('WITA')
           ? 'Makassar / Bali'
@@ -462,5 +493,5 @@ class UserPrefsNotifier extends StateNotifier<UserPrefsState> {
 
 final userPrefsProvider =
     StateNotifierProvider<UserPrefsNotifier, UserPrefsState>(
-  (_) => UserPrefsNotifier(),
-);
+      (_) => UserPrefsNotifier(),
+    );
