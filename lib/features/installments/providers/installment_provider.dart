@@ -208,9 +208,11 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
     required ScheduleList schedules,
     WalletModel? sourceWallet,
     WalletModel? restoreCreditWallet,
+    int adminFee = 0,
   }) async {
     if (schedules.isEmpty) return;
-    final totalAmount = schedules.fold<int>(0, (s, e) => s + e.amountDue);
+    final totalBill = schedules.fold<int>(0, (s, e) => s + e.amountDue);
+    final safeFee = adminFee < 0 ? 0 : adminFee;
     final repo = ref.read(installmentRepositoryProvider);
 
     for (final item in schedules) {
@@ -218,27 +220,55 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
     }
 
     if (sourceWallet != null) {
+      final wallets = ref.read(walletsProvider).valueOrNull ?? [];
+      final latestSource =
+          wallets.where((w) => w.id == sourceWallet.id).firstOrNull ??
+          sourceWallet;
+      final baseNote = schedules.length == 1
+          ? 'Cicilan ${schedules.first.contractTitle} (${schedules.first.installmentNo}/${schedules.first.totalTenor})'
+          : 'Tagihan $providerTitle (${schedules.length} cicilan gabungan)';
+
       await ref
           .read(transactionsProvider.notifier)
           .addTransaction(
-            walletId: sourceWallet.id,
-            currentWalletBalance: sourceWallet.balance,
+            walletId: latestSource.id,
+            currentWalletBalance: latestSource.balance,
             type: 'expense',
-            amount: totalAmount,
-            note: schedules.length == 1
-                ? 'Cicilan ${schedules.first.contractTitle} (${schedules.first.installmentNo}/${schedules.first.totalTenor})'
-                : 'Tagihan $providerTitle (${schedules.length} cicilan gabungan)',
+            amount: totalBill,
+            note: baseNote,
           );
+
+      // Biaya admin dicatat terpisah agar limit PayLater tetap murni & admin kebaca di kategori Analisa.
+      if (safeFee > 0) {
+        final balanceAfterBill = latestSource.balance - totalBill;
+        await ref
+            .read(transactionsProvider.notifier)
+            .addTransaction(
+              walletId: latestSource.id,
+              currentWalletBalance: balanceAfterBill,
+              type: 'expense',
+              amount: safeFee,
+              note: '[Biaya Admin] $baseNote',
+              overrideNextBalance: (balanceAfterBill - safeFee).clamp(
+                0,
+                _maxSafeMoney,
+              ),
+            );
+      }
     }
 
     if (restoreCreditWallet != null) {
-      final maxLim = restoreCreditWallet.creditLimit;
+      final wallets = ref.read(walletsProvider).valueOrNull ?? [];
+      final latestCredit =
+          wallets.where((w) => w.id == restoreCreditWallet.id).firstOrNull ??
+          restoreCreditWallet;
+      final maxLim = latestCredit.creditLimit;
       final nextLimit = maxLim > 0
-          ? (restoreCreditWallet.balance + totalAmount).clamp(0, maxLim)
-          : (restoreCreditWallet.balance + totalAmount).clamp(0, _maxSafeMoney);
+          ? (latestCredit.balance + totalBill).clamp(0, maxLim)
+          : (latestCredit.balance + totalBill).clamp(0, _maxSafeMoney);
       await ref
           .read(walletsProvider.notifier)
-          .adjustBalance(restoreCreditWallet.id, nextLimit);
+          .adjustBalance(latestCredit.id, nextLimit);
     }
 
     final updated = await repo.readCachedSchedules();

@@ -1,11 +1,13 @@
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/card_brand_theme.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/thousands_formatter.dart';
 import '../../../../core/widgets/app_dropdown_field.dart';
 import '../../../../core/widgets/smooth_motion.dart';
 import '../../../wallets/models/wallet_model.dart';
@@ -41,6 +43,9 @@ class _PayBatchSheet extends ConsumerStatefulWidget {
 }
 
 class _PayBatchSheetState extends ConsumerState<_PayBatchSheet> {
+  static const _quickFees = [0, 1000, 2500, 5000, 6500];
+
+  final _adminFeeCtrl = TextEditingController();
   String? _selectedWalletId;
   String? _selectedCreditId;
   bool _deductWallet = true;
@@ -48,6 +53,24 @@ class _PayBatchSheetState extends ConsumerState<_PayBatchSheet> {
   bool _initialized = false;
   bool _processing = false;
   String? _errorMsg;
+
+  @override
+  void dispose() {
+    _adminFeeCtrl.dispose();
+    super.dispose();
+  }
+
+  void _setAdminFee(int amount) {
+    HapticFeedback.selectionClick();
+    final formatted = amount > 0
+        ? ThousandsSeparatorFormatter.formatNumber(amount)
+        : '';
+    _adminFeeCtrl.value = TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: formatted.length),
+    );
+    setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -83,22 +106,29 @@ class _PayBatchSheetState extends ConsumerState<_PayBatchSheet> {
           ? enoughWallet.first.id
           : (cashWallets.isNotEmpty ? cashWallets.first.id : null);
       _deductWallet = cashWallets.isNotEmpty;
-      _selectedCreditId = matchedCredit?.id ??
+      _selectedCreditId =
+          matchedCredit?.id ??
           (creditWallets.isNotEmpty ? creditWallets.first.id : null);
       _restoreLimit = isCreditLocked;
     }
 
     final selectedWallet = (_deductWallet && _selectedWalletId != null)
-        ? cashWallets.firstWhere((w) => w.id == _selectedWalletId)
+        ? cashWallets.where((w) => w.id == _selectedWalletId).firstOrNull
         : null;
     final targetCredit = (_restoreLimit && _selectedCreditId != null)
-        ? creditWallets.firstWhere((w) => w.id == _selectedCreditId)
+        ? creditWallets.where((w) => w.id == _selectedCreditId).firstOrNull
         : null;
 
+    final adminFee = _deductWallet
+        ? ThousandsSeparatorFormatter.parseNumber(_adminFeeCtrl.text)
+        : 0;
+    final totalToPay = totalBill + adminFee;
+
     final isInsufficient =
-        selectedWallet != null && selectedWallet.balance < totalBill;
-    final remainingAfterPay =
-        selectedWallet != null ? selectedWallet.balance - totalBill : 0;
+        selectedWallet != null && selectedWallet.balance < totalToPay;
+    final remainingAfterPay = selectedWallet != null
+        ? selectedWallet.balance - totalToPay
+        : 0;
 
     final titleText = batch.items.length > 1
         ? '${tr.payConsolidatedTitle} ${batch.providerName}'
@@ -106,7 +136,12 @@ class _PayBatchSheetState extends ConsumerState<_PayBatchSheet> {
 
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          12,
+          20,
+          MediaQuery.of(context).viewInsets.bottom + 24,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -158,8 +193,7 @@ class _PayBatchSheetState extends ConsumerState<_PayBatchSheet> {
                 ),
                 IconButton(
                   visualDensity: VisualDensity.compact,
-                  onPressed:
-                      _processing ? null : () => Navigator.pop(context),
+                  onPressed: _processing ? null : () => Navigator.pop(context),
                   icon: Icon(
                     Icons.close_rounded,
                     color: pal.textSecondary,
@@ -191,13 +225,58 @@ class _PayBatchSheetState extends ConsumerState<_PayBatchSheet> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    CurrencyFormatter.format(totalBill),
+                    CurrencyFormatter.format(totalToPay),
                     style: TextStyle(
                       color: pal.primary,
                       fontSize: 24,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
+                  if (adminFee > 0) ...[
+                    const SizedBox(height: 6),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          tr.isEn ? 'Installment Bill' : 'Tagihan Pokok',
+                          style: TextStyle(
+                            color: pal.textSecondary,
+                            fontSize: 11,
+                          ),
+                        ),
+                        Text(
+                          CurrencyFormatter.format(totalBill),
+                          style: TextStyle(
+                            color: pal.textPrimary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          tr.isEn ? 'Admin / Service Fee' : 'Biaya Admin',
+                          style: TextStyle(
+                            color: pal.warning,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          '+ ${CurrencyFormatter.format(adminFee)}',
+                          style: TextStyle(
+                            color: pal.warning,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   if (batch.items.length > 1) ...[
                     Divider(color: pal.border, height: 18),
                     ...batch.items.map(
@@ -237,8 +316,10 @@ class _PayBatchSheetState extends ConsumerState<_PayBatchSheet> {
             if (cashWallets.isNotEmpty) ...[
               const SizedBox(height: 12),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: pal.surfaceLight,
                   borderRadius: BorderRadius.circular(14),
@@ -269,7 +350,7 @@ class _PayBatchSheetState extends ConsumerState<_PayBatchSheet> {
                 const SizedBox(height: 10),
                 AppDropdownField<String>(
                   label: tr.fundingSourceLabel,
-                  value: _selectedWalletId,
+                  value: selectedWallet?.id,
                   options: cashWallets
                       .map(
                         (w) => AppDropdownOption<String>(
@@ -288,38 +369,123 @@ class _PayBatchSheetState extends ConsumerState<_PayBatchSheet> {
                       .toList(),
                   onChanged: (v) => setState(() => _selectedWalletId = v),
                 ),
-                const SizedBox(height: 8),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: (isInsufficient ? pal.danger : pal.secondary)
-                        .withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: isInsufficient
-                          ? pal.danger
-                          : pal.secondary.withValues(alpha: 0.5),
-                    ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _adminFeeCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    ThousandsSeparatorFormatter(),
+                  ],
+                  onChanged: (_) => setState(() {}),
+                  style: TextStyle(
+                    color: pal.textPrimary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
                   ),
-                  child: Text(
-                    isInsufficient
-                        ? '${tr.insufficientBalanceMsg} (${CurrencyFormatter.format(selectedWallet.balance)})'
-                        : '${tr.remainingAfterPayMsg}: ${CurrencyFormatter.format(remainingAfterPay)}',
-                    style: TextStyle(
-                      color: isInsufficient ? pal.danger : pal.textSecondary,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
+                  decoration: InputDecoration(
+                    labelText: tr.isEn
+                        ? 'Payment Admin Fee (Optional)'
+                        : 'Biaya Admin Bayar (Opsional)',
+                    hintText: tr.isEn
+                        ? '0 (logged separately as Admin Fee)'
+                        : '0 (dicatat terpisah sbg Biaya Admin)',
+                    hintStyle: TextStyle(
+                      color: pal.textSecondary.withValues(alpha: 0.55),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    prefixText: CurrencyFormatter.symbol,
+                    prefixStyle: TextStyle(
+                      color: pal.warning,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 14,
                     ),
                   ),
                 ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: _quickFees.map((fee) {
+                    final active = adminFee == fee;
+                    final label = fee == 0
+                        ? 'Rp 0'
+                        : fee == 2500
+                        ? '2,5rb'
+                        : fee == 6500
+                        ? '6,5rb'
+                        : '${fee ~/ 1000}rb';
+                    return InkWell(
+                      onTap: () => _setAdminFee(fee),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: active
+                              ? (fee == 0 ? pal.primary : pal.warning)
+                                    .withValues(alpha: 0.18)
+                              : pal.surfaceLight,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: active
+                                ? (fee == 0 ? pal.primary : pal.warning)
+                                : pal.border,
+                          ),
+                        ),
+                        child: Text(
+                          label,
+                          style: TextStyle(
+                            color: active
+                                ? (fee == 0 ? pal.primary : pal.warning)
+                                : pal.textSecondary,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                if (selectedWallet != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: (isInsufficient ? pal.danger : pal.secondary)
+                          .withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isInsufficient
+                            ? pal.danger
+                            : pal.secondary.withValues(alpha: 0.5),
+                      ),
+                    ),
+                    child: Text(
+                      isInsufficient
+                          ? '${tr.insufficientBalanceMsg} (${CurrencyFormatter.format(selectedWallet.balance)})'
+                          : '${tr.remainingAfterPayMsg}: ${CurrencyFormatter.format(remainingAfterPay)}',
+                      style: TextStyle(
+                        color: isInsufficient ? pal.danger : pal.textSecondary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ],
             if (creditWallets.isNotEmpty) ...[
               const SizedBox(height: 12),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: pal.surfaceLight,
                   borderRadius: BorderRadius.circular(14),
@@ -407,9 +573,11 @@ class _PayBatchSheetState extends ConsumerState<_PayBatchSheet> {
                               .payConsolidatedSchedules(
                                 providerTitle: batch.providerName,
                                 schedules: batch.items,
-                                sourceWallet:
-                                    _deductWallet ? selectedWallet : null,
+                                sourceWallet: _deductWallet
+                                    ? selectedWallet
+                                    : null,
                                 restoreCreditWallet: targetCredit,
+                                adminFee: adminFee,
                               );
                           if (mounted) Navigator.pop(context);
                         } catch (e) {
@@ -437,7 +605,7 @@ class _PayBatchSheetState extends ConsumerState<_PayBatchSheet> {
     WalletModel targetCredit,
     int totalBill,
   ) {
-    final maxLim = targetCredit.effectiveMaxLimit;
+    final maxLim = targetCredit.creditLimit;
     final nextLimit = maxLim > 0
         ? (targetCredit.balance + totalBill).clamp(0, maxLim)
         : (targetCredit.balance + totalBill);
@@ -497,11 +665,7 @@ class _PayBatchSheetState extends ConsumerState<_PayBatchSheet> {
               color: pal.primary.withValues(alpha: 0.18),
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Icon(
-              Icons.lock_rounded,
-              size: 13,
-              color: pal.primary,
-            ),
+            child: Icon(Icons.lock_rounded, size: 13, color: pal.primary),
           ),
         ],
       ),
