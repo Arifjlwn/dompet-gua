@@ -9,7 +9,7 @@ import '../../../../core/theme/card_brand_theme.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../models/installment_model.dart';
 
-class ProviderBillCard extends ConsumerWidget {
+class ProviderBillCard extends ConsumerStatefulWidget {
   final String providerName;
   final ScheduleList schedules;
   final bool isExpanded;
@@ -28,18 +28,33 @@ class ProviderBillCard extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ProviderBillCard> createState() => _ProviderBillCardState();
+}
+
+class _ProviderBillCardState extends ConsumerState<ProviderBillCard> {
+  bool _showPaidHistory = false;
+
+  @override
+  Widget build(BuildContext context) {
     final pal = context.colors;
     final tr = ref.watch(appStringsProvider);
     final fmt = DateFormat('dd MMM yyyy');
+    final shortFmt = DateFormat('dd MMM');
+
+    final schedules = widget.schedules;
+    final providerName = widget.providerName;
     final unpaidList = schedules.where((s) => s.status != 'paid').toList();
     final paidCount = schedules.length - unpaidList.length;
-    final providerRemaining =
-        unpaidList.fold<int>(0, (s, e) => s + e.amountDue);
+    final providerRemaining = unpaidList.fold<int>(
+      0,
+      (s, e) => s + e.amountDue,
+    );
     final isLoan = schedules.any((s) => s.isLoan);
 
-    final batches =
-        MonthlyBillBatch.groupUnpaidByMonth(providerName, unpaidList);
+    final batches = MonthlyBillBatch.groupUnpaidByMonth(
+      providerName,
+      unpaidList,
+    );
     final nextBatch = batches.isNotEmpty ? batches.first : null;
 
     final contractsMap = ScheduleMap();
@@ -47,10 +62,36 @@ class ProviderBillCard extends ConsumerWidget {
       contractsMap.putIfAbsent(s.contractId, () => []).add(s);
     }
 
+    final activeEntries = <MapEntry<String, ScheduleList>>[];
+    final paidEntries = <MapEntry<String, ScheduleList>>[];
+    for (final entry in contractsMap.entries) {
+      if (entry.value.any((s) => s.status != 'paid')) {
+        activeEntries.add(entry);
+      } else {
+        paidEntries.add(entry);
+      }
+    }
+
+    activeEntries.sort((a, b) {
+      final aDue = a.value
+          .where((s) => s.status != 'paid')
+          .map((s) => s.dueDate)
+          .reduce((x, y) => x.isBefore(y) ? x : y);
+      final bDue = b.value
+          .where((s) => s.status != 'paid')
+          .map((s) => s.dueDate)
+          .reduce((x, y) => x.isBefore(y) ? x : y);
+      return aDue.compareTo(bDue);
+    });
+
     final brandCfg = CardBrandConfig.resolve(providerName, 'credit');
     final providerProgress = schedules.isEmpty
         ? 1.0
         : (paidCount / schedules.length).clamp(0.0, 1.0);
+
+    final detailsLabel = activeEntries.isNotEmpty
+        ? '${tr.showDetails} (${activeEntries.length})'
+        : '${tr.isEn ? 'Paid History' : 'Riwayat Lunas'} (${paidEntries.length})';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
@@ -78,9 +119,10 @@ class ProviderBillCard extends ConsumerWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                            color: pal.textPrimary,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800),
+                          color: pal.textPrimary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                   ],
@@ -88,11 +130,11 @@ class ProviderBillCard extends ConsumerWidget {
               ),
               const SizedBox(width: 8),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: (isLoan ? pal.secondary : pal.primary)
-                      .withValues(alpha: 0.16),
+                  color: (isLoan ? pal.secondary : pal.primary).withValues(
+                    alpha: 0.16,
+                  ),
                   borderRadius: BorderRadius.circular(7),
                 ),
                 child: Text(
@@ -113,16 +155,18 @@ class ProviderBillCard extends ConsumerWidget {
               Text(
                 '${tr.remainingBill}: ${CurrencyFormatter.format(providerRemaining)}',
                 style: TextStyle(
-                    color: pal.textSecondary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600),
+                  color: pal.textSecondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               Text(
                 '$paidCount/${schedules.length}x',
                 style: TextStyle(
-                    color: pal.primary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800),
+                  color: pal.primary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ],
           ),
@@ -157,9 +201,10 @@ class ProviderBillCard extends ConsumerWidget {
                               ? '${nextBatch.items.length}x ${tr.tabBills}'
                               : '#${nextBatch.items.first.installmentNo}/${nextBatch.items.first.totalTenor}',
                           style: TextStyle(
-                              color: pal.textSecondary,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 11),
+                            color: pal.textSecondary,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 11,
+                          ),
                         ),
                         const SizedBox(height: 3),
                         Text(
@@ -174,9 +219,10 @@ class ProviderBillCard extends ConsumerWidget {
                         Text(
                           '${tr.dueDateLabel} ${fmt.format(nextBatch.dueDate)}',
                           style: TextStyle(
-                              color: pal.warning,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600),
+                            color: pal.warning,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ],
                     ),
@@ -187,14 +233,21 @@ class ProviderBillCard extends ConsumerWidget {
                       backgroundColor: pal.primary,
                       foregroundColor: const Color(0xFF090D16),
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 10),
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
                       shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
-                    onPressed: () => onPayBatch(nextBatch),
-                    child: Text(tr.payBtn,
-                        style: const TextStyle(
-                            fontWeight: FontWeight.w800, fontSize: 12)),
+                    onPressed: () => widget.onPayBatch(nextBatch),
+                    child: Text(
+                      tr.payBtn,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -208,16 +261,17 @@ class ProviderBillCard extends ConsumerWidget {
                 Text(
                   '100% ${tr.paidLabel.toUpperCase()}',
                   style: TextStyle(
-                      color: pal.primary,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12),
+                    color: pal.primary,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                  ),
                 ),
               ],
             ),
           ],
           const SizedBox(height: 10),
           InkWell(
-            onTap: onToggleExpand,
+            onTap: widget.onToggleExpand,
             borderRadius: BorderRadius.circular(10),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -225,9 +279,7 @@ class ProviderBillCard extends ConsumerWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
-                    isExpanded
-                        ? tr.hideDetails
-                        : '${tr.showDetails} (${contractsMap.length})',
+                    widget.isExpanded ? tr.hideDetails : detailsLabel,
                     style: TextStyle(
                       color: pal.primary,
                       fontSize: 11,
@@ -236,7 +288,7 @@ class ProviderBillCard extends ConsumerWidget {
                   ),
                   const SizedBox(width: 4),
                   AnimatedRotation(
-                    turns: isExpanded ? 0.5 : 0.0,
+                    turns: widget.isExpanded ? 0.5 : 0.0,
                     duration: const Duration(milliseconds: 200),
                     child: Icon(
                       LucideIcons.chevronDown,
@@ -248,16 +300,29 @@ class ProviderBillCard extends ConsumerWidget {
               ),
             ),
           ),
-          if (isExpanded) ...[
+          if (widget.isExpanded) ...[
             Divider(color: pal.border, height: 18),
-            ...contractsMap.entries.map((cEntry) {
+            ...activeEntries.map((cEntry) {
               final cList = cEntry.value;
               final first = cList.first;
-              final cPaid = cList.where((s) => s.status == 'paid').length;
+              final cUnpaid = cList.where((s) => s.status != 'paid').toList()
+                ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+              final cPaid = cList.length - cUnpaid.length;
+              final cRemaining = cUnpaid.fold<int>(
+                0,
+                (sum, s) => sum + s.amountDue,
+              );
+              final nextDue = shortFmt.format(cUnpaid.first.dueDate);
+              final amountLabel = cUnpaid.length > 1
+                  ? '${tr.isEn ? 'Rem' : 'Sisa'} ${CurrencyFormatter.format(cRemaining)}'
+                  : CurrencyFormatter.format(cRemaining);
+
               return Container(
                 margin: const EdgeInsets.only(bottom: 6),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: pal.surfaceLight,
                   borderRadius: BorderRadius.circular(10),
@@ -274,29 +339,170 @@ class ProviderBillCard extends ConsumerWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                                color: pal.textPrimary,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700),
+                              color: pal.textPrimary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
+                          const SizedBox(height: 1),
                           Text(
-                            '${CurrencyFormatter.format(first.amountDue)} • $cPaid/${first.totalTenor}x',
+                            '$amountLabel • $cPaid/${first.totalTenor}x • ${tr.isEn ? 'Due' : 'Tempo'} $nextDue',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                                color: pal.textSecondary, fontSize: 10),
+                              color: pal.textSecondary,
+                              fontSize: 10,
+                            ),
                           ),
                         ],
                       ),
                     ),
                     IconButton(
                       visualDensity: VisualDensity.compact,
-                      icon: Icon(Iconsax.trash_copy,
-                          color: pal.danger, size: 17),
-                      onPressed: () => onDeleteContract(
-                          first.contractId, first.contractTitle),
+                      icon: Icon(
+                        Iconsax.trash_copy,
+                        color: pal.danger,
+                        size: 17,
+                      ),
+                      onPressed: () => widget.onDeleteContract(
+                        first.contractId,
+                        first.contractTitle,
+                      ),
                     ),
                   ],
                 ),
               );
             }),
+            if (paidEntries.isNotEmpty) ...[
+              if (activeEntries.isNotEmpty)
+                InkWell(
+                  onTap: () =>
+                      setState(() => _showPaidHistory = !_showPaidHistory),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 6,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Iconsax.tick_circle,
+                          size: 12,
+                          color: pal.textSecondary,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          tr.isEn
+                              ? '${paidEntries.length} paid contract(s) • ${_showPaidHistory ? 'Hide' : 'Show'}'
+                              : '${paidEntries.length} cicilan sudah lunas • ${_showPaidHistory ? 'Sembunyikan' : 'Lihat'}',
+                          style: TextStyle(
+                            color: pal.textSecondary,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              if (_showPaidHistory || activeEntries.isEmpty) ...[
+                const SizedBox(height: 4),
+                ...paidEntries.map((cEntry) {
+                  final cList = cEntry.value;
+                  final first = cList.first;
+                  final totalPaid = cList.fold<int>(
+                    0,
+                    (sum, s) => sum + s.amountDue,
+                  );
+
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: pal.surfaceLight.withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: pal.primary.withValues(alpha: 0.25),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      first.contractTitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: pal.textSecondary,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 5,
+                                      vertical: 1.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: pal.primary.withValues(
+                                        alpha: 0.14,
+                                      ),
+                                      borderRadius: BorderRadius.circular(5),
+                                    ),
+                                    child: Text(
+                                      tr.paidLabel.toUpperCase(),
+                                      style: TextStyle(
+                                        color: pal.primary,
+                                        fontSize: 8.5,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Text(
+                                '${CurrencyFormatter.format(totalPaid)} • ${cList.length}/${first.totalTenor}x',
+                                style: TextStyle(
+                                  color: pal.textSecondary.withValues(
+                                    alpha: 0.8,
+                                  ),
+                                  fontSize: 10,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(
+                            Iconsax.trash_copy,
+                            color: pal.danger.withValues(alpha: 0.75),
+                            size: 16,
+                          ),
+                          onPressed: () => widget.onDeleteContract(
+                            first.contractId,
+                            first.contractTitle,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+              ],
+            ],
           ],
         ],
       ),

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/providers/offline_sync_provider.dart';
 import '../../../core/providers/user_prefs_provider.dart';
 import '../../../core/services/bill_notification_service.dart';
@@ -14,8 +15,8 @@ final installmentRepositoryProvider = Provider((_) => InstallmentRepository());
 
 final installmentsProvider =
     AsyncNotifierProvider<InstallmentsNotifier, ScheduleList>(
-  InstallmentsNotifier.new,
-);
+      InstallmentsNotifier.new,
+    );
 
 class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
   static const int _maxSafeMoney = 90000000000000;
@@ -49,8 +50,9 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
 
   Future<void> _syncSilently() async {
     try {
-      final fresh =
-          await ref.read(installmentRepositoryProvider).fetchSchedules();
+      final fresh = await ref
+          .read(installmentRepositoryProvider)
+          .fetchSchedules();
       state = AsyncData(fresh);
       _rescheduleNotifications(fresh);
       ref.read(offlineSyncProvider.notifier).refreshCount();
@@ -105,6 +107,58 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
+  /// Menambah cicilan/tagihan PayLater baru sekaligus memotong limit dompet
+  /// kredit terkait & mencatat mutasi keluar `[PayLater]`.
+  Future<void> addPaylaterInstallment({
+    required String title,
+    required List<int> monthlyAmounts,
+    required int dueDay,
+    bool startNextMonth = false,
+    WalletModel? creditLimitWallet,
+    int? limitUsedAmount,
+  }) async {
+    final repo = ref.read(installmentRepositoryProvider);
+    final totalSchedule = monthlyAmounts.fold<int>(0, (sum, amt) => sum + amt);
+    final usedAmount = (limitUsedAmount != null && limitUsedAmount > 0)
+        ? limitUsedAmount
+        : totalSchedule;
+
+    await repo.createCustomSchedulesContract(
+      title: title,
+      monthlyAmounts: monthlyAmounts,
+      dueDay: dueDay,
+      startNextMonth: startNextMonth,
+    );
+
+    if (creditLimitWallet != null && usedAmount > 0) {
+      final wallets = ref.read(walletsProvider).valueOrNull ?? [];
+      final latestCredit =
+          wallets.where((w) => w.id == creditLimitWallet.id).firstOrNull ??
+          creditLimitWallet;
+      final cleanTitle = title.replaceAll('[Pinjaman]', '').trim();
+      final nextBalance = (latestCredit.balance - usedAmount).clamp(
+        0,
+        _maxSafeMoney,
+      );
+
+      await ref
+          .read(transactionsProvider.notifier)
+          .addTransaction(
+            walletId: latestCredit.id,
+            currentWalletBalance: latestCredit.balance,
+            type: 'expense',
+            amount: usedAmount,
+            note: '[PayLater] $cleanTitle',
+            overrideNextBalance: nextBalance,
+          );
+    }
+
+    final updated = await repo.readCachedSchedules();
+    state = AsyncData(updated);
+    _rescheduleNotifications(updated);
+    ref.read(offlineSyncProvider.notifier).refreshCount();
+  }
+
   Future<void> disburseLoan({
     required String title,
     required int disbursedAmount,
@@ -115,19 +169,22 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
     WalletModel? creditLimitWallet,
     int? limitUsedAmount,
   }) async {
-    await ref.read(transactionsProvider.notifier).addTransaction(
+    await ref
+        .read(transactionsProvider.notifier)
+        .addTransaction(
           walletId: targetWallet.id,
           currentWalletBalance: targetWallet.balance,
           type: 'income',
           amount: disbursedAmount,
-          note:
-              '[Pinjaman Cair] ${title.replaceAll('[Pinjaman]', '').trim()}',
+          note: '[Pinjaman Cair] ${title.replaceAll('[Pinjaman]', '').trim()}',
         );
 
     if (creditLimitWallet != null && (limitUsedAmount ?? disbursedAmount) > 0) {
       final used = limitUsedAmount ?? disbursedAmount;
-      final nextLimit =
-          (creditLimitWallet.balance - used).clamp(0, _maxSafeMoney);
+      final nextLimit = (creditLimitWallet.balance - used).clamp(
+        0,
+        _maxSafeMoney,
+      );
       await ref
           .read(walletsProvider.notifier)
           .adjustBalance(creditLimitWallet.id, nextLimit);
@@ -161,7 +218,9 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
     }
 
     if (sourceWallet != null) {
-      await ref.read(transactionsProvider.notifier).addTransaction(
+      await ref
+          .read(transactionsProvider.notifier)
+          .addTransaction(
             walletId: sourceWallet.id,
             currentWalletBalance: sourceWallet.balance,
             type: 'expense',
@@ -176,8 +235,7 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
       final maxLim = restoreCreditWallet.creditLimit;
       final nextLimit = maxLim > 0
           ? (restoreCreditWallet.balance + totalAmount).clamp(0, maxLim)
-          : (restoreCreditWallet.balance + totalAmount)
-              .clamp(0, _maxSafeMoney);
+          : (restoreCreditWallet.balance + totalAmount).clamp(0, _maxSafeMoney);
       await ref
           .read(walletsProvider.notifier)
           .adjustBalance(restoreCreditWallet.id, nextLimit);
@@ -189,8 +247,11 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
-  /// Dipanggil otomatis saat transaksi [Pinjaman Cair] dihapus dari riwayat transaksi.
-  Future<void> removeContractByTitle(String cleanContractTitle) async {
+  /// Dipanggil otomatis saat transaksi `[Pinjaman Cair]` atau `[PayLater]` dihapus.
+  Future<void> removeContractByTitle(
+    String cleanContractTitle, {
+    int? expectedAmount,
+  }) async {
     final repo = ref.read(installmentRepositoryProvider);
     final current = state.valueOrNull ?? await repo.readCachedSchedules();
     final targetLower = cleanContractTitle.trim().toLowerCase();
@@ -200,7 +261,31 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
         .toList();
     if (matches.isEmpty) return;
 
-    final contractIdToRemove = matches.last.contractId;
+    String? contractIdToRemove;
+    if (expectedAmount != null) {
+      final byContract = ScheduleMap();
+      for (final s in matches) {
+        byContract.putIfAbsent(s.contractId, () => []).add(s);
+      }
+      for (final entry in byContract.entries) {
+        final total = entry.value.fold<int>(
+          0,
+          (sum, item) => sum + item.amountDue,
+        );
+        if (total == expectedAmount) {
+          contractIdToRemove = entry.key;
+          break;
+        }
+      }
+      if (contractIdToRemove == null && byContract.length == 1) {
+        contractIdToRemove = byContract.keys.first;
+      }
+    } else {
+      contractIdToRemove = matches.last.contractId;
+    }
+
+    if (contractIdToRemove == null) return;
+
     await repo.deleteContract(contractIdToRemove);
     final updated = await repo.readCachedSchedules();
     state = AsyncData(updated);
@@ -208,12 +293,13 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
-  /// Menghapus kontrak cicilan sekaligus menghapus transaksi pencairan terkait & memulihkan limit.
+  /// Menghapus kontrak cicilan sekaligus membersihkan mutasi pencairan/PayLater terkait & memulihkan limit.
   Future<void> removeContract(String contractId) async {
     final repo = ref.read(installmentRepositoryProvider);
     final current = state.valueOrNull ?? await repo.readCachedSchedules();
-    final contractItems =
-        current.where((s) => s.contractId == contractId).toList();
+    final contractItems = current
+        .where((s) => s.contractId == contractId)
+        .toList();
 
     await repo.deleteContract(contractId);
     final updated = await repo.readCachedSchedules();
@@ -222,6 +308,12 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
 
     if (contractItems.isNotEmpty) {
       final first = contractItems.first;
+      final totalContractAmount = contractItems.fold<int>(
+        0,
+        (sum, s) => sum + s.amountDue,
+      );
+      final hasPaidSchedule = contractItems.any((s) => s.status == 'paid');
+
       final refundedDisbursement = await ref
           .read(transactionsProvider.notifier)
           .removeDisbursementByContractTitle(first.contractTitle);
@@ -242,12 +334,21 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
           final maxLim = creditWallet.creditLimit;
           final nextLimit = maxLim > 0
               ? (creditWallet.balance + refundedDisbursement).clamp(0, maxLim)
-              : (creditWallet.balance + refundedDisbursement)
-                  .clamp(0, _maxSafeMoney);
+              : (creditWallet.balance + refundedDisbursement).clamp(
+                  0,
+                  _maxSafeMoney,
+                );
           await ref
               .read(walletsProvider.notifier)
               .adjustBalance(creditWallet.id, nextLimit);
         }
+      } else if (!hasPaidSchedule) {
+        await ref
+            .read(transactionsProvider.notifier)
+            .removePaylaterByContractTitle(
+              first.contractTitle,
+              expectedAmount: totalContractAmount,
+            );
       }
     }
 

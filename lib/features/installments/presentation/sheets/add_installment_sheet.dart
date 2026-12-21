@@ -1,8 +1,13 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/theme/card_brand_theme.dart';
+import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/thousands_formatter.dart';
+import '../../../../core/widgets/app_dropdown_field.dart';
 import '../../../../core/widgets/smooth_motion.dart';
 import '../../../wallets/models/wallet_model.dart';
 import '../../../wallets/providers/wallet_provider.dart';
@@ -23,6 +28,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
   final _titleCtrl = TextEditingController();
   final _subNoteCtrl = TextEditingController();
   final _amountCtrl = TextEditingController();
+  final _purchaseAmountCtrl = TextEditingController();
   final _disbursedCtrl = TextEditingController();
   final _netReceivedCtrl = TextEditingController();
   final _tenorCtrl = TextEditingController(text: '3');
@@ -38,18 +44,21 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
   final List<TextEditingController> _monthCtrls = [];
 
   String? _targetWalletId;
-  bool _deductCreditLimit = true;
+  bool _deductCreditLimit = false;
+  bool _userToggledDeductLimit = false;
   String? _creditWalletId;
 
   bool _saving = false;
   String? _errorMsg;
 
   bool get _isNewDisbursement => _entryMode == 'loan' && !_isOngoing;
+  bool get _isNewPaylater => _entryMode == 'installment' && !_isOngoing;
 
   @override
   void initState() {
     super.initState();
     _amountCtrl.addListener(_onInputChanged);
+    _purchaseAmountCtrl.addListener(_onInputChanged);
     _disbursedCtrl.addListener(_onInputChanged);
     _netReceivedCtrl.addListener(_onInputChanged);
     _tenorCtrl.addListener(_onInputChanged);
@@ -98,6 +107,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
   @override
   void dispose() {
     _amountCtrl.removeListener(_onInputChanged);
+    _purchaseAmountCtrl.removeListener(_onInputChanged);
     _disbursedCtrl.removeListener(_onInputChanged);
     _netReceivedCtrl.removeListener(_onInputChanged);
     _tenorCtrl.removeListener(_onInputChanged);
@@ -107,6 +117,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
     _titleCtrl.dispose();
     _subNoteCtrl.dispose();
     _amountCtrl.dispose();
+    _purchaseAmountCtrl.dispose();
     _disbursedCtrl.dispose();
     _netReceivedCtrl.dispose();
     _tenorCtrl.dispose();
@@ -128,11 +139,44 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
         lower.contains('tunai');
   }
 
+  WalletModel? _findMatchingCreditWallet(
+    String rawTitle,
+    List<WalletModel> creditWallets,
+  ) {
+    final t = rawTitle.trim().toLowerCase();
+    if (t.isEmpty) return null;
+    for (final w in creditWallets) {
+      if (w.name.trim().toLowerCase() == t) return w;
+    }
+    if (t.length < 2) return null;
+    for (final w in creditWallets) {
+      final wl = w.name.trim().toLowerCase();
+      if (t.startsWith(wl) || t.contains(wl) || wl.contains(t)) {
+        return w;
+      }
+    }
+    return null;
+  }
+
+  void _syncMatchedCreditFromTitle() {
+    if (!_isNewPaylater || _userToggledDeductLimit) return;
+    final creditWallets = (ref.read(walletsProvider).valueOrNull ?? [])
+        .where((w) => w.isCredit)
+        .toList();
+    final matched = _findMatchingCreditWallet(_titleCtrl.text, creditWallets);
+    if (matched != null) {
+      _creditWalletId = matched.id;
+      _deductCreditLimit = true;
+    } else {
+      _creditWalletId = null;
+      _deductCreditLimit = false;
+    }
+  }
+
   int get _ongoingRemainingCount {
     final startNo = (int.tryParse(_startNoCtrl.text.trim()) ?? 1).clamp(1, 240);
-    final total =
-        (int.tryParse(_contractTotalTenorCtrl.text.trim()) ?? startNo)
-            .clamp(startNo, 240);
+    final total = (int.tryParse(_contractTotalTenorCtrl.text.trim()) ?? startNo)
+        .clamp(startNo, 240);
     return (total - startNo + 1).clamp(1, 240);
   }
 
@@ -141,7 +185,8 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
       _titleCtrl.text = w.name;
       _dueDayCtrl.text = '${w.dueDay}';
       _creditWalletId = w.id;
-      if (_isNewDisbursement) _deductCreditLimit = true;
+      _deductCreditLimit = true;
+      _userToggledDeductLimit = false;
     });
   }
 
@@ -163,8 +208,9 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
 
   int get _resolvedNetReceived {
     final principal = _resolvedPrincipal;
-    final rawNet =
-        ThousandsSeparatorFormatter.parseNumber(_netReceivedCtrl.text);
+    final rawNet = ThousandsSeparatorFormatter.parseNumber(
+      _netReceivedCtrl.text,
+    );
     if (_netReceivedCtrl.text.trim().isEmpty || rawNet <= 0) {
       return principal;
     }
@@ -176,10 +222,12 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
     final subNote = _subNoteCtrl.text.trim();
     final needsLoanTag =
         _entryMode == 'loan' && !_isLoanProviderName(providerTitle);
-    final taggedProvider =
-        needsLoanTag ? '[Pinjaman] $providerTitle' : providerTitle;
-    final fullTitle =
-        subNote.isEmpty ? taggedProvider : '$taggedProvider - $subNote';
+    final taggedProvider = needsLoanTag
+        ? '[Pinjaman] $providerTitle'
+        : providerTitle;
+    final fullTitle = subNote.isEmpty
+        ? taggedProvider
+        : '$taggedProvider - $subNote';
 
     final dueDay = (int.tryParse(_dueDayCtrl.text.trim()) ?? 0).clamp(1, 31);
     final amounts = _resolveMonthlyAmounts();
@@ -207,8 +255,10 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
         ? (int.tryParse(_startNoCtrl.text.trim()) ?? 1).clamp(1, 240)
         : 1;
     final totalOverride = _isOngoing
-        ? (int.tryParse(_contractTotalTenorCtrl.text.trim()) ?? startNo)
-            .clamp(startNo, 240)
+        ? (int.tryParse(_contractTotalTenorCtrl.text.trim()) ?? startNo).clamp(
+            startNo,
+            240,
+          )
         : null;
 
     setState(() {
@@ -226,7 +276,9 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
               )
             : null;
 
-        await ref.read(installmentsProvider.notifier).disburseLoan(
+        await ref
+            .read(installmentsProvider.notifier)
+            .disburseLoan(
               title: fullTitle,
               disbursedAmount: netReceived,
               targetWallet: targetWallet,
@@ -236,8 +288,34 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
               creditLimitWallet: creditWallet,
               limitUsedAmount: principal,
             );
+      } else if (_isNewPaylater) {
+        final matchedCredit =
+            creditWallets.where((w) => w.id == _creditWalletId).firstOrNull ??
+            _findMatchingCreditWallet(providerTitle, creditWallets) ??
+            (creditWallets.isNotEmpty ? creditWallets.first : null);
+        final creditWallet = (_deductCreditLimit && matchedCredit != null)
+            ? matchedCredit
+            : null;
+        final rawPurchase = ThousandsSeparatorFormatter.parseNumber(
+          _purchaseAmountCtrl.text,
+        );
+        final totalCommit = amounts.fold<int>(0, (s, a) => s + a);
+        final limitUsed = rawPurchase > 0 ? rawPurchase : totalCommit;
+
+        await ref
+            .read(installmentsProvider.notifier)
+            .addPaylaterInstallment(
+              title: fullTitle,
+              monthlyAmounts: amounts,
+              dueDay: dueDay,
+              startNextMonth: _startNextMonth,
+              creditLimitWallet: creditWallet,
+              limitUsedAmount: limitUsed,
+            );
       } else {
-        await ref.read(installmentsProvider.notifier).addCustomInstallment(
+        await ref
+            .read(installmentsProvider.notifier)
+            .addCustomInstallment(
               title: fullTitle,
               monthlyAmounts: amounts,
               dueDay: dueDay,
@@ -256,6 +334,182 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
     }
   }
 
+  Widget _buildPaylaterLimitCard({
+    required AppPalette pal,
+    required AppStrings tr,
+    required List<WalletModel> creditWallets,
+    required WalletModel? activeCredit,
+    required int totalCommitment,
+  }) {
+    final rawPurchase = ThousandsSeparatorFormatter.parseNumber(
+      _purchaseAmountCtrl.text,
+    );
+    final limitUsed = rawPurchase > 0 ? rawPurchase : totalCommitment;
+    final isOverLimit =
+        activeCredit != null && limitUsed > activeCredit.balance;
+    final nextLimit = activeCredit != null
+        ? (activeCredit.balance - limitUsed).clamp(0, 90000000000000)
+        : 0;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: pal.surfaceLight,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: _deductCreditLimit
+              ? pal.primary.withValues(alpha: 0.45)
+              : pal.border,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr.isEn
+                          ? 'Deduct Limit & Record Transaction'
+                          : 'Potong Sisa Limit & Catat Mutasi',
+                      style: TextStyle(
+                        color: pal.textPrimary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _deductCreditLimit
+                          ? (tr.isEn
+                                ? 'Reduces available limit & logs [PayLater] expense.'
+                                : 'Otomatis kurangi limit & catat mutasi keluar [PayLater].')
+                          : (tr.isEn
+                                ? 'Only adds bill schedule without changing wallet limit.'
+                                : 'Hanya catat jadwal tagihan tanpa mengubah limit dompet.'),
+                      style: TextStyle(
+                        color: pal.textSecondary,
+                        fontSize: 10,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Switch(
+                activeThumbColor: pal.primary,
+                value: _deductCreditLimit,
+                onChanged: (v) => setState(() {
+                  _userToggledDeductLimit = true;
+                  _deductCreditLimit = v;
+                  if (v && _creditWalletId == null && activeCredit != null) {
+                    _creditWalletId = activeCredit.id;
+                  }
+                }),
+              ),
+            ],
+          ),
+          if (_deductCreditLimit && activeCredit != null) ...[
+            const SizedBox(height: 10),
+            AppDropdownField<String>(
+              label: tr.creditAccountLabel,
+              value: activeCredit.id,
+              options: creditWallets
+                  .map(
+                    (w) => AppDropdownOption<String>(
+                      value: w.id,
+                      label: w.name,
+                      subtitle: CurrencyFormatter.format(w.balance),
+                      leading: BrandLogoBadge(
+                        config: CardBrandConfig.resolve(w.name, w.walletType),
+                        height: 22,
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (v) => setState(() {
+                _creditWalletId = v;
+                _userToggledDeductLimit = true;
+              }),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _purchaseAmountCtrl,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                ThousandsSeparatorFormatter(),
+              ],
+              style: TextStyle(
+                color: pal.textPrimary,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+              decoration: InputDecoration(
+                labelText: tr.isEn
+                    ? 'Principal / Limit Used (Optional)'
+                    : 'Nominal Pokok / Potong Limit (Opsional)',
+                hintText: totalCommitment > 0
+                    ? (tr.isEn
+                          ? 'Auto ${CurrencyFormatter.format(totalCommitment)}'
+                          : 'Otomatis ${CurrencyFormatter.format(totalCommitment)}')
+                    : (tr.isEn
+                          ? 'Leave blank to match total bill'
+                          : 'Kosongkan jika sama dengan total tagihan'),
+                hintStyle: TextStyle(
+                  color: pal.textSecondary.withValues(alpha: 0.55),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                ),
+                prefixText: CurrencyFormatter.symbol,
+                prefixStyle: TextStyle(
+                  color: pal.primary,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+            if (limitUsed > 0) ...[
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: (isOverLimit ? pal.danger : pal.primary).withValues(
+                    alpha: 0.12,
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: isOverLimit
+                        ? pal.danger
+                        : pal.primary.withValues(alpha: 0.45),
+                  ),
+                ),
+                child: Text(
+                  isOverLimit
+                      ? (tr.isEn
+                            ? 'Amount exceeds available limit (${CurrencyFormatter.format(activeCredit.balance)})'
+                            : 'Nominal melebihi sisa limit ${activeCredit.name} (${CurrencyFormatter.format(activeCredit.balance)})')
+                      : (tr.isEn
+                            ? '${activeCredit.name} limit: ${CurrencyFormatter.format(activeCredit.balance)} → ${CurrencyFormatter.format(nextLimit)}'
+                            : 'Sisa limit ${activeCredit.name}: ${CurrencyFormatter.format(activeCredit.balance)} → ${CurrencyFormatter.format(nextLimit)}'),
+                  style: TextStyle(
+                    color: isOverLimit ? pal.danger : pal.primary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pal = context.colors;
@@ -268,15 +522,24 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
       final isLoanWallet = _isLoanProviderName(w.name);
       return _entryMode == 'loan' ? isLoanWallet : !isLoanWallet;
     }).toList();
-    final providerChips =
-        filteredProviders.isNotEmpty ? filteredProviders : creditWallets;
+    final providerChips = filteredProviders.isNotEmpty
+        ? filteredProviders
+        : creditWallets;
 
-    final activeTargetId = _targetWalletId ??
+    final activeTargetId =
+        _targetWalletId ??
         (cashWallets.isNotEmpty ? cashWallets.first.id : null);
-    final activeCreditId = _creditWalletId ??
+    final activeCreditId =
+        _creditWalletId ??
         (providerChips.isNotEmpty
             ? providerChips.first.id
             : (creditWallets.isNotEmpty ? creditWallets.first.id : null));
+    final activePaylaterCredit =
+        creditWallets.where((w) => w.id == _creditWalletId).firstOrNull ??
+        _findMatchingCreditWallet(_titleCtrl.text, creditWallets) ??
+        (providerChips.isNotEmpty
+            ? providerChips.first
+            : (creditWallets.isNotEmpty ? creditWallets.first : null));
 
     final amounts = _resolveMonthlyAmounts();
     final totalCommitment = amounts.fold<int>(0, (s, a) => s + a);
@@ -286,8 +549,10 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
         ? (int.tryParse(_startNoCtrl.text.trim()) ?? 1).clamp(1, 240)
         : 1;
     final totalTenorOverride = _isOngoing
-        ? (int.tryParse(_contractTotalTenorCtrl.text.trim()) ?? startNo)
-            .clamp(startNo, 240)
+        ? (int.tryParse(_contractTotalTenorCtrl.text.trim()) ?? startNo).clamp(
+            startNo,
+            240,
+          )
         : null;
 
     final now = DateTime.now();
@@ -333,6 +598,8 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                   onTap: () => setState(() {
                     _entryMode = 'installment';
                     _startNextMonth = false;
+                    _userToggledDeductLimit = false;
+                    _syncMatchedCreditFromTitle();
                   }),
                 ),
                 const SizedBox(width: 8),
@@ -343,6 +610,8 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                   onTap: () => setState(() {
                     _entryMode = 'loan';
                     _startNextMonth = !_isOngoing;
+                    _userToggledDeductLimit = false;
+                    if (!_isOngoing) _deductCreditLimit = true;
                   }),
                 ),
               ],
@@ -356,7 +625,13 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                   active: !_isOngoing,
                   onTap: () => setState(() {
                     _isOngoing = false;
-                    if (_entryMode == 'loan') _startNextMonth = true;
+                    _userToggledDeductLimit = false;
+                    if (_entryMode == 'loan') {
+                      _startNextMonth = true;
+                      _deductCreditLimit = true;
+                    } else {
+                      _syncMatchedCreditFromTitle();
+                    }
                   }),
                 ),
                 const SizedBox(width: 8),
@@ -381,7 +656,8 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                 spacing: 6,
                 runSpacing: 6,
                 children: providerChips.map((w) {
-                  final active = _titleCtrl.text.trim().toLowerCase() ==
+                  final active =
+                      _titleCtrl.text.trim().toLowerCase() ==
                       w.name.trim().toLowerCase();
                   return InkWell(
                     onTap: () => _selectCreditProvider(w),
@@ -416,7 +692,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
             const SizedBox(height: 12),
             TextField(
               controller: _titleCtrl,
-              onChanged: (_) => setState(() {}),
+              onChanged: (_) => setState(_syncMatchedCreditFromTitle),
               textCapitalization: TextCapitalization.words,
               style: TextStyle(color: pal.textPrimary),
               decoration: InputDecoration(
@@ -449,11 +725,15 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                 onTargetWalletChanged: (v) =>
                     setState(() => _targetWalletId = v),
                 deductCreditLimit: _deductCreditLimit,
-                onDeductCreditChanged: (v) =>
-                    setState(() => _deductCreditLimit = v),
+                onDeductCreditChanged: (v) => setState(() {
+                  _userToggledDeductLimit = true;
+                  _deductCreditLimit = v;
+                }),
                 selectedCreditWalletId: activeCreditId,
-                onCreditWalletChanged: (v) =>
-                    setState(() => _creditWalletId = v),
+                onCreditWalletChanged: (v) => setState(() {
+                  _creditWalletId = v;
+                  _userToggledDeductLimit = true;
+                }),
               ),
             ],
             const SizedBox(height: 14),
@@ -482,7 +762,8 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                     _variableMonths = _ongoingRemainingCount.clamp(1, 240);
                   } else {
                     _variableMonths =
-                        (int.tryParse(_tenorCtrl.text.trim()) ?? _variableMonths)
+                        (int.tryParse(_tenorCtrl.text.trim()) ??
+                                _variableMonths)
                             .clamp(1, 240);
                   }
                   _syncMonthControllers(_variableMonths);
@@ -502,10 +783,22 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
               }),
               onFillAllFromFirst: _fillAllVariableFromFirst,
             ),
+            if (_isNewPaylater && creditWallets.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              _buildPaylaterLimitCard(
+                pal: pal,
+                tr: tr,
+                creditWallets: creditWallets,
+                activeCredit: activePaylaterCredit,
+                totalCommitment: totalCommitment,
+              ),
+            ],
             if (_errorMsg != null) ...[
               const SizedBox(height: 10),
-              Text(_errorMsg!,
-                  style: TextStyle(color: pal.danger, fontSize: 12)),
+              Text(
+                _errorMsg!,
+                style: TextStyle(color: pal.danger, fontSize: 12),
+              ),
             ],
             const SizedBox(height: 18),
             SizedBox(
@@ -524,10 +817,10 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                   _saving
                       ? tr.savingText
                       : (_isNewDisbursement
-                          ? tr.disburseAndCreateBtn
-                          : (_isOngoing
-                              ? tr.saveOngoingBtn
-                              : tr.createScheduleBtn)),
+                            ? tr.disburseAndCreateBtn
+                            : (_isOngoing
+                                  ? tr.saveOngoingBtn
+                                  : tr.createScheduleBtn)),
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
@@ -551,8 +844,9 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
           decoration: BoxDecoration(
-            color:
-                active ? pal.primary.withValues(alpha: 0.18) : pal.surfaceLight,
+            color: active
+                ? pal.primary.withValues(alpha: 0.18)
+                : pal.surfaceLight,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: active ? pal.primary : pal.border),
           ),
