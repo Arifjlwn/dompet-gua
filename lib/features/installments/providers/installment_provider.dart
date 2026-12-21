@@ -84,6 +84,8 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
     ref.read(offlineSyncProvider.notifier).refreshCount();
   }
 
+  /// Menambah cicilan custom / sedang berjalan.
+  /// Jika [creditLimitWallet] diisi, sisa limit dipotong tanpa membuat mutasi baru.
   Future<void> addCustomInstallment({
     required String title,
     required List<int> monthlyAmounts,
@@ -91,6 +93,8 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
     bool startNextMonth = false,
     int startInstallmentNo = 1,
     int? totalTenorOverride,
+    WalletModel? creditLimitWallet,
+    int? limitUsedAmount,
   }) async {
     final repo = ref.read(installmentRepositoryProvider);
     await repo.createCustomSchedulesContract(
@@ -101,6 +105,27 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
       startInstallmentNo: startInstallmentNo,
       totalTenorOverride: totalTenorOverride,
     );
+
+    if (creditLimitWallet != null) {
+      final totalSchedule = monthlyAmounts.fold<int>(
+        0,
+        (sum, amt) => sum + amt,
+      );
+      final used = (limitUsedAmount != null && limitUsedAmount > 0)
+          ? limitUsedAmount
+          : totalSchedule;
+      if (used > 0) {
+        final wallets = ref.read(walletsProvider).valueOrNull ?? [];
+        final latestCredit =
+            wallets.where((w) => w.id == creditLimitWallet.id).firstOrNull ??
+            creditLimitWallet;
+        final nextLimit = (latestCredit.balance - used).clamp(0, _maxSafeMoney);
+        await ref
+            .read(walletsProvider.notifier)
+            .adjustBalance(latestCredit.id, nextLimit);
+      }
+    }
+
     final updated = await repo.readCachedSchedules();
     state = AsyncData(updated);
     _rescheduleNotifications(updated);
