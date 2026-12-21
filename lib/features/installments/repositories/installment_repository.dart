@@ -6,6 +6,49 @@ import '../models/installment_model.dart';
 class InstallmentRepository {
   final _client = Supabase.instance.client;
 
+  /// Membagi [totalPrincipal] ke tiap termin secara presisi (sisa pembulatan
+  /// masuk ke termin terakhir agar jumlah persis sama dengan [totalPrincipal]).
+  static List<int>? splitPrincipal({
+    required int totalPrincipal,
+    required List<int> monthlyAmounts,
+  }) {
+    if (totalPrincipal <= 0 || monthlyAmounts.isEmpty) return null;
+    final count = monthlyAmounts.length;
+    if (count == 1) return [totalPrincipal];
+
+    final totalSchedule = monthlyAmounts.fold<int>(0, (s, a) => s + a);
+    if (totalSchedule == totalPrincipal) {
+      return List<int>.from(monthlyAmounts);
+    }
+
+    final allEqual = monthlyAmounts.every((a) => a == monthlyAmounts.first);
+    if (allEqual || totalSchedule <= 0) {
+      final base = totalPrincipal ~/ count;
+      final rem = totalPrincipal - (base * count);
+      return [
+        for (int i = 0; i < count; i++) i == count - 1 ? base + rem : base,
+      ];
+    }
+
+    final result = <int>[];
+    int allocated = 0;
+    final totalSchedBig = BigInt.from(totalSchedule);
+    final totalPrinBig = BigInt.from(totalPrincipal);
+    for (int i = 0; i < count; i++) {
+      if (i == count - 1) {
+        final last = totalPrincipal - allocated;
+        result.add(last < 0 ? 0 : last);
+      } else {
+        final share =
+            ((totalPrinBig * BigInt.from(monthlyAmounts[i])) ~/ totalSchedBig)
+                .toInt();
+        result.add(share);
+        allocated += share;
+      }
+    }
+    return result;
+  }
+
   Future<bool> hasLocalCache() =>
       OfflineSyncService.hasCacheKey(OfflineSyncService.installmentsCacheKey);
 
@@ -67,14 +110,23 @@ class InstallmentRepository {
     bool startNextMonth = false,
     int startInstallmentNo = 1,
     int? totalTenorOverride,
+    int? totalPrincipalAmount,
   }) {
+    final monthlyAmounts = List<int>.filled(tenor, monthlyAmount);
+    final principals = totalPrincipalAmount != null && totalPrincipalAmount > 0
+        ? splitPrincipal(
+            totalPrincipal: totalPrincipalAmount,
+            monthlyAmounts: monthlyAmounts,
+          )
+        : null;
     return createCustomSchedulesContract(
       title: title,
-      monthlyAmounts: List<int>.filled(tenor, monthlyAmount),
+      monthlyAmounts: monthlyAmounts,
       dueDay: dueDay,
       startNextMonth: startNextMonth,
       startInstallmentNo: startInstallmentNo,
       totalTenorOverride: totalTenorOverride,
+      principalAmounts: principals,
     );
   }
 
@@ -85,6 +137,7 @@ class InstallmentRepository {
     bool startNextMonth = false,
     int startInstallmentNo = 1,
     int? totalTenorOverride,
+    List<int>? principalAmounts,
   }) async {
     if (monthlyAmounts.isEmpty) return;
 
@@ -105,12 +158,18 @@ class InstallmentRepository {
       final dueIso = dueDate.toIso8601String().split('T').first;
       final schedId = OfflineSyncService.generateUuid();
       final currentNo = startInstallmentNo + i;
+      final pAmt =
+          (principalAmounts != null &&
+              principalAmounts.length == monthlyAmounts.length)
+          ? principalAmounts[i]
+          : null;
 
       remoteSchedules.add({
         'id': schedId,
         'contract_id': contractId,
         'installment_no': currentNo,
         'amount_due': monthlyAmounts[i],
+        if (pAmt != null) 'principal_amount': pAmt,
         'due_date': dueIso,
         'status': 'unpaid',
       });
@@ -120,6 +179,7 @@ class InstallmentRepository {
         'contract_id': contractId,
         'installment_no': currentNo,
         'amount_due': monthlyAmounts[i],
+        if (pAmt != null) 'principal_amount': pAmt,
         'due_date': dueIso,
         'status': 'unpaid',
         'installment_contracts': {

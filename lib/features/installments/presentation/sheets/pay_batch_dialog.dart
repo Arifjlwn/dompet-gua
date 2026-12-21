@@ -78,6 +78,8 @@ class _PayBatchSheetState extends ConsumerState<_PayBatchSheet> {
     final tr = ref.watch(appStringsProvider);
     final batch = widget.batch;
     final totalBill = batch.totalAmount;
+    final totalPrincipal = batch.totalPrincipal;
+    final totalInterestPart = batch.totalInterestOrFee;
     final fmt = DateFormat('dd MMM yyyy');
 
     final allWallets = ref.watch(walletsProvider).valueOrNull ?? [];
@@ -238,7 +240,9 @@ class _PayBatchSheetState extends ConsumerState<_PayBatchSheet> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          tr.isEn ? 'Installment Bill' : 'Tagihan Pokok',
+                          tr.isEn
+                              ? 'Installment Bill'
+                              : 'Tagihan Pokok + Bunga',
                           style: TextStyle(
                             color: pal.textSecondary,
                             fontSize: 11,
@@ -515,8 +519,14 @@ class _PayBatchSheetState extends ConsumerState<_PayBatchSheet> {
               if (_restoreLimit && targetCredit != null) ...[
                 const SizedBox(height: 8),
                 if (isCreditLocked)
-                  _lockedCreditCard(pal, targetCredit, totalBill)
-                else
+                  _lockedCreditCard(
+                    pal,
+                    tr,
+                    targetCredit,
+                    totalPrincipal,
+                    totalInterestPart,
+                  )
+                else ...[
                   AppDropdownField<String>(
                     label: tr.creditAccountLabel,
                     value: _selectedCreditId,
@@ -538,6 +548,19 @@ class _PayBatchSheetState extends ConsumerState<_PayBatchSheet> {
                         .toList(),
                     onChanged: (v) => setState(() => _selectedCreditId = v),
                   ),
+                  if (totalInterestPart > 0) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      tr.isEn
+                          ? 'Restores principal ${CurrencyFormatter.format(totalPrincipal)} (interest/fee ${CurrencyFormatter.format(totalInterestPart)} excluded).'
+                          : 'Kembali pokok ${CurrencyFormatter.format(totalPrincipal)} (bunga/biaya ${CurrencyFormatter.format(totalInterestPart)} tidak menambah limit).',
+                      style: TextStyle(
+                        color: pal.textSecondary,
+                        fontSize: 10.5,
+                      ),
+                    ),
+                  ],
+                ],
               ],
             ],
             if (_errorMsg != null) ...[
@@ -579,7 +602,7 @@ class _PayBatchSheetState extends ConsumerState<_PayBatchSheet> {
                                 restoreCreditWallet: targetCredit,
                                 adminFee: adminFee,
                               );
-                          if (mounted) Navigator.pop(context);
+                          if (context.mounted) Navigator.pop(context);
                         } catch (e) {
                           if (!mounted) return;
                           setState(() {
@@ -602,13 +625,15 @@ class _PayBatchSheetState extends ConsumerState<_PayBatchSheet> {
 
   Widget _lockedCreditCard(
     AppPalette pal,
+    AppStrings tr,
     WalletModel targetCredit,
-    int totalBill,
+    int totalPrincipal,
+    int totalInterestPart,
   ) {
     final maxLim = targetCredit.creditLimit;
     final nextLimit = maxLim > 0
-        ? (targetCredit.balance + totalBill).clamp(0, maxLim)
-        : (targetCredit.balance + totalBill);
+        ? (targetCredit.balance + totalPrincipal).clamp(0, maxLim)
+        : (targetCredit.balance + totalPrincipal);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -655,6 +680,17 @@ class _PayBatchSheetState extends ConsumerState<_PayBatchSheet> {
                     ),
                   ),
                 ),
+                if (totalInterestPart > 0) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    tr.isEn
+                        ? 'Principal ${CurrencyFormatter.format(totalPrincipal)} • fee/interest ${CurrencyFormatter.format(totalInterestPart)} excluded'
+                        : 'Kembali pokok ${CurrencyFormatter.format(totalPrincipal)} • bunga/biaya ${CurrencyFormatter.format(totalInterestPart)} dikecualikan',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: pal.textSecondary, fontSize: 9.5),
+                  ),
+                ],
               ],
             ),
           ),

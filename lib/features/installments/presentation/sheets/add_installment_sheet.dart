@@ -91,6 +91,22 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
     setState(() {});
   }
 
+  void _fillZeroInterest() {
+    final price = ThousandsSeparatorFormatter.parseNumber(
+      _purchaseAmountCtrl.text,
+    );
+    if (price <= 0) return;
+    final tenor = (int.tryParse(_tenorCtrl.text.trim()) ?? 1).clamp(1, 240);
+    final perMonth = (price / tenor).round();
+    final formatted = ThousandsSeparatorFormatter.formatNumber(perMonth);
+    HapticFeedback.selectionClick();
+    _amountCtrl.value = TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: formatted.length),
+    );
+    setState(() {});
+  }
+
   void _onInputChanged() {
     if (mounted) setState(() {});
   }
@@ -251,8 +267,8 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
           : 'Untuk cicilan lama yang sedang jalan (mis. ke-3 dari 6). Tidak bikin mutasi baru.';
     }
     return tr.isEn
-        ? 'For new PayLater spending today. Deducts limit & logs [PayLater] expense.'
-        : 'Untuk belanja/gesek baru hari ini. Otomatis potong limit & catat mutasi.';
+        ? 'Enter purchase price to deduct limit accurately; interest won\'t shrink your limit.'
+        : 'Isi harga belanja biar limit terpotong persis pokok (bunga tidak makan limit).';
   }
 
   Future<void> _submit() async {
@@ -277,7 +293,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
       setState(
         () => _errorMsg = tr.isEn
             ? 'Please enter provider name and installment amount.'
-            : 'Isi nama penyedia dan nominal tagihan dulu.',
+            : 'Isi nama penyedia dan nominal tagihan per bulan dulu.',
       );
       return;
     }
@@ -376,7 +392,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
               );
         }
       }
-      if (mounted) Navigator.pop(context);
+      if (context.mounted) Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -386,7 +402,193 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
     }
   }
 
-  Widget _buildLimitDeductionCard({
+  Widget _buildPaylaterPurchaseCard({
+    required AppPalette pal,
+    required AppStrings tr,
+    required List<WalletModel> creditWallets,
+    required List<WalletModel> providerChips,
+    required WalletModel? activeCredit,
+  }) {
+    final rawPurchase = ThousandsSeparatorFormatter.parseNumber(
+      _purchaseAmountCtrl.text,
+    );
+    final isEmpty = rawPurchase <= 0;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: pal.surfaceLight,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: _deductCreditLimit
+              ? pal.primary.withValues(alpha: 0.45)
+              : pal.border,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            tr.isEn ? 'PURCHASE & LIMIT' : 'DETAIL BELANJA & LIMIT',
+            style: TextStyle(
+              color: pal.primary,
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.8,
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _purchaseAmountCtrl,
+            keyboardType: TextInputType.number,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              ThousandsSeparatorFormatter(),
+            ],
+            style: TextStyle(
+              color: pal.textPrimary,
+              fontSize: 16,
+              fontWeight: FontWeight.w900,
+            ),
+            decoration: InputDecoration(
+              labelText: tr.isEn
+                  ? 'Purchase Price / Transaction'
+                  : 'Harga Belanja / Transaksi',
+              hintText: tr.isEn
+                  ? 'e.g. 500k item split 3x 185k → type 500k'
+                  : 'Mis. beli 500rb dicicil 3x 185rb → isi 500rb',
+              hintStyle: TextStyle(
+                color: pal.textSecondary.withValues(alpha: 0.55),
+                fontSize: 11.5,
+                fontWeight: FontWeight.w500,
+              ),
+              prefixText: CurrencyFormatter.symbol,
+              prefixStyle: TextStyle(
+                color: pal.primary,
+                fontWeight: FontWeight.w900,
+                fontSize: 16,
+              ),
+              suffixIcon: isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: pal.primary.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                            child: Text(
+                              tr.isEn ? 'LIMIT' : 'POKOK',
+                              style: TextStyle(
+                                color: pal.primary,
+                                fontSize: 9,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : null,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr.isEn
+                          ? 'Deduct Limit & Record Transaction'
+                          : 'Potong Sisa Limit & Catat Mutasi',
+                      style: TextStyle(
+                        color: pal.textPrimary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _deductCreditLimit
+                          ? (activeCredit == null
+                                ? (tr.isEn
+                                      ? 'Tap an account chip above so its limit is deducted.'
+                                      : 'Pilih akun di atas agar limit otomatis terpotong.')
+                                : (tr.isEn
+                                      ? 'Deducts principal only & logs [PayLater] expense.'
+                                      : 'Potong pokok saja & catat mutasi [PayLater].'))
+                          : (tr.isEn
+                                ? 'Only adds bill schedule without changing limit.'
+                                : 'Hanya catat jadwal tanpa mengubah limit dompet.'),
+                      style: TextStyle(
+                        color: pal.textSecondary,
+                        fontSize: 10,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Switch(
+                activeThumbColor: pal.primary,
+                value: _deductCreditLimit,
+                onChanged: (v) {
+                  HapticFeedback.selectionClick();
+                  setState(() {
+                    _userToggledDeductLimit = true;
+                    _deductCreditLimit = v;
+                    if (v && _creditWalletId == null) {
+                      final fallback =
+                          activeCredit ??
+                          (providerChips.isNotEmpty
+                              ? providerChips.first
+                              : creditWallets.first);
+                      _creditWalletId = fallback.id;
+                    }
+                  });
+                },
+              ),
+            ],
+          ),
+          if (_deductCreditLimit && activeCredit != null) ...[
+            const SizedBox(height: 8),
+            AppDropdownField<String>(
+              label: tr.creditAccountLabel,
+              value: activeCredit.id,
+              options: creditWallets
+                  .map(
+                    (w) => AppDropdownOption<String>(
+                      value: w.id,
+                      label: w.name,
+                      subtitle: CurrencyFormatter.format(w.balance),
+                      leading: BrandLogoBadge(
+                        config: CardBrandConfig.resolve(w.name, w.walletType),
+                        height: 22,
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (v) => setState(() {
+                _creditWalletId = v;
+                _userToggledDeductLimit = true;
+              }),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOngoingLimitCard({
     required AppPalette pal,
     required AppStrings tr,
     required List<WalletModel> creditWallets,
@@ -394,33 +596,6 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
     required WalletModel? activeCredit,
     required int totalCommitment,
   }) {
-    final isOngoingMode = _isOngoing;
-    final titleText = isOngoingMode
-        ? (tr.isEn ? 'Deduct Remaining Limit Only?' : 'Potong Sisa Limit Saja?')
-        : (tr.isEn
-              ? 'Deduct Limit & Record Transaction'
-              : 'Potong Sisa Limit & Catat Mutasi');
-
-    final subtitleText = isOngoingMode
-        ? (_deductCreditLimit
-              ? (tr.isEn
-                    ? 'Deducts wallet limit only without creating a new transaction.'
-                    : 'Hanya kurangi limit dompet tanpa membuat mutasi baru.')
-              : (tr.isEn
-                    ? 'Enable only if your wallet still shows full limit.'
-                    : 'Aktifkan jika sisa limit dompet masih diisi limit penuh.'))
-        : (_deductCreditLimit
-              ? (activeCredit == null
-                    ? (tr.isEn
-                          ? 'Tap an account chip above so its limit is deducted automatically.'
-                          : 'Pilih akun di atas agar limit otomatis terpotong.')
-                    : (tr.isEn
-                          ? 'Reduces available limit & logs [PayLater] expense.'
-                          : 'Otomatis kurangi limit & catat mutasi keluar [PayLater].'))
-              : (tr.isEn
-                    ? 'Only adds bill schedule without changing wallet limit.'
-                    : 'Hanya catat jadwal tagihan tanpa mengubah limit dompet.'));
-
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -442,7 +617,9 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      titleText,
+                      tr.isEn
+                          ? 'Deduct Remaining Limit Only?'
+                          : 'Potong Sisa Limit Saja?',
                       style: TextStyle(
                         color: pal.textPrimary,
                         fontSize: 12,
@@ -451,7 +628,13 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      subtitleText,
+                      _deductCreditLimit
+                          ? (tr.isEn
+                                ? 'Deducts wallet limit only without creating a new transaction.'
+                                : 'Hanya kurangi limit dompet tanpa membuat mutasi baru.')
+                          : (tr.isEn
+                                ? 'Enable only if your wallet still shows full limit.'
+                                : 'Aktifkan jika sisa limit dompet masih diisi limit penuh.'),
                       style: TextStyle(
                         color: pal.textSecondary,
                         fontSize: 10,
@@ -520,11 +703,11 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
               ),
               decoration: InputDecoration(
                 labelText: tr.isEn
-                    ? 'Principal / Limit Used (Optional)'
-                    : 'Nominal Pokok / Potong Limit (Opsional)',
+                    ? 'Remaining Principal / Original Price (Optional)'
+                    : 'Sisa Pokok / Harga Asli (Opsional)',
                 hintText: totalCommitment > 0
                     ? (tr.isEn
-                          ? 'Auto ${CurrencyFormatter.format(totalCommitment)} (or enter principal)'
+                          ? 'Auto ${CurrencyFormatter.format(totalCommitment)}'
                           : 'Otomatis ${CurrencyFormatter.format(totalCommitment)} (isi jika pokok beda)')
                     : (tr.isEn
                           ? 'Leave blank to match total bill'
@@ -629,6 +812,10 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
     final newTabLabel = _entryMode == 'loan'
         ? tr.newLoanTab
         : (tr.isEn ? 'New Purchase' : 'Transaksi Baru');
+
+    final summaryPrincipal = _isNewDisbursement
+        ? _resolvedPrincipal
+        : (_isNewPaylater ? rawPurchase : 0);
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -864,13 +1051,23 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                   _userToggledDeductLimit = true;
                 }),
               ),
+            ] else if (creditWallets.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              _buildPaylaterPurchaseCard(
+                pal: pal,
+                tr: tr,
+                creditWallets: creditWallets,
+                providerChips: providerChips,
+                activeCredit: activeCredit,
+              ),
             ],
             const SizedBox(height: 14),
             InstallmentSchemeSection(
               isOngoing: _isOngoing,
               isNewDisbursement: _isNewDisbursement,
+              isNewPaylater: _isNewPaylater,
               showSummaryCard: false,
-              principalAmount: _resolvedPrincipal,
+              principalAmount: summaryPrincipal,
               netReceivedAmount: _resolvedNetReceived,
               tenorCount: amounts.length,
               variableMonthly: _variableMonthly,
@@ -912,10 +1109,11 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                 _syncMonthControllers(_variableMonths);
               }),
               onFillAllFromFirst: _fillAllVariableFromFirst,
+              onFillZeroInterest: _isNewPaylater ? _fillZeroInterest : null,
             ),
-            if (!_isNewDisbursement && creditWallets.isNotEmpty) ...[
+            if (_isOngoing && creditWallets.isNotEmpty) ...[
               const SizedBox(height: 12),
-              _buildLimitDeductionCard(
+              _buildOngoingLimitCard(
                 pal: pal,
                 tr: tr,
                 creditWallets: creditWallets,
@@ -929,7 +1127,8 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
               totalCommitment: totalCommitment,
               firstDueDate: firstDueDate,
               isNewDisbursement: _isNewDisbursement,
-              principalAmount: _resolvedPrincipal,
+              isNewPaylater: _isNewPaylater,
+              principalAmount: summaryPrincipal,
               netReceivedAmount: _resolvedNetReceived,
               tenorCount: amounts.length,
               limitPreviewText: limitPreviewText,

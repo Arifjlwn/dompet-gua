@@ -8,6 +8,7 @@ class InstallmentScheduleModel {
   final int installmentNo;
   final int totalTenor;
   final int amountDue;
+  final int? principalAmount;
   final DateTime dueDate;
   final String status;
 
@@ -18,9 +19,18 @@ class InstallmentScheduleModel {
     required this.installmentNo,
     required this.totalTenor,
     required this.amountDue,
+    this.principalAmount,
     required this.dueDate,
     required this.status,
   });
+
+  /// Porsi pokok per termin yang memotong & memulihkan limit kredit/PayLater.
+  /// Fallback ke [amountDue] untuk data lama (principal_amount == NULL).
+  int get effectivePrincipal => principalAmount ?? amountDue;
+
+  /// Porsi bunga / biaya platform per termin (tidak memakan limit pokok).
+  int get interestOrFeePart =>
+      (amountDue - effectivePrincipal).clamp(0, amountDue);
 
   String get contractTitle => title.replaceAll('[Pinjaman]', '').trim();
 
@@ -65,6 +75,7 @@ class InstallmentScheduleModel {
       installmentNo: (json['installment_no'] as num?)?.toInt() ?? 1,
       totalTenor: (contract?['total_tenor'] as num?)?.toInt() ?? 1,
       amountDue: (json['amount_due'] as num?)?.toInt() ?? 0,
+      principalAmount: (json['principal_amount'] as num?)?.toInt(),
       dueDate: DateTime.parse(json['due_date'] as String),
       status: (json['status'] as String?) ?? 'unpaid',
     );
@@ -85,6 +96,12 @@ class MonthlyBillBatch {
   });
 
   int get totalAmount => items.fold<int>(0, (s, e) => s + e.amountDue);
+
+  int get totalPrincipal =>
+      items.fold<int>(0, (s, e) => s + e.effectivePrincipal);
+
+  int get totalInterestOrFee =>
+      (totalAmount - totalPrincipal).clamp(0, totalAmount);
 
   static List<MonthlyBillBatch> groupUnpaidByMonth(
     String providerName,

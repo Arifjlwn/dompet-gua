@@ -12,6 +12,7 @@ import 'variable_installment_fields.dart';
 class InstallmentSchemeSection extends ConsumerWidget {
   final bool isOngoing;
   final bool isNewDisbursement;
+  final bool isNewPaylater;
   final bool showSummaryCard;
   final int principalAmount;
   final int netReceivedAmount;
@@ -34,11 +35,13 @@ class InstallmentSchemeSection extends ConsumerWidget {
   final VoidCallback onDecrementMonths;
   final VoidCallback onIncrementMonths;
   final VoidCallback onFillAllFromFirst;
+  final VoidCallback? onFillZeroInterest;
 
   const InstallmentSchemeSection({
     super.key,
     required this.isOngoing,
     this.isNewDisbursement = false,
+    this.isNewPaylater = false,
     this.showSummaryCard = true,
     this.principalAmount = 0,
     this.netReceivedAmount = 0,
@@ -61,6 +64,7 @@ class InstallmentSchemeSection extends ConsumerWidget {
     required this.onDecrementMonths,
     required this.onIncrementMonths,
     required this.onFillAllFromFirst,
+    this.onFillZeroInterest,
   });
 
   @override
@@ -69,6 +73,12 @@ class InstallmentSchemeSection extends ConsumerWidget {
     final tr = ref.watch(appStringsProvider);
     final monthlyAmt = ThousandsSeparatorFormatter.parseNumber(amountCtrl.text);
     final isAmountEmpty = monthlyAmt <= 0;
+    final safeTenor = (int.tryParse(tenorCtrl.text.trim()) ?? 1).clamp(1, 240);
+    final zeroEstMonthly = principalAmount > 0
+        ? (principalAmount / safeTenor).round()
+        : 0;
+    final isRoundedZero =
+        principalAmount > 0 && (principalAmount % safeTenor != 0);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -187,6 +197,52 @@ class InstallmentSchemeSection extends ConsumerWidget {
               ),
             ),
           ),
+          if (isNewPaylater &&
+              zeroEstMonthly > 0 &&
+              onFillZeroInterest != null) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: InkWell(
+                onTap: onFillZeroInterest,
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: pal.primary.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: pal.primary.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.auto_fix_high_rounded,
+                        size: 13,
+                        color: pal.primary,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        tr.isEn
+                            ? 'Fill 0% (${isRoundedZero ? '~' : ''}${CurrencyFormatter.format(zeroEstMonthly)}/mo)'
+                            : 'Isi 0% bunga (${isRoundedZero ? '~' : ''}${CurrencyFormatter.format(zeroEstMonthly)}/bln)',
+                        style: TextStyle(
+                          color: pal.primary,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           if (isOngoing)
             TextField(
@@ -318,6 +374,7 @@ class InstallmentSchemeSection extends ConsumerWidget {
             totalCommitment: totalCommitment,
             firstDueDate: firstDueDate,
             isNewDisbursement: isNewDisbursement,
+            isNewPaylater: isNewPaylater,
             principalAmount: principalAmount,
             netReceivedAmount: netReceivedAmount,
             tenorCount: tenorCount,
@@ -362,6 +419,7 @@ class InstallmentSummaryCard extends ConsumerWidget {
   final int totalCommitment;
   final DateTime firstDueDate;
   final bool isNewDisbursement;
+  final bool isNewPaylater;
   final int principalAmount;
   final int netReceivedAmount;
   final int tenorCount;
@@ -373,6 +431,7 @@ class InstallmentSummaryCard extends ConsumerWidget {
     required this.totalCommitment,
     required this.firstDueDate,
     this.isNewDisbursement = false,
+    this.isNewPaylater = false,
     this.principalAmount = 0,
     this.netReceivedAmount = 0,
     this.tenorCount = 1,
@@ -388,6 +447,12 @@ class InstallmentSummaryCard extends ConsumerWidget {
 
     final showLoanMetrics =
         isNewDisbursement && principalAmount > 0 && totalCommitment > 0;
+    final showPaylaterMetrics =
+        !isNewDisbursement &&
+        isNewPaylater &&
+        principalAmount > 0 &&
+        totalCommitment > 0;
+
     final safeNet = netReceivedAmount > 0 ? netReceivedAmount : principalAmount;
     final adminFee = (principalAmount - safeNet).clamp(0, principalAmount);
     final interestAmount = totalCommitment - principalAmount;
@@ -396,6 +461,11 @@ class InstallmentSummaryCard extends ConsumerWidget {
     final effectiveTotalPct = safeNet > 0 ? (totalCost / safeNet) * 100 : 0.0;
     final effectiveMonthlyPct = effectiveTotalPct / months;
     final previewColor = limitPreviewIsError ? pal.danger : pal.primary;
+
+    final plDiff = totalCommitment - principalAmount;
+    final plIsZero = plDiff.abs() <= months;
+    final plPct = principalAmount > 0 ? (plDiff / principalAmount) * 100 : 0.0;
+    final plMonthlyPct = plPct / months;
 
     return Container(
       width: double.infinity,
@@ -485,6 +555,82 @@ class InstallmentSummaryCard extends ConsumerWidget {
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                 ),
+              ),
+            ),
+          ],
+          if (showPaylaterMetrics) ...[
+            Divider(color: pal.border, height: 18),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  tr.isEn
+                      ? 'Purchase Price (Principal)'
+                      : 'Harga Belanja (Pokok)',
+                  style: TextStyle(color: pal.textSecondary, fontSize: 11),
+                ),
+                Text(
+                  CurrencyFormatter.format(principalAmount),
+                  style: TextStyle(
+                    color: pal.textPrimary,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: (!plIsZero && plDiff > 0 ? pal.warning : pal.primary)
+                    .withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    !plIsZero && plDiff < 0
+                        ? (tr.isEn
+                              ? 'Discount / Difference'
+                              : 'Selisih / Diskon')
+                        : (tr.isEn
+                              ? 'Total Interest & Fee'
+                              : 'Total Bunga & Biaya'),
+                    style: TextStyle(
+                      color: !plIsZero && plDiff > 0
+                          ? pal.warning
+                          : pal.primary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        plIsZero
+                            ? (tr.isEn
+                                  ? '0% (No Interest)'
+                                  : '0% (Tanpa Bunga)')
+                            : plDiff > 0
+                            ? '${CurrencyFormatter.format(plDiff)} (${plPct.toStringAsFixed(1)}% • ${plMonthlyPct.toStringAsFixed(2)}%/bln)'
+                            : '- ${CurrencyFormatter.format(plDiff.abs())}',
+                        style: TextStyle(
+                          color: !plIsZero && plDiff > 0
+                              ? pal.warning
+                              : pal.primary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
