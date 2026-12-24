@@ -9,6 +9,23 @@ import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/thousands_formatter.dart';
 import 'variable_installment_fields.dart';
 
+OutlineInputBorder _calmOutline(Color color, {double width = 1.0}) {
+  return OutlineInputBorder(
+    borderRadius: BorderRadius.circular(12),
+    borderSide: BorderSide(color: color, width: width),
+  );
+}
+
+String _fmtPct(double value, bool isEn) {
+  final s = value.toStringAsFixed(2);
+  return isEn ? s : s.replaceAll('.', ',');
+}
+
+String _fmtPct1(double value, bool isEn) {
+  final s = value.toStringAsFixed(1);
+  return isEn ? s : s.replaceAll('.', ',');
+}
+
 class InstallmentSchemeSection extends ConsumerWidget {
   final bool isOngoing;
   final bool isNewDisbursement;
@@ -95,22 +112,30 @@ class InstallmentSchemeSection extends ConsumerWidget {
                 letterSpacing: 0.9,
               ),
             ),
-            Row(
-              children: [
-                _miniToggle(
-                  pal: pal,
-                  label: tr.fixedMonthlyLabel,
-                  active: !variableMonthly,
-                  onTap: () => onVariableMonthlyChanged(false),
-                ),
-                const SizedBox(width: 6),
-                _miniToggle(
-                  pal: pal,
-                  label: tr.variableMonthlyLabel,
-                  active: variableMonthly,
-                  onTap: () => onVariableMonthlyChanged(true),
-                ),
-              ],
+            Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: pal.surfaceLight,
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: pal.border),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _segChip(
+                    pal: pal,
+                    label: tr.fixedMonthlyLabel,
+                    active: !variableMonthly,
+                    onTap: () => onVariableMonthlyChanged(false),
+                  ),
+                  _segChip(
+                    pal: pal,
+                    label: tr.variableMonthlyLabel,
+                    active: variableMonthly,
+                    onTap: () => onVariableMonthlyChanged(true),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -126,29 +151,23 @@ class InstallmentSchemeSection extends ConsumerWidget {
             style: TextStyle(
               color: pal.textPrimary,
               fontSize: 18,
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w800,
             ),
             decoration: InputDecoration(
               labelText: tr.monthlyBillLabel,
-              labelStyle: TextStyle(
-                color: pal.primary,
-                fontWeight: FontWeight.w800,
-              ),
               hintText: '0',
               hintStyle: TextStyle(
-                color: pal.textSecondary.withValues(alpha: 0.45),
+                color: pal.textSecondary.withValues(alpha: 0.4),
                 fontSize: 18,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
               ),
               filled: true,
-              fillColor: pal.primary.withValues(
-                alpha: isAmountEmpty ? 0.11 : 0.06,
-              ),
+              fillColor: pal.surfaceLight,
               prefixText: CurrencyFormatter.symbol,
               prefixStyle: TextStyle(
-                color: pal.primary,
-                fontWeight: FontWeight.w900,
-                fontSize: 18,
+                color: pal.textSecondary,
+                fontWeight: FontWeight.w700,
+                fontSize: 16,
               ),
               suffixIcon: isAmountEmpty
                   ? Padding(
@@ -158,23 +177,20 @@ class InstallmentSchemeSection extends ConsumerWidget {
                         children: [
                           Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
+                              horizontal: 7,
+                              vertical: 2.5,
                             ),
                             decoration: BoxDecoration(
-                              color: pal.primary.withValues(alpha: 0.20),
-                              borderRadius: BorderRadius.circular(7),
-                              border: Border.all(
-                                color: pal.primary.withValues(alpha: 0.6),
-                              ),
+                              color: pal.primary.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
                               tr.isEn ? 'REQUIRED' : 'WAJIB',
                               style: TextStyle(
                                 color: pal.primary,
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 0.5,
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.4,
                               ),
                             ),
                           ),
@@ -182,19 +198,8 @@ class InstallmentSchemeSection extends ConsumerWidget {
                       ),
                     )
                   : null,
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(
-                  color: pal.primary.withValues(
-                    alpha: isAmountEmpty ? 0.85 : 0.45,
-                  ),
-                  width: isAmountEmpty ? 1.6 : 1.2,
-                ),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: pal.primary, width: 2.2),
-              ),
+              enabledBorder: _calmOutline(pal.border),
+              focusedBorder: _calmOutline(pal.primary, width: 1.7),
             ),
           ),
           if (isNewPaylater &&
@@ -212,11 +217,9 @@ class InstallmentSchemeSection extends ConsumerWidget {
                     vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: pal.primary.withValues(alpha: 0.14),
+                    color: pal.surfaceLight,
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: pal.primary.withValues(alpha: 0.45),
-                    ),
+                    border: Border.all(color: pal.border),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -243,17 +246,73 @@ class InstallmentSchemeSection extends ConsumerWidget {
               ),
             ),
           ],
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           if (isOngoing)
-            TextField(
-              controller: dueDayCtrl,
-              keyboardType: TextInputType.number,
-              style: TextStyle(color: pal.textPrimary),
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(2),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: 98,
+                  child: TextField(
+                    controller: dueDayCtrl,
+                    keyboardType: TextInputType.number,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: pal.textPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(2),
+                    ],
+                    decoration: InputDecoration(
+                      labelText: tr.isEn ? 'Due Day' : 'Tempo Tgl',
+                      filled: true,
+                      fillColor: pal.surfaceLight,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 13,
+                      ),
+                      enabledBorder: _calmOutline(pal.border),
+                      focusedBorder: _calmOutline(pal.primary, width: 1.5),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Container(
+                    height: 48,
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: pal.surfaceLight,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: pal.border),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _wideSegChip(
+                            pal: pal,
+                            label: tr.thisMonthLabel,
+                            active: !startNextMonth,
+                            onTap: () => onStartNextMonthChanged(false),
+                          ),
+                        ),
+                        const SizedBox(width: 3),
+                        Expanded(
+                          child: _wideSegChip(
+                            pal: pal,
+                            label: tr.nextMonthLabel,
+                            active: startNextMonth,
+                            onTap: () => onStartNextMonthChanged(true),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ],
-              decoration: InputDecoration(labelText: tr.dueDayLabel),
             )
           else ...[
             Row(
@@ -262,30 +321,50 @@ class InstallmentSchemeSection extends ConsumerWidget {
                   child: TextField(
                     controller: tenorCtrl,
                     keyboardType: TextInputType.number,
-                    style: TextStyle(color: pal.textPrimary),
+                    style: TextStyle(
+                      color: pal.textPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
                     inputFormatters: [
                       FilteringTextInputFormatter.digitsOnly,
                       LengthLimitingTextInputFormatter(3),
                     ],
-                    decoration: InputDecoration(labelText: tr.tenorMonthsLabel),
+                    decoration: InputDecoration(
+                      labelText: tr.tenorMonthsLabel,
+                      filled: true,
+                      fillColor: pal.surfaceLight,
+                      enabledBorder: _calmOutline(pal.border),
+                      focusedBorder: _calmOutline(pal.primary, width: 1.5),
+                    ),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
                   child: TextField(
                     controller: dueDayCtrl,
                     keyboardType: TextInputType.number,
-                    style: TextStyle(color: pal.textPrimary),
+                    style: TextStyle(
+                      color: pal.textPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
                     inputFormatters: [
                       FilteringTextInputFormatter.digitsOnly,
                       LengthLimitingTextInputFormatter(2),
                     ],
-                    decoration: InputDecoration(labelText: tr.dueDayLabel),
+                    decoration: InputDecoration(
+                      labelText: tr.dueDayLabel,
+                      filled: true,
+                      fillColor: pal.surfaceLight,
+                      enabledBorder: _calmOutline(pal.border),
+                      focusedBorder: _calmOutline(pal.primary, width: 1.5),
+                    ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Row(
               children: [1, 3, 6, 12, 24, 30].map((t) {
                 final currentTenor = int.tryParse(tenorCtrl.text.trim()) ?? 0;
@@ -295,16 +374,18 @@ class InstallmentSchemeSection extends ConsumerWidget {
                     padding: EdgeInsets.only(right: t == 30 ? 0 : 6),
                     child: InkWell(
                       onTap: () => onQuickTenorSelected(t),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(9),
                       child: Container(
                         padding: const EdgeInsets.symmetric(vertical: 7),
                         decoration: BoxDecoration(
                           color: active
-                              ? pal.primary.withValues(alpha: 0.18)
+                              ? pal.primary.withValues(alpha: 0.14)
                               : pal.surfaceLight,
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(9),
                           border: Border.all(
-                            color: active ? pal.primary : pal.border,
+                            color: active
+                                ? pal.primary.withValues(alpha: 0.65)
+                                : pal.border,
                           ),
                         ),
                         alignment: Alignment.center,
@@ -336,38 +417,48 @@ class InstallmentSchemeSection extends ConsumerWidget {
             onIncrementMonths: onIncrementMonths,
             onFillAllFromFirst: onFillAllFromFirst,
           ),
-        const SizedBox(height: 12),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              tr.firstBillStartHeader,
-              style: TextStyle(
-                color: pal.textSecondary,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.9,
+        if (!isOngoing || variableMonthly) ...[
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                tr.firstBillStartHeader,
+                style: TextStyle(
+                  color: pal.textSecondary,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.9,
+                ),
               ),
-            ),
-            Row(
-              children: [
-                _miniToggle(
-                  pal: pal,
-                  label: tr.thisMonthLabel,
-                  active: !startNextMonth,
-                  onTap: () => onStartNextMonthChanged(false),
+              Container(
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  color: pal.surfaceLight,
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: pal.border),
                 ),
-                const SizedBox(width: 6),
-                _miniToggle(
-                  pal: pal,
-                  label: tr.nextMonthLabel,
-                  active: startNextMonth,
-                  onTap: () => onStartNextMonthChanged(true),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _segChip(
+                      pal: pal,
+                      label: tr.thisMonthLabel,
+                      active: !startNextMonth,
+                      onTap: () => onStartNextMonthChanged(false),
+                    ),
+                    _segChip(
+                      pal: pal,
+                      label: tr.nextMonthLabel,
+                      active: startNextMonth,
+                      onTap: () => onStartNextMonthChanged(true),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ],
-        ),
+              ),
+            ],
+          ),
+        ],
         if (showSummaryCard) ...[
           const SizedBox(height: 12),
           InstallmentSummaryCard(
@@ -384,7 +475,7 @@ class InstallmentSchemeSection extends ConsumerWidget {
     );
   }
 
-  Widget _miniToggle({
+  Widget _segChip({
     required AppPalette pal,
     required String label,
     required bool active,
@@ -392,22 +483,53 @@ class InstallmentSchemeSection extends ConsumerWidget {
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(7),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
         decoration: BoxDecoration(
-          color: active
-              ? pal.primary.withValues(alpha: 0.18)
-              : pal.surfaceLight,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: active ? pal.primary : pal.border),
+          color: active ? pal.surface : Colors.transparent,
+          borderRadius: BorderRadius.circular(7),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 10,
-            fontWeight: FontWeight.w700,
-            color: active ? pal.primary : pal.textSecondary,
+            fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+            color: active ? pal.textPrimary : pal.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _wideSegChip({
+    required AppPalette pal,
+    required String label,
+    required bool active,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(9),
+      child: Container(
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: active ? pal.surface : Colors.transparent,
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(
+            color: active
+                ? pal.textSecondary.withValues(alpha: 0.25)
+                : Colors.transparent,
+          ),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+            color: active ? pal.textPrimary : pal.textSecondary,
           ),
         ),
       ),
@@ -420,9 +542,13 @@ class InstallmentSummaryCard extends ConsumerWidget {
   final DateTime firstDueDate;
   final bool isNewDisbursement;
   final bool isNewPaylater;
+  final bool isOngoing;
   final int principalAmount;
+  final int ongoingOriginalPrincipal;
   final int netReceivedAmount;
   final int tenorCount;
+  final int totalTenor;
+  final bool principalIsProportional;
   final String? limitPreviewText;
   final bool limitPreviewIsError;
 
@@ -432,9 +558,13 @@ class InstallmentSummaryCard extends ConsumerWidget {
     required this.firstDueDate,
     this.isNewDisbursement = false,
     this.isNewPaylater = false,
+    this.isOngoing = false,
     this.principalAmount = 0,
+    this.ongoingOriginalPrincipal = 0,
     this.netReceivedAmount = 0,
     this.tenorCount = 1,
+    this.totalTenor = 1,
+    this.principalIsProportional = false,
     this.limitPreviewText,
     this.limitPreviewIsError = false,
   });
@@ -452,6 +582,12 @@ class InstallmentSummaryCard extends ConsumerWidget {
         isNewPaylater &&
         principalAmount > 0 &&
         totalCommitment > 0;
+    final showOngoingMetrics =
+        !isNewDisbursement &&
+        !isNewPaylater &&
+        isOngoing &&
+        principalAmount > 0 &&
+        totalCommitment > 0;
 
     final safeNet = netReceivedAmount > 0 ? netReceivedAmount : principalAmount;
     final adminFee = (principalAmount - safeNet).clamp(0, principalAmount);
@@ -466,6 +602,15 @@ class InstallmentSummaryCard extends ConsumerWidget {
     final plIsZero = plDiff.abs() <= months;
     final plPct = principalAmount > 0 ? (plDiff / principalAmount) * 100 : 0.0;
     final plMonthlyPct = plPct / months;
+
+    final ogDiff = totalCommitment - principalAmount;
+    final ogIsZero = ogDiff.abs() <= months;
+    final ogPrincipalPerMonth = (principalAmount / months).round();
+    final ogInterestPerMonth = (ogDiff / months).round();
+    final ogFlatMonthlyPct =
+        (principalIsProportional && ongoingOriginalPrincipal > 0 && ogDiff > 0)
+        ? (ogDiff / (ongoingOriginalPrincipal * months)) * 100
+        : 0.0;
 
     return Container(
       width: double.infinity,
@@ -504,8 +649,8 @@ class InstallmentSummaryCard extends ConsumerWidget {
                         CurrencyFormatter.format(totalCommitment),
                         style: TextStyle(
                           color: pal.primary,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
                         ),
                       ),
                     ),
@@ -538,24 +683,70 @@ class InstallmentSummaryCard extends ConsumerWidget {
               ),
             ],
           ),
-          if (limitPreviewText != null && limitPreviewText!.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-              decoration: BoxDecoration(
-                color: previewColor.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: previewColor.withValues(alpha: 0.45)),
-              ),
-              child: Text(
-                limitPreviewText!,
-                style: TextStyle(
-                  color: previewColor,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
+          if (showOngoingMetrics) ...[
+            Divider(color: pal.border, height: 18),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  tr.isEn ? 'Principal (limit restore)' : 'Pokok (balik limit)',
+                  style: TextStyle(color: pal.textSecondary, fontSize: 11),
                 ),
-              ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      months > 1
+                          ? '${CurrencyFormatter.format(principalAmount)} (${CurrencyFormatter.format(ogPrincipalPerMonth)}/bln)'
+                          : CurrencyFormatter.format(principalAmount),
+                      style: TextStyle(
+                        color: pal.textPrimary,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  !ogIsZero && ogDiff < 0
+                      ? (tr.isEn ? 'Difference' : 'Selisih')
+                      : (tr.isEn ? 'Interest / fee' : 'Bunga / biaya luar'),
+                  style: TextStyle(color: pal.textSecondary, fontSize: 11),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      ogIsZero
+                          ? (tr.isEn ? '0% (No Interest)' : '0% (Tanpa Bunga)')
+                          : ogDiff > 0
+                          ? (ogFlatMonthlyPct > 0
+                                ? '${CurrencyFormatter.format(ogDiff)} (${CurrencyFormatter.format(ogInterestPerMonth)}/bln • ${_fmtPct(ogFlatMonthlyPct, tr.isEn)}%/bln)'
+                                : (months > 1
+                                      ? '${CurrencyFormatter.format(ogDiff)} (${CurrencyFormatter.format(ogInterestPerMonth)}/bln)'
+                                      : CurrencyFormatter.format(ogDiff)))
+                          : '- ${CurrencyFormatter.format(ogDiff.abs())}',
+                      style: TextStyle(
+                        color: !ogIsZero && ogDiff > 0
+                            ? pal.warning
+                            : pal.primary,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
           if (showPaylaterMetrics) ...[
@@ -585,7 +776,7 @@ class InstallmentSummaryCard extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(
                 color: (!plIsZero && plDiff > 0 ? pal.warning : pal.primary)
-                    .withValues(alpha: 0.14),
+                    .withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Row(
@@ -618,14 +809,14 @@ class InstallmentSummaryCard extends ConsumerWidget {
                                   ? '0% (No Interest)'
                                   : '0% (Tanpa Bunga)')
                             : plDiff > 0
-                            ? '${CurrencyFormatter.format(plDiff)} (${plPct.toStringAsFixed(1)}% • ${plMonthlyPct.toStringAsFixed(2)}%/bln)'
+                            ? '${CurrencyFormatter.format(plDiff)} (${_fmtPct1(plPct, tr.isEn)}% • ${_fmtPct(plMonthlyPct, tr.isEn)}%/bln)'
                             : '- ${CurrencyFormatter.format(plDiff.abs())}',
                         style: TextStyle(
                           color: !plIsZero && plDiff > 0
                               ? pal.warning
                               : pal.primary,
                           fontSize: 11,
-                          fontWeight: FontWeight.w900,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
@@ -699,7 +890,7 @@ class InstallmentSummaryCard extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(
                 color: (totalCost > 0 ? pal.warning : pal.primary).withValues(
-                  alpha: 0.14,
+                  alpha: 0.12,
                 ),
                 borderRadius: BorderRadius.circular(10),
               ),
@@ -721,19 +912,38 @@ class InstallmentSummaryCard extends ConsumerWidget {
                       alignment: Alignment.centerRight,
                       child: Text(
                         totalCost > 0
-                            ? '${CurrencyFormatter.format(totalCost)} (${effectiveTotalPct.toStringAsFixed(1)}% • ${effectiveMonthlyPct.toStringAsFixed(2)}%/bln)'
+                            ? '${CurrencyFormatter.format(totalCost)} (${_fmtPct1(effectiveTotalPct, tr.isEn)}% • ${_fmtPct(effectiveMonthlyPct, tr.isEn)}%/bln)'
                             : (tr.isEn
                                   ? '0% (No Interest)'
                                   : '0% (Tanpa Bunga)'),
                         style: TextStyle(
                           color: totalCost > 0 ? pal.warning : pal.primary,
                           fontSize: 11,
-                          fontWeight: FontWeight.w900,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
                   ),
                 ],
+              ),
+            ),
+          ],
+          if (limitPreviewText != null && limitPreviewText!.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: previewColor.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                limitPreviewText!,
+                style: TextStyle(
+                  color: previewColor,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ],
