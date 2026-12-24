@@ -28,6 +28,7 @@ class InstallmentsScreen extends ConsumerStatefulWidget {
 class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
   String _filter = 'grouped';
   String _kindFilter = 'all';
+  int _cycleOffset = 0;
   final Set<String> _expandedProviders = {};
 
   void _openAdd() {
@@ -43,6 +44,293 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (_) => const AddInstallmentSheet(),
+    );
+  }
+
+  DateTime _clampMonthDay(int year, int month, int day) {
+    final first = DateTime(year, month, 1);
+    final maxDay = DateTime(first.year, first.month + 1, 0).day;
+    return DateTime(first.year, first.month, day.clamp(1, maxDay));
+  }
+
+  ({DateTime start, DateTime displayEnd}) _getCycleRange({
+    required DateTime baseStart,
+    required DateTime baseDisplayEnd,
+    required int payday,
+    required bool isFullOjol,
+    required int offset,
+  }) {
+    if (offset == 0) {
+      return (
+        start: DateTime(baseStart.year, baseStart.month, baseStart.day),
+        displayEnd: DateTime(
+          baseDisplayEnd.year,
+          baseDisplayEnd.month,
+          baseDisplayEnd.day,
+        ),
+      );
+    }
+
+    final start = isFullOjol
+        ? DateTime(baseStart.year, baseStart.month + offset, 1)
+        : _clampMonthDay(baseStart.year, baseStart.month + offset, payday);
+    final nextStart = isFullOjol
+        ? DateTime(baseStart.year, baseStart.month + offset + 1, 1)
+        : _clampMonthDay(baseStart.year, baseStart.month + offset + 1, payday);
+    final displayEnd = DateTime(
+      nextStart.year,
+      nextStart.month,
+      nextStart.day - 1,
+    );
+    return (start: start, displayEnd: displayEnd);
+  }
+
+  ScheduleList _itemsInCycle({
+    required ScheduleList unpaid,
+    required ({DateTime start, DateTime displayEnd}) range,
+    required int payday,
+    required bool isFullOjol,
+    required int offset,
+  }) {
+    final list = unpaid.where((e) {
+      if (offset == 0) {
+        return CycleDateHelper.isInCycle(
+          e.dueDate,
+          payday: payday,
+          isCalendarMonth: isFullOjol,
+        );
+      }
+      final d = DateTime(e.dueDate.year, e.dueDate.month, e.dueDate.day);
+      return !d.isBefore(range.start) && !d.isAfter(range.displayEnd);
+    }).toList();
+    list.sort((a, b) {
+      final cmp = a.dueDate.compareTo(b.dueDate);
+      if (cmp != 0) return cmp;
+      return a.contractTitle.compareTo(b.contractTitle);
+    });
+    return list;
+  }
+
+  String _formatCycleRange(DateTime start, DateTime end, int currentYear) {
+    final shortFmt = DateFormat('dd MMM');
+    final shortYearFmt = DateFormat('dd MMM yy');
+    final showYear = start.year != currentYear || end.year != currentYear;
+    if (!showYear) {
+      return '${shortFmt.format(start)} – ${shortFmt.format(end)}';
+    }
+    final startStr = start.year == end.year
+        ? shortFmt.format(start)
+        : shortYearFmt.format(start);
+    return '$startStr – ${shortYearFmt.format(end)}';
+  }
+
+  String _cycleTitle({
+    required AppStrings tr,
+    required bool isFullOjol,
+    required int offset,
+  }) {
+    if (offset == 0) {
+      return isFullOjol
+          ? (tr.isEn ? 'DUE THIS MONTH' : 'TAGIHAN BULAN INI')
+          : (tr.isEn ? 'DUE THIS CYCLE' : 'TAGIHAN SIKLUS INI');
+    }
+    if (offset == 1) {
+      return isFullOjol
+          ? (tr.isEn ? 'NEXT MONTH' : 'BULAN BERIKUTNYA')
+          : (tr.isEn ? 'NEXT CYCLE' : 'SIKLUS BERIKUTNYA');
+    }
+    return isFullOjol
+        ? (tr.isEn ? 'MONTH +$offset' : 'BULAN +$offset')
+        : (tr.isEn ? 'CYCLE +$offset' : 'SIKLUS +$offset');
+  }
+
+  void _openCycleBillsSheet({
+    required String title,
+    required String rangeLabel,
+    required ScheduleList items,
+    required int totalAmount,
+  }) {
+    if (items.isEmpty) return;
+    HapticFeedback.lightImpact();
+    final pal = context.colors;
+    final tr = ref.read(appStringsProvider);
+    final fmt = DateFormat('dd MMM yyyy');
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: pal.surface,
+      constraints: const BoxConstraints(maxWidth: 430, maxHeight: 560),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: pal.border,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: TextStyle(
+                            color: pal.textPrimary,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '$rangeLabel • ${items.length} ${tr.isEn ? 'bill(s)' : 'tagihan'}',
+                          style: TextStyle(
+                            color: pal.textSecondary,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        tr.isEn ? 'Total' : 'Total',
+                        style: TextStyle(
+                          color: pal.textSecondary,
+                          fontSize: 10,
+                        ),
+                      ),
+                      Text(
+                        CurrencyFormatter.format(totalAmount),
+                        style: TextStyle(
+                          color: pal.primary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              Divider(color: pal.border, height: 20),
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: items.length,
+                  separatorBuilder: (_, index) => const SizedBox(height: 8),
+                  itemBuilder: (_, index) {
+                    final item = items[index];
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: pal.surfaceLight,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: pal.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${item.contractTitle} (${item.installmentNo}/${item.totalTenor})',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: pal.textPrimary,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${tr.dueDateLabel}: ${fmt.format(item.dueDate)}',
+                                  style: TextStyle(
+                                    color: pal.textSecondary,
+                                    fontSize: 10.5,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  CurrencyFormatter.format(item.amountDue),
+                                  style: TextStyle(
+                                    color: pal.primary,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: pal.primary,
+                              foregroundColor: const Color(0xFF090D16),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 8,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            onPressed: () {
+                              Navigator.pop(sheetCtx);
+                              if (!mounted) return;
+                              final monthKey =
+                                  '${item.dueDate.year}-${item.dueDate.month.toString().padLeft(2, '0')}';
+                              showPayBatchDialog(
+                                context: context,
+                                ref: ref,
+                                batch: MonthlyBillBatch(
+                                  providerName: item.providerName,
+                                  monthKey: monthKey,
+                                  dueDate: item.dueDate,
+                                  items: [item],
+                                ),
+                              );
+                            },
+                            child: Text(
+                              tr.payBtn,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -67,7 +355,9 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
             ),
           ),
           content: Text(
-            tr.emptyBills,
+            tr.isEn
+                ? 'Delete this installment contract and all its schedules?'
+                : 'Hapus kontrak cicilan ini beserta seluruh jadwalnya?',
             style: TextStyle(color: pal.textSecondary, fontSize: 13),
           ),
           actions: [
@@ -102,7 +392,6 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
     final settings = ref.watch(settingsProvider).valueOrNull;
     final prefs = ref.watch(userPrefsProvider);
     final fmt = DateFormat('dd MMM yyyy');
-    final shortFmt = DateFormat('dd MMM');
     final now = DateTime.now();
 
     final payday = settings?.paydayDate ?? 28;
@@ -162,15 +451,52 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
             (sum, e) => sum + e.amountDue,
           );
 
-          final dueThisCycle = unpaid
-              .where(
-                (e) => CycleDateHelper.isInCycle(
-                  e.dueDate,
-                  payday: payday,
-                  isCalendarMonth: isFullOjol,
-                ),
-              )
-              .fold<int>(0, (sum, e) => sum + e.amountDue);
+          int maxOffset = 0;
+          if (unpaid.isNotEmpty) {
+            DateTime latestDue = unpaid.first.dueDate;
+            for (final e in unpaid) {
+              if (e.dueDate.isAfter(latestDue)) latestDue = e.dueDate;
+            }
+            final latestDateOnly = DateTime(
+              latestDue.year,
+              latestDue.month,
+              latestDue.day,
+            );
+            for (int i = 1; i <= 120; i++) {
+              final r = _getCycleRange(
+                baseStart: cycle.start,
+                baseDisplayEnd: cycle.displayEnd,
+                payday: payday,
+                isFullOjol: isFullOjol,
+                offset: i,
+              );
+              if (!latestDateOnly.isBefore(r.start)) {
+                maxOffset = i;
+              } else {
+                break;
+              }
+            }
+          }
+
+          final safeOffset = _cycleOffset.clamp(0, maxOffset);
+          final selectedRange = _getCycleRange(
+            baseStart: cycle.start,
+            baseDisplayEnd: cycle.displayEnd,
+            payday: payday,
+            isFullOjol: isFullOjol,
+            offset: safeOffset,
+          );
+          final selectedCycleItems = _itemsInCycle(
+            unpaid: unpaid,
+            range: selectedRange,
+            payday: payday,
+            isFullOjol: isFullOjol,
+            offset: safeOffset,
+          );
+          final dueSelectedCycle = selectedCycleItems.fold<int>(
+            0,
+            (sum, e) => sum + e.amountDue,
+          );
 
           final overdueBeforeCycle = unpaid
               .where((e) {
@@ -183,13 +509,57 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
               })
               .fold<int>(0, (sum, e) => sum + e.amountDue);
 
+          int? upcomingOffset;
+          String? upcomingCycleTitle;
+          String? upcomingCycleRange;
+          int upcomingCycleAmount = 0;
+          int upcomingCycleBillCount = 0;
+          if (safeOffset == 0 && maxOffset >= 1) {
+            for (int i = 1; i <= maxOffset; i++) {
+              final r = _getCycleRange(
+                baseStart: cycle.start,
+                baseDisplayEnd: cycle.displayEnd,
+                payday: payday,
+                isFullOjol: isFullOjol,
+                offset: i,
+              );
+              final futureItems = _itemsInCycle(
+                unpaid: unpaid,
+                range: r,
+                payday: payday,
+                isFullOjol: isFullOjol,
+                offset: i,
+              );
+              final futureSum = futureItems.fold<int>(
+                0,
+                (sum, e) => sum + e.amountDue,
+              );
+              if (futureSum > 0) {
+                upcomingOffset = i;
+                upcomingCycleTitle = i == 1
+                    ? (isFullOjol
+                          ? (tr.isEn ? 'Next Month' : 'Bulan berikutnya')
+                          : (tr.isEn ? 'Next Cycle' : 'Berikutnya'))
+                    : (isFullOjol
+                          ? (tr.isEn ? 'Month +$i' : 'Bulan +$i')
+                          : (tr.isEn ? 'Cycle +$i' : 'Siklus +$i'));
+                upcomingCycleRange = _formatCycleRange(
+                  r.start,
+                  r.displayEnd,
+                  now.year,
+                );
+                upcomingCycleAmount = futureSum;
+                upcomingCycleBillCount = futureItems.length;
+                break;
+              }
+            }
+          }
+
           final ojolSubsidyAmount = prefs.isOjolEnabled
-              ? ((dueThisCycle * ojolPct) / 100).round()
+              ? ((dueSelectedCycle * ojolPct) / 100).round()
               : 0;
-          final salaryPortionAmount = (dueThisCycle - ojolSubsidyAmount).clamp(
-            0,
-            dueThisCycle,
-          );
+          final salaryPortionAmount = (dueSelectedCycle - ojolSubsidyAmount)
+              .clamp(0, dueSelectedCycle);
 
           final progress = items.isEmpty
               ? 0.0
@@ -215,11 +585,16 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
           });
           allMonthlyBatches.sort((a, b) => a.dueDate.compareTo(b.dueDate));
 
-          final cycleRangeLabel =
-              '${shortFmt.format(cycle.start)} – ${shortFmt.format(cycle.displayEnd)}';
-          final cycleBillTitle = isFullOjol
-              ? (tr.isEn ? 'DUE THIS MONTH' : 'TAGIHAN BULAN INI')
-              : (tr.isEn ? 'DUE THIS CYCLE' : 'TAGIHAN SIKLUS INI');
+          final cycleRangeLabel = _formatCycleRange(
+            selectedRange.start,
+            selectedRange.displayEnd,
+            now.year,
+          );
+          final cycleBillTitle = _cycleTitle(
+            tr: tr,
+            isFullOjol: isFullOjol,
+            offset: safeOffset,
+          );
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
@@ -241,13 +616,52 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                 progress: progress,
                 cycleBillTitle: cycleBillTitle,
                 cycleRangeLabel: cycleRangeLabel,
-                dueThisCycle: dueThisCycle,
+                dueThisCycle: dueSelectedCycle,
                 overdueBeforeCycle: overdueBeforeCycle,
                 isOjolEnabled: prefs.isOjolEnabled,
                 isFullOjol: isFullOjol,
                 ojolPct: ojolPct,
                 salaryPortionAmount: salaryPortionAmount,
                 ojolSubsidyAmount: ojolSubsidyAmount,
+                cycleOffset: safeOffset,
+                canGoNext: safeOffset < maxOffset,
+                selectedCycleBillCount: selectedCycleItems.length,
+                upcomingCycleTitle: upcomingCycleTitle,
+                upcomingCycleRange: upcomingCycleRange,
+                upcomingCycleAmount: upcomingCycleAmount,
+                upcomingCycleBillCount: upcomingCycleBillCount,
+                onPrevCycle: safeOffset > 0
+                    ? () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _cycleOffset = safeOffset - 1);
+                      }
+                    : null,
+                onNextCycle: safeOffset < maxOffset
+                    ? () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _cycleOffset = safeOffset + 1);
+                      }
+                    : null,
+                onResetCycle: safeOffset > 0
+                    ? () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _cycleOffset = 0);
+                      }
+                    : null,
+                onTapUpcoming: upcomingOffset != null
+                    ? () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _cycleOffset = upcomingOffset!);
+                      }
+                    : null,
+                onViewCycleBills: selectedCycleItems.isNotEmpty
+                    ? () => _openCycleBillsSheet(
+                        title: cycleBillTitle,
+                        rangeLabel: cycleRangeLabel,
+                        items: selectedCycleItems,
+                        totalAmount: dueSelectedCycle,
+                      )
+                    : null,
               ),
               const SizedBox(height: 12),
               InkWell(
