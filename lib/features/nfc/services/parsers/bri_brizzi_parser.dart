@@ -1,5 +1,6 @@
 import 'package:nfc_manager/nfc_manager.dart';
 import 'package:nfc_manager/platform_tags.dart';
+
 import '../../models/nfc_card_models.dart';
 import '../nfc_apdu_helper.dart';
 import 'nfc_card_parser.dart';
@@ -16,8 +17,22 @@ class BriBrizziParser implements NfcCardParser {
     var sel = await NfcApduHelper.sendAuto(
       isoDep,
       [
-        0x00, 0xA4, 0x04, 0x00, 0x0B,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02,
+        0x00,
+        0xA4,
+        0x04,
+        0x00,
+        0x0B,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x02,
       ],
       trace: trace,
       label: 'Brizzi-AID11',
@@ -27,8 +42,18 @@ class BriBrizziParser implements NfcCardParser {
       sel = await NfcApduHelper.sendAuto(
         isoDep,
         [
-          0x00, 0xA4, 0x04, 0x00, 0x07,
-          0xA0, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01,
+          0x00,
+          0xA4,
+          0x04,
+          0x00,
+          0x07,
+          0xA0,
+          0x00,
+          0x00,
+          0x00,
+          0x01,
+          0x00,
+          0x01,
         ],
         trace: trace,
         label: 'Brizzi-AID7',
@@ -50,6 +75,9 @@ class BriBrizziParser implements NfcCardParser {
     );
     if (!NfcApduHelper.isAnyOk(balRes) || balRes.length < 6) return null;
 
+    final balance = NfcApduHelper.leInt4(balRes, 0);
+    if (balance < 0 || balance > NfcApduHelper.maxCardBalance) return null;
+
     final cardNumber = NfcApduHelper.isAnyOk(numRes) && numRes.length >= 13
         ? NfcApduHelper.bcdToCardNumber(numRes.sublist(3, 11))
         : NfcApduHelper.bytesToHex(isoDep.identifier);
@@ -57,7 +85,7 @@ class BriBrizziParser implements NfcCardParser {
     return NfcCardInfo(
       cardNumber: cardNumber,
       provider: EWalletCardProvider.briBrizzi,
-      balance: NfcApduHelper.leInt4(balRes, 0),
+      balance: balance,
       lastScannedAt: DateTime.now(),
     );
   }

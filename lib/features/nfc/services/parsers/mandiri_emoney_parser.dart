@@ -80,7 +80,7 @@ class MandiriEmoneyParser implements NfcCardParser {
     if (!NfcApduHelper.isOk9000(balRes) || balRes.length < 6) return null;
 
     final balance = NfcApduHelper.leInt4(balRes, 0);
-    if (balance < 0 || balance > 20000000) return null;
+    if (balance < 0 || balance > NfcApduHelper.maxCardBalance) return null;
 
     final cardNumber = NfcApduHelper.isOk9000(infoRes) && infoRes.length >= 10
         ? NfcApduHelper.bcdToCardNumber(infoRes.sublist(0, 8))

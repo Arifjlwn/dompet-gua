@@ -7,12 +7,15 @@ import '../models/nfc_card_models.dart';
 import '../repositories/nfc_terminal_repository.dart';
 
 class NfcWalletSyncService {
+  static const int _maxReasonableCardBalance = 2000000;
+  static final Set<String> _inFlightCards = <String>{};
+
   final Ref _ref;
 
   const NfcWalletSyncService(this._ref);
 
   String cardSuffix(String raw) {
-    final clean = NfcTerminalRepository.normalizeCardKey(raw);
+    final clean = NfcTerminalRepository.normalizeCardKey(raw).toUpperCase();
     if (clean.length < 4) return clean;
     return clean.substring(clean.length - 4);
   }
@@ -80,7 +83,9 @@ class NfcWalletSyncService {
         .toList();
     if (nfcWallets.isEmpty) return null;
 
-    final cardKey = NfcTerminalRepository.normalizeCardKey(scanned.cardNumber);
+    final cardKey = NfcTerminalRepository.normalizeCardKey(
+      scanned.cardNumber,
+    ).toUpperCase();
     final suffix = cardSuffix(scanned.cardNumber);
 
     // 1. Mapping permanen nomor kartu -> walletId
@@ -93,13 +98,16 @@ class NfcWalletSyncService {
 
     final claimedByOtherCard = <String>{
       for (final entry in cardWalletMap.entries)
-        if (entry.key != cardKey) entry.value,
+        if (entry.key.toUpperCase() != cardKey) entry.value,
     };
 
-    // 2. Cocokkan berdasarkan 4 karakter terakhir pada nama dompet
+    // 2. Cocokkan berdasarkan 4 karakter terakhir pada nama dompet (lintas provider dicegah)
     if (suffix.isNotEmpty) {
       for (final w in nfcWallets) {
         if (claimedByOtherCard.contains(w.id)) continue;
+        if (_belongsToOtherProvider(w.name.toLowerCase(), scanned.provider)) {
+          continue;
+        }
         final existingTag = extractCardTag(w.name);
         if (existingTag == suffix || w.name.toUpperCase().contains(suffix)) {
           return w;
@@ -110,7 +118,8 @@ class NfcWalletSyncService {
     final hasOtherCardSameProvider = existingCards.any(
       (c) =>
           c.provider == scanned.provider &&
-          NfcTerminalRepository.normalizeCardKey(c.cardNumber) != cardKey,
+          NfcTerminalRepository.normalizeCardKey(c.cardNumber).toUpperCase() !=
+              cardKey,
     );
 
     // 3. Migrasi dompet NFC lama yang belum punya akhiran 4 digit
@@ -149,8 +158,35 @@ class NfcWalletSyncService {
     required Future<void> Function(String cardNumber, String walletId)
     onBindWallet,
   }) async {
+    // Tolak hasil baca chip tidak wajar (mis. misread byte seperti 0x440000 = Rp 4.456.448)
+    if (scanned.balance < 0 || scanned.balance > _maxReasonableCardBalance) {
+      return 'Saldo kartu terbaca tidak wajar (Rp ${scanned.balance}). Coba tempel ulang kartu.';
+    }
+
+    final normalizedKey = NfcTerminalRepository.normalizeCardKey(
+      scanned.cardNumber,
+    ).toUpperCase();
+    final lockKey = normalizedKey.isNotEmpty
+        ? normalizedKey
+        : '${scanned.provider.name}:${cardSuffix(scanned.cardNumber)}';
+
+    // Single-flight lock: cegah tap beruntun bikin dompet duplikat
+    if (!_inFlightCards.add(lockKey)) return null;
+
     try {
-      final allWallets = _ref.read(walletsProvider).valueOrNull ?? [];
+      // Pastikan walletsProvider sudah ter-load sebelum memutuskan bikin dompet baru
+      final List<WalletModel> allWallets;
+      final cachedWallets = _ref.read(walletsProvider).valueOrNull;
+      if (cachedWallets != null) {
+        allWallets = cachedWallets;
+      } else {
+        try {
+          allWallets = await _ref.read(walletsProvider.future);
+        } catch (_) {
+          return 'Gagal memuat daftar dompet, sinkronisasi kartu ditunda.';
+        }
+      }
+
       final suffix = cardSuffix(scanned.cardNumber);
       final matched = findMatchingWallet(
         allWallets: allWallets,
@@ -198,7 +234,18 @@ class NfcWalletSyncService {
             .adjustBalance(matched.id, scanned.balance);
       }
 
-      final existingTxs = _ref.read(transactionsProvider).valueOrNull ?? [];
+      List<dynamic> existingTxs;
+      final cachedTxs = _ref.read(transactionsProvider).valueOrNull;
+      if (cachedTxs != null) {
+        existingTxs = cachedTxs;
+      } else {
+        try {
+          existingTxs = await _ref.read(transactionsProvider.future);
+        } catch (_) {
+          existingTxs = const [];
+        }
+      }
+
       final walletTxs = existingTxs
           .where((t) => t.walletId == matched.id)
           .toList();
@@ -240,10 +287,8 @@ class NfcWalletSyncService {
                   amount: absAmt,
                   note: formatSyncedNote(tx),
                   createdAt: txUtc,
+                  overrideNextBalance: scanned.balance,
                 );
-            await _ref
-                .read(walletsProvider.notifier)
-                .adjustBalance(matched.id, scanned.balance);
             syncedCount++;
           }
         }
@@ -258,10 +303,8 @@ class NfcWalletSyncService {
               note: delta > 0
                   ? '[Top Up NFC] $displayWalletName'
                   : '[NFC] Pengeluaran $displayWalletName',
+              overrideNextBalance: scanned.balance,
             );
-        await _ref
-            .read(walletsProvider.notifier)
-            .adjustBalance(matched.id, scanned.balance);
         syncedCount = 1;
       }
 
@@ -274,6 +317,8 @@ class NfcWalletSyncService {
       return 'Saldo $displayWalletName sudah sinkron!';
     } catch (_) {
       return null;
+    } finally {
+      _inFlightCards.remove(lockKey);
     }
   }
 

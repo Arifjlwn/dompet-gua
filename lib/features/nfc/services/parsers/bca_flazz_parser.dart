@@ -1,6 +1,8 @@
 import 'dart:typed_data';
+
 import 'package:nfc_manager/nfc_manager.dart';
 import 'package:nfc_manager/platform_tags.dart';
+
 import '../../models/nfc_card_models.dart';
 import '../nfc_apdu_helper.dart';
 import 'nfc_card_parser.dart';
@@ -10,8 +12,22 @@ class BcaFlazzParser implements NfcCardParser {
   String get parserName => 'BCA Flazz';
 
   static const List<int> _flazzAid = [
-    0x00, 0xA4, 0x04, 0x00, 0x0B,
-    0xA0, 0x00, 0x00, 0x00, 0x18, 0x0F, 0x00, 0x00, 0x01, 0x80, 0x01,
+    0x00,
+    0xA4,
+    0x04,
+    0x00,
+    0x0B,
+    0xA0,
+    0x00,
+    0x00,
+    0x00,
+    0x18,
+    0x0F,
+    0x00,
+    0x00,
+    0x01,
+    0x80,
+    0x01,
   ];
 
   static DateTime _fromFlazzSeconds(int sec) =>
@@ -70,7 +86,12 @@ class BcaFlazzParser implements NfcCardParser {
     if (!NfcApduHelper.isAnyOk(balRes) || balRes.length < 6) return null;
 
     final balance = NfcApduHelper.beInt4(balRes, 0);
-    if (balance < 0 || balance > 20000000) return null;
+    if (balance < 0 || balance > NfcApduHelper.maxCardBalance) {
+      trace.add(
+        '[Flazz-Purse8032] REJECTED abnormal balance=$balance (raw=${NfcApduHelper.bytesToHex(balRes)})',
+      );
+      return null;
+    }
 
     // 5. Baca 42 Slot Mutasi Gen 2 (atau fallback Gen 1)
     final logs = hasDf0200
@@ -101,10 +122,15 @@ class BcaFlazzParser implements NfcCardParser {
 
     int consecutiveFailures = 0;
     for (int rec = 0; rec < 45; rec++) {
-      final res = await NfcApduHelper.sendRaw(
-        isoDep,
-        [0x90, 0x32, 0x03, 0x00, 0x01, rec, 0x20],
-      );
+      final res = await NfcApduHelper.sendRaw(isoDep, [
+        0x90,
+        0x32,
+        0x03,
+        0x00,
+        0x01,
+        rec,
+        0x20,
+      ]);
 
       // Respons valid slot Gen 2 = 31 byte payload + 2 byte status (90 00) = 33 byte
       if (res.length < 33 || !NfcApduHelper.isAnyOk(res)) {
@@ -121,7 +147,9 @@ class BcaFlazzParser implements NfcCardParser {
       final amount = (isPayment && amtRaw > 0) ? (16777216 - amtRaw) : amtRaw;
 
       final sec = NfcApduHelper.beInt4(p, 4);
-      if (sec <= 0 || amount <= 0 || amount > 20000000) continue;
+      if (sec <= 0 || amount <= 0 || amount > NfcApduHelper.maxCardBalance) {
+        continue;
+      }
 
       final timestamp = _fromFlazzSeconds(sec);
       final terminalId = String.fromCharCodes(
@@ -130,7 +158,7 @@ class BcaFlazzParser implements NfcCardParser {
 
       final balBefore = NfcApduHelper.beInt3(p, 21);
       final rawAfter = isPayment ? (balBefore - amount) : (balBefore + amount);
-      final balanceAfter = rawAfter.clamp(0, 20000000);
+      final balanceAfter = rawAfter.clamp(0, NfcApduHelper.maxCardBalance);
 
       final dedupKey =
           '${timestamp.millisecondsSinceEpoch}_${amount}_${isPayment}_$terminalId';
@@ -179,7 +207,7 @@ class BcaFlazzParser implements NfcCardParser {
         final amt = NfcApduHelper.beInt3(d, i - 13);
         final sec = NfcApduHelper.beInt4(d, i - 10);
         final tid = String.fromCharCodes(d.sublist(i, i + 8)).trim();
-        if (amt > 0 && sec > 0) {
+        if (amt > 0 && sec > 0 && amt <= NfcApduHelper.maxCardBalance) {
           final ts = _fromFlazzSeconds(sec);
           final meta = _classifyTerminal(terminalId: tid, isPayment: false);
           parsed.add(
@@ -207,17 +235,11 @@ class BcaFlazzParser implements NfcCardParser {
     required bool isPayment,
   }) {
     if (terminalId.startsWith('ETJ')) {
-      return (
-        title: 'TransJakarta',
-        location: 'TransJakarta ($terminalId)',
-      );
+      return (title: 'TransJakarta', location: 'TransJakarta ($terminalId)');
     }
     if (!isPayment) {
       if (terminalId.startsWith('EMO')) {
-        return (
-          title: 'Top Up Saldo',
-          location: 'myBCA / m-BCA ($terminalId)',
-        );
+        return (title: 'Top Up Saldo', location: 'myBCA / m-BCA ($terminalId)');
       }
       return (
         title: 'Top Up Saldo',

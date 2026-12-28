@@ -4,6 +4,8 @@ import 'package:nfc_manager/nfc_manager.dart';
 import 'package:nfc_manager/platform_tags.dart';
 
 class NfcApduHelper {
+  static const int maxCardBalance = 2000000;
+
   static String bHex(int v) =>
       (v & 0xFF).toRadixString(16).padLeft(2, '0').toUpperCase();
 
@@ -49,7 +51,11 @@ class NfcApduHelper {
     String? label,
   }) async {
     var res = await sendRaw(isoDep, apdu);
-    if (res.length >= 2 && res[res.length - 2] == 0x6C && apdu.length >= 5) {
+    // Hanya ubah Le untuk APDU Case 2 (len=5) atau Case 4 pendek (len=6+Lc).
+    final hasLeByte =
+        apdu.length == 5 ||
+        (apdu.length > 5 && apdu[4] > 0 && apdu.length == 6 + apdu[4]);
+    if (res.length >= 2 && res[res.length - 2] == 0x6C && hasLeByte) {
       final retry = List<int>.from(apdu);
       retry[retry.length - 1] = res[res.length - 1];
       res = await sendRaw(isoDep, retry);

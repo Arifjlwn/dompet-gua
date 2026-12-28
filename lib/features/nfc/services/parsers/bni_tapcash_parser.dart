@@ -1,5 +1,6 @@
 import 'package:nfc_manager/nfc_manager.dart';
 import 'package:nfc_manager/platform_tags.dart';
+
 import '../../models/nfc_card_models.dart';
 import '../nfc_apdu_helper.dart';
 import 'nfc_card_parser.dart';
@@ -16,8 +17,19 @@ class BniTapCashParser implements NfcCardParser {
     final sel = await NfcApduHelper.sendAuto(
       isoDep,
       [
-        0x00, 0xA4, 0x04, 0x00, 0x08,
-        0xA0, 0x00, 0x42, 0x4E, 0x49, 0x10, 0x00, 0x01,
+        0x00,
+        0xA4,
+        0x04,
+        0x00,
+        0x08,
+        0xA0,
+        0x00,
+        0x42,
+        0x4E,
+        0x49,
+        0x10,
+        0x00,
+        0x01,
       ],
       trace: trace,
       label: 'TapCash-AID',
@@ -32,10 +44,13 @@ class BniTapCashParser implements NfcCardParser {
     );
     if (!NfcApduHelper.isAnyOk(purse) || purse.length < 18) return null;
 
+    final balance = NfcApduHelper.beInt4(purse, 2);
+    if (balance < 0 || balance > NfcApduHelper.maxCardBalance) return null;
+
     return NfcCardInfo(
       cardNumber: NfcApduHelper.bcdToCardNumber(purse.sublist(8, 16)),
       provider: EWalletCardProvider.bniTapCash,
-      balance: NfcApduHelper.beInt4(purse, 2),
+      balance: balance,
       lastScannedAt: DateTime.now(),
     );
   }

@@ -1,6 +1,8 @@
 import 'dart:typed_data';
+
 import 'package:nfc_manager/nfc_manager.dart';
 import 'package:nfc_manager/platform_tags.dart';
+
 import '../../models/nfc_card_models.dart';
 import '../nfc_apdu_helper.dart';
 import 'nfc_card_parser.dart';
@@ -32,12 +34,15 @@ class KmtJaklingkoParser implements NfcCardParser {
             '[KMT-FeliCa] TX: ${NfcApduHelper.bytesToHex(cmd)} -> RX: ${NfcApduHelper.bytesToHex(res)}',
           );
           if (res.length >= 17 && res[10] == 0x00 && res[11] == 0x00) {
-            return NfcCardInfo(
-              cardNumber: NfcApduHelper.bytesToHex(idm),
-              provider: EWalletCardProvider.kmtKrl,
-              balance: NfcApduHelper.leInt4(res, 13),
-              lastScannedAt: DateTime.now(),
-            );
+            final balance = NfcApduHelper.leInt4(res, 13);
+            if (balance >= 0 && balance <= NfcApduHelper.maxCardBalance) {
+              return NfcCardInfo(
+                cardNumber: NfcApduHelper.bytesToHex(idm),
+                provider: EWalletCardProvider.kmtKrl,
+                balance: balance,
+                lastScannedAt: DateTime.now(),
+              );
+            }
           }
         } catch (e) {
           trace.add('[KMT-FeliCa] Error: $e');
@@ -55,13 +60,12 @@ class KmtJaklingkoParser implements NfcCardParser {
       );
       if (NfcApduHelper.isAnyOk(kmtResp) && kmtResp.length >= 6) {
         // Lewati jika header diawali "BCA" (42 43 41)
-        final isBca = kmtResp[0] == 0x42 &&
-            kmtResp[1] == 0x43 &&
-            kmtResp[2] == 0x41;
+        final isBca =
+            kmtResp[0] == 0x42 && kmtResp[1] == 0x43 && kmtResp[2] == 0x41;
         if (isBca) return null;
 
         final bal = NfcApduHelper.leInt4(kmtResp, 0);
-        if (bal >= 0 && bal <= 20000000) {
+        if (bal >= 0 && bal <= NfcApduHelper.maxCardBalance) {
           return NfcCardInfo(
             cardNumber: NfcApduHelper.bytesToHex(isoDep.identifier),
             provider: EWalletCardProvider.jakLingko,
