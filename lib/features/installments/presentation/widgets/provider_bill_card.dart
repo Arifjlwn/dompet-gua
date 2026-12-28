@@ -8,11 +8,13 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/card_brand_theme.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../wallets/models/wallet_model.dart';
 import '../../models/installment_model.dart';
 
 class ProviderBillCard extends ConsumerStatefulWidget {
   final String providerName;
   final ScheduleList schedules;
+  final WalletModel? linkedCreditWallet;
   final bool isExpanded;
   final VoidCallback onToggleExpand;
   final ValueChanged<MonthlyBillBatch> onPayBatch;
@@ -23,6 +25,7 @@ class ProviderBillCard extends ConsumerStatefulWidget {
     super.key,
     required this.providerName,
     required this.schedules,
+    this.linkedCreditWallet,
     required this.isExpanded,
     required this.onToggleExpand,
     required this.onPayBatch,
@@ -53,6 +56,24 @@ class _ProviderBillCardState extends ConsumerState<ProviderBillCard> {
       (s, e) => s + e.amountDue,
     );
     final isLoan = schedules.any((s) => s.isLoan);
+
+    // Hanya tampilkan rincian pokok vs bunga jika terhubung dompet kredit
+    // dan ada minimal satu termin unpaid yang menyimpan principal_amount.
+    final knownPrincipalCount = unpaidList
+        .where((s) => s.principalAmount != null)
+        .length;
+    final hasPrincipalTracking =
+        widget.linkedCreditWallet != null &&
+        unpaidList.isNotEmpty &&
+        knownPrincipalCount > 0;
+    final isPartialPrincipal =
+        hasPrincipalTracking && knownPrincipalCount < unpaidList.length;
+    final totalPrincipalToRestore = hasPrincipalTracking
+        ? unpaidList.fold<int>(0, (s, e) => s + e.effectivePrincipal)
+        : 0;
+    final totalInterestDiff = hasPrincipalTracking
+        ? (providerRemaining - totalPrincipalToRestore)
+        : 0;
 
     final batches = MonthlyBillBatch.groupUnpaidByMonth(
       providerName,
@@ -155,14 +176,19 @@ class _ProviderBillCardState extends ConsumerState<ProviderBillCard> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                '${tr.remainingBill}: ${CurrencyFormatter.format(providerRemaining)}',
-                style: TextStyle(
-                  color: pal.textSecondary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
+              Flexible(
+                child: Text(
+                  '${tr.remainingBill}: ${CurrencyFormatter.format(providerRemaining)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: pal.textSecondary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               Text(
                 '$paidCount/${schedules.length}x',
                 style: TextStyle(
@@ -173,6 +199,48 @@ class _ProviderBillCardState extends ConsumerState<ProviderBillCard> {
               ),
             ],
           ),
+          if (hasPrincipalTracking) ...[
+            const SizedBox(height: 3),
+            Text.rich(
+              TextSpan(
+                style: TextStyle(
+                  color: pal.textSecondary,
+                  fontSize: 10.2,
+                  fontWeight: FontWeight.w600,
+                ),
+                children: [
+                  TextSpan(
+                    text: tr.isEn
+                        ? 'Principal ${CurrencyFormatter.format(totalPrincipalToRestore)}'
+                        : 'Pokok balik limit ${CurrencyFormatter.format(totalPrincipalToRestore)}',
+                  ),
+                  const TextSpan(text: '  •  '),
+                  TextSpan(
+                    text: totalInterestDiff >= 0
+                        ? (tr.isEn
+                              ? 'Interest ${CurrencyFormatter.format(totalInterestDiff)}'
+                              : 'Bunga ${CurrencyFormatter.format(totalInterestDiff)}')
+                        : (tr.isEn
+                              ? 'Diff -${CurrencyFormatter.format(totalInterestDiff.abs())}'
+                              : 'Selisih -${CurrencyFormatter.format(totalInterestDiff.abs())}'),
+                    style: TextStyle(
+                      color: totalInterestDiff > 0 ? pal.warning : pal.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (isPartialPrincipal)
+                    TextSpan(
+                      text: tr.isEn ? ' (est.)' : ' (est.)',
+                      style: TextStyle(
+                        color: pal.textSecondary.withValues(alpha: 0.75),
+                      ),
+                    ),
+                ],
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
           const SizedBox(height: 8),
           ClipRRect(
             borderRadius: BorderRadius.circular(6),
@@ -305,6 +373,64 @@ class _ProviderBillCardState extends ConsumerState<ProviderBillCard> {
           ),
           if (widget.isExpanded) ...[
             Divider(color: pal.border, height: 18),
+            if (hasPrincipalTracking) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  color: pal.surfaceLight,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: pal.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _summaryRow(
+                      label: tr.isEn ? 'Remaining Bill' : 'Sisa Tagihan',
+                      value: CurrencyFormatter.format(providerRemaining),
+                      labelColor: pal.textSecondary,
+                      valueColor: pal.textPrimary,
+                    ),
+                    const SizedBox(height: 4),
+                    _summaryRow(
+                      label: tr.isEn
+                          ? 'Total Limit to Restore'
+                          : 'Pokok Kembali ke Limit',
+                      value: CurrencyFormatter.format(totalPrincipalToRestore),
+                      labelColor: pal.textSecondary,
+                      valueColor: pal.primary,
+                    ),
+                    const SizedBox(height: 4),
+                    _summaryRow(
+                      label: totalInterestDiff >= 0
+                          ? (tr.isEn
+                                ? 'Total Interest & Fee'
+                                : 'Total Bunga & Biaya')
+                          : (tr.isEn ? 'Difference / Discount' : 'Selisih'),
+                      value: totalInterestDiff >= 0
+                          ? CurrencyFormatter.format(totalInterestDiff)
+                          : '- ${CurrencyFormatter.format(totalInterestDiff.abs())}',
+                      labelColor: pal.textSecondary,
+                      valueColor: totalInterestDiff > 0
+                          ? pal.warning
+                          : pal.primary,
+                    ),
+                    if (isPartialPrincipal) ...[
+                      const SizedBox(height: 5),
+                      Text(
+                        tr.isEn
+                            ? 'Some older schedules have no principal data (estimated from bill amount).'
+                            : 'Sebagian termin lama belum punya data pokok (fallback ke nominal tagihan).',
+                        style: TextStyle(
+                          color: pal.textSecondary.withValues(alpha: 0.8),
+                          fontSize: 9.5,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
             ...activeEntries.map((cEntry) {
               final cList = cEntry.value;
               final first = cList.first;
@@ -545,6 +671,40 @@ class _ProviderBillCardState extends ConsumerState<ProviderBillCard> {
           ],
         ],
       ),
+    );
+  }
+
+  Widget _summaryRow({
+    required String label,
+    required String value,
+    required Color labelColor,
+    required Color valueColor,
+  }) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: labelColor,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          value,
+          style: TextStyle(
+            color: valueColor,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ],
     );
   }
 }
