@@ -39,7 +39,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
   String _entryMode = 'installment';
   bool _isOngoing = false;
   bool _variableMonthly = false;
-  bool _startNextMonth = false;
+  int _startMonthOffset = 0;
   int _variableMonths = 3;
   final List<TextEditingController> _monthCtrls = [];
 
@@ -86,15 +86,21 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
     }
   }
 
-  void _fillAllVariableFromFirst() {
-    if (_monthCtrls.length <= 1) return;
-    final template = _monthCtrls.first.text.trim();
-    if (template.isEmpty) return;
-    for (int i = 1; i < _monthCtrls.length; i++) {
-      _monthCtrls[i].text = template;
+  void _fillVariableFromIndex(int startIndex) {
+    if (startIndex < 0 || startIndex >= _monthCtrls.length - 1) return;
+    final template = _monthCtrls[startIndex].text.trim();
+    if (ThousandsSeparatorFormatter.parseNumber(template) <= 0) return;
+    HapticFeedback.selectionClick();
+    for (int i = startIndex + 1; i < _monthCtrls.length; i++) {
+      _monthCtrls[i].value = TextEditingValue(
+        text: template,
+        selection: TextSelection.collapsed(offset: template.length),
+      );
     }
     setState(() {});
   }
+
+  void _fillAllVariableFromFirst() => _fillVariableFromIndex(0);
 
   void _fillZeroInterest() {
     final price = ThousandsSeparatorFormatter.parseNumber(
@@ -282,7 +288,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
 
     setState(() {
       _entryMode = nextMode;
-      _startNextMonth = nextMode == 'loan' && !_isOngoing;
+      _startMonthOffset = (nextMode == 'loan' && !_isOngoing) ? 1 : 0;
       _useCustomProvider = false;
       _showOngoingWalletPicker = false;
       _showPaylaterWalletPicker = false;
@@ -309,7 +315,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
     HapticFeedback.selectionClick();
     setState(() {
       _isOngoing = nextOngoing;
-      _startNextMonth = !nextOngoing && _entryMode == 'loan';
+      _startMonthOffset = (!nextOngoing && _entryMode == 'loan') ? 1 : 0;
       _showOngoingWalletPicker = false;
       _showPaylaterWalletPicker = false;
       _userToggledDeductLimit = false;
@@ -460,7 +466,8 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
               targetWallet: targetWallet,
               monthlyAmounts: amounts,
               dueDay: dueDay,
-              startNextMonth: _startNextMonth,
+              startNextMonth: _startMonthOffset == 1,
+              startMonthOffset: _startMonthOffset,
               creditLimitWallet: creditWallet,
               limitUsedAmount: principal,
             );
@@ -496,7 +503,8 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                 title: fullTitle,
                 monthlyAmounts: amounts,
                 dueDay: dueDay,
-                startNextMonth: _startNextMonth,
+                startNextMonth: _startMonthOffset == 1,
+                startMonthOffset: _startMonthOffset,
                 creditLimitWallet: creditWallet,
                 limitUsedAmount: limitUsed,
               );
@@ -507,7 +515,8 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                 title: fullTitle,
                 monthlyAmounts: amounts,
                 dueDay: dueDay,
-                startNextMonth: _startNextMonth,
+                startNextMonth: _startMonthOffset == 1,
+                startMonthOffset: _startMonthOffset,
                 startInstallmentNo: startNo,
                 totalTenorOverride: totalOverride,
                 creditLimitWallet: creditWallet,
@@ -1033,7 +1042,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
     final resolvedTotalTenor = totalTenorOverride ?? amounts.length;
 
     final now = DateTime.now();
-    final offset = _startNextMonth ? 1 : 0;
+    final offset = _startMonthOffset;
     final firstMonth = DateTime(now.year, now.month + offset, 1);
     final maxDay = DateTime(firstMonth.year, firstMonth.month + 1, 0).day;
     final firstDueDate = DateTime(
@@ -1362,7 +1371,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
               netReceivedAmount: _resolvedNetReceived,
               tenorCount: amounts.length,
               variableMonthly: _variableMonthly,
-              startNextMonth: _startNextMonth,
+              startMonthOffset: _startMonthOffset,
               variableMonths: _variableMonths,
               monthOffset: offset,
               startInstallmentNo: startNo,
@@ -1387,8 +1396,8 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                   _syncMonthControllers(_variableMonths);
                 }
               }),
-              onStartNextMonthChanged: (v) =>
-                  setState(() => _startNextMonth = v),
+              onStartMonthOffsetChanged: (v) =>
+                  setState(() => _startMonthOffset = v.clamp(0, 12)),
               onQuickTenorSelected: (t) =>
                   setState(() => _tenorCtrl.text = '$t'),
               onDecrementMonths: () => setState(() {
@@ -1400,6 +1409,7 @@ class _AddInstallmentSheetState extends ConsumerState<AddInstallmentSheet> {
                 _syncMonthControllers(_variableMonths);
               }),
               onFillAllFromFirst: _fillAllVariableFromFirst,
+              onFillFromIndex: _fillVariableFromIndex,
               onFillZeroInterest: _isNewPaylater ? _fillZeroInterest : null,
             ),
             if (_isOngoing && creditWallets.isNotEmpty) ...[

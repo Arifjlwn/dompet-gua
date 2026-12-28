@@ -1,7 +1,8 @@
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/currency_formatter.dart';
@@ -18,6 +19,7 @@ class VariableInstallmentFields extends ConsumerWidget {
   final VoidCallback onDecrementMonths;
   final VoidCallback onIncrementMonths;
   final VoidCallback onFillAllFromFirst;
+  final ValueChanged<int>? onFillFromIndex;
 
   const VariableInstallmentFields({
     super.key,
@@ -31,7 +33,15 @@ class VariableInstallmentFields extends ConsumerWidget {
     required this.onDecrementMonths,
     required this.onIncrementMonths,
     required this.onFillAllFromFirst,
+    this.onFillFromIndex,
   });
+
+  OutlineInputBorder _calmBorder(Color color, {double width = 1.0}) {
+    return OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(color: color, width: width),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -39,9 +49,12 @@ class VariableInstallmentFields extends ConsumerWidget {
     final tr = ref.watch(appStringsProvider);
     final now = DateTime.now();
     final monthNameFmt = DateFormat('MMM yyyy');
-    final firstHasValue = monthControllers.isNotEmpty &&
-        monthControllers.first.text.trim().isNotEmpty;
+    final firstHasValue =
+        monthControllers.isNotEmpty &&
+        ThousandsSeparatorFormatter.parseNumber(monthControllers.first.text) >
+            0;
     final canQuickFill = monthCount > 1 && firstHasValue;
+    final endInstallmentNo = startInstallmentNo + monthCount - 1;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -50,8 +63,10 @@ class VariableInstallmentFields extends ConsumerWidget {
           children: [
             Expanded(
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   color: pal.surfaceLight,
                   borderRadius: BorderRadius.circular(12),
@@ -71,7 +86,7 @@ class VariableInstallmentFields extends ConsumerWidget {
                           vertical: 3,
                         ),
                         decoration: BoxDecoration(
-                          color: pal.primary.withValues(alpha: 0.16),
+                          color: pal.primary.withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
@@ -141,69 +156,105 @@ class VariableInstallmentFields extends ConsumerWidget {
             ),
             const SizedBox(width: 10),
             SizedBox(
-              width: 115,
+              width: 112,
               child: TextField(
                 controller: dueDayController,
                 keyboardType: TextInputType.number,
-                style: TextStyle(color: pal.textPrimary),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: pal.textPrimary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
                 inputFormatters: [
                   FilteringTextInputFormatter.digitsOnly,
                   LengthLimitingTextInputFormatter(2),
                 ],
-                decoration: InputDecoration(labelText: tr.dueDateLabel),
+                decoration: InputDecoration(
+                  labelText: tr.dueDateLabel,
+                  filled: true,
+                  fillColor: pal.surfaceLight,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 13,
+                  ),
+                  enabledBorder: _calmBorder(pal.border),
+                  focusedBorder: _calmBorder(pal.primary, width: 1.5),
+                ),
               ),
             ),
           ],
         ),
         if (monthCount > 1) ...[
           const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerRight,
-            child: InkWell(
-              onTap: canQuickFill
-                  ? () {
-                      HapticFeedback.selectionClick();
-                      onFillAllFromFirst();
-                    }
-                  : null,
-              borderRadius: BorderRadius.circular(10),
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: canQuickFill
-                      ? pal.primary.withValues(alpha: 0.14)
-                      : pal.surfaceLight,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: canQuickFill
-                        ? pal.primary.withValues(alpha: 0.45)
-                        : pal.border,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.auto_fix_high_rounded,
-                      size: 13,
-                      color: canQuickFill ? pal.primary : pal.textSecondary,
+          Row(
+            children: [
+              if (monthCount > 2)
+                Expanded(
+                  child: Text(
+                    tr.isEn
+                        ? 'Tip: tap ↓ on any row to copy down.'
+                        : 'Tip: tap ↓ di baris mana pun utk salin ke sisa bulan.',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: pal.textSecondary,
+                      height: 1.25,
                     ),
-                    const SizedBox(width: 5),
-                    Text(
-                      tr.isEn
-                          ? 'Copy #$startInstallmentNo to all ($monthCount)'
-                          : 'Samakan Semua dari #$startInstallmentNo',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
+                  ),
+                )
+              else
+                const Spacer(),
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: canQuickFill
+                    ? () {
+                        HapticFeedback.selectionClick();
+                        onFillAllFromFirst();
+                      }
+                    : null,
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: canQuickFill
+                        ? pal.primary.withValues(alpha: 0.14)
+                        : pal.surfaceLight,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: canQuickFill
+                          ? pal.primary.withValues(alpha: 0.45)
+                          : pal.border,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.auto_fix_high_rounded,
+                        size: 13,
                         color: canQuickFill ? pal.primary : pal.textSecondary,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 5),
+                      Text(
+                        tr.isEn
+                            ? 'Copy #$startInstallmentNo to all ($monthCount)'
+                            : 'Samakan Semua dari #$startInstallmentNo',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: canQuickFill ? pal.primary : pal.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
         ],
         const SizedBox(height: 10),
@@ -213,6 +264,16 @@ class VariableInstallmentFields extends ConsumerWidget {
           final numberTag = totalTenorDisplay != null
               ? '#$installNo/$totalTenorDisplay'
               : '#$installNo';
+          final rowHasValue =
+              ThousandsSeparatorFormatter.parseNumber(
+                monthControllers[i].text,
+              ) >
+              0;
+          final canCopyDown =
+              monthCount > 1 &&
+              i < monthCount - 1 &&
+              rowHasValue &&
+              onFillFromIndex != null;
 
           return Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -230,7 +291,63 @@ class VariableInstallmentFields extends ConsumerWidget {
               ),
               decoration: InputDecoration(
                 labelText: '$numberTag (${monthNameFmt.format(mDate)})',
+                filled: true,
+                fillColor: pal.surfaceLight,
                 prefixText: CurrencyFormatter.symbol,
+                prefixStyle: TextStyle(
+                  color: pal.textSecondary,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13.5,
+                ),
+                suffixIcon: canCopyDown
+                    ? Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: InkWell(
+                          onTap: () => onFillFromIndex!(i),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: pal.primary.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: pal.primary.withValues(alpha: 0.4),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.arrow_downward_rounded,
+                                  size: 12,
+                                  color: pal.primary,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  tr.isEn
+                                      ? 'to #$endInstallmentNo'
+                                      : 's/d #$endInstallmentNo',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    color: pal.primary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      )
+                    : null,
+                suffixIconConstraints: const BoxConstraints(
+                  minWidth: 0,
+                  minHeight: 0,
+                ),
+                enabledBorder: _calmBorder(pal.border),
+                focusedBorder: _calmBorder(pal.primary, width: 1.5),
               ),
             ),
           );

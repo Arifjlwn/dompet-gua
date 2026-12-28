@@ -1,8 +1,9 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:iconsax_flutter/iconsax_flutter.dart';
+import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
+
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/card_brand_theme.dart';
@@ -15,6 +16,7 @@ class ProviderBillCard extends ConsumerStatefulWidget {
   final bool isExpanded;
   final VoidCallback onToggleExpand;
   final ValueChanged<MonthlyBillBatch> onPayBatch;
+  final ValueChanged<ScheduleList>? onEditContract;
   final void Function(String contractId, String title) onDeleteContract;
 
   const ProviderBillCard({
@@ -24,6 +26,7 @@ class ProviderBillCard extends ConsumerStatefulWidget {
     required this.isExpanded,
     required this.onToggleExpand,
     required this.onPayBatch,
+    this.onEditContract,
     required this.onDeleteContract,
   });
 
@@ -357,16 +360,34 @@ class _ProviderBillCardState extends ConsumerState<ProviderBillCard> {
                         ],
                       ),
                     ),
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      icon: Icon(
-                        Iconsax.trash_copy,
-                        color: pal.danger,
-                        size: 17,
+                    if (widget.onEditContract != null)
+                      SizedBox(
+                        width: 32,
+                        height: 32,
+                        child: IconButton(
+                          padding: EdgeInsets.zero,
+                          icon: Icon(
+                            Iconsax.edit_2_copy,
+                            color: pal.primary,
+                            size: 16,
+                          ),
+                          onPressed: () => widget.onEditContract!(cList),
+                        ),
                       ),
-                      onPressed: () => widget.onDeleteContract(
-                        first.contractId,
-                        first.contractTitle,
+                    SizedBox(
+                      width: 32,
+                      height: 32,
+                      child: IconButton(
+                        padding: EdgeInsets.zero,
+                        icon: Icon(
+                          Iconsax.trash_copy,
+                          color: pal.danger,
+                          size: 16,
+                        ),
+                        onPressed: () => widget.onDeleteContract(
+                          first.contractId,
+                          first.contractTitle,
+                        ),
                       ),
                     ),
                   ],
@@ -485,16 +506,34 @@ class _ProviderBillCardState extends ConsumerState<ProviderBillCard> {
                             ],
                           ),
                         ),
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          icon: Icon(
-                            Iconsax.trash_copy,
-                            color: pal.danger.withValues(alpha: 0.75),
-                            size: 16,
+                        if (widget.onEditContract != null)
+                          SizedBox(
+                            width: 32,
+                            height: 32,
+                            child: IconButton(
+                              padding: EdgeInsets.zero,
+                              icon: Icon(
+                                Iconsax.edit_2_copy,
+                                color: pal.primary.withValues(alpha: 0.75),
+                                size: 15,
+                              ),
+                              onPressed: () => widget.onEditContract!(cList),
+                            ),
                           ),
-                          onPressed: () => widget.onDeleteContract(
-                            first.contractId,
-                            first.contractTitle,
+                        SizedBox(
+                          width: 32,
+                          height: 32,
+                          child: IconButton(
+                            padding: EdgeInsets.zero,
+                            icon: Icon(
+                              Iconsax.trash_copy,
+                              color: pal.danger.withValues(alpha: 0.75),
+                              size: 16,
+                            ),
+                            onPressed: () => widget.onDeleteContract(
+                              first.contractId,
+                              first.contractTitle,
+                            ),
                           ),
                         ),
                       ],

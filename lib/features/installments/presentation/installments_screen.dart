@@ -14,6 +14,7 @@ import '../models/installment_model.dart';
 import '../providers/installment_provider.dart';
 import 'debt_payoff_planner_screen.dart';
 import 'sheets/add_installment_sheet.dart';
+import 'sheets/edit_installment_sheet.dart';
 import 'sheets/pay_batch_dialog.dart';
 import 'widgets/installments_hero_card.dart';
 import 'widgets/provider_bill_card.dart';
@@ -44,6 +45,24 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (_) => const AddInstallmentSheet(),
+    );
+  }
+
+  void _openEditContract(ScheduleList contractSchedules) {
+    if (contractSchedules.isEmpty) return;
+    HapticFeedback.lightImpact();
+    final pal = context.colors;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: pal.surface,
+      constraints: const BoxConstraints(maxWidth: 430),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) =>
+          EditInstallmentSheet(contractSchedules: contractSchedules),
     );
   }
 
@@ -790,6 +809,7 @@ class _InstallmentsScreenState extends ConsumerState<InstallmentsScreen> {
                       ref: ref,
                       batch: batch,
                     ),
+                    onEditContract: _openEditContract,
                     onDeleteContract: _confirmDeleteContract,
                   );
                 })

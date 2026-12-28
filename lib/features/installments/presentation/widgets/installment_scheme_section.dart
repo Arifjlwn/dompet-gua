@@ -35,7 +35,7 @@ class InstallmentSchemeSection extends ConsumerWidget {
   final int netReceivedAmount;
   final int tenorCount;
   final bool variableMonthly;
-  final bool startNextMonth;
+  final int startMonthOffset;
   final int variableMonths;
   final int monthOffset;
   final int startInstallmentNo;
@@ -47,11 +47,12 @@ class InstallmentSchemeSection extends ConsumerWidget {
   final TextEditingController dueDayCtrl;
   final List<TextEditingController> monthCtrls;
   final ValueChanged<bool> onVariableMonthlyChanged;
-  final ValueChanged<bool> onStartNextMonthChanged;
+  final ValueChanged<int> onStartMonthOffsetChanged;
   final ValueChanged<int> onQuickTenorSelected;
   final VoidCallback onDecrementMonths;
   final VoidCallback onIncrementMonths;
   final VoidCallback onFillAllFromFirst;
+  final ValueChanged<int>? onFillFromIndex;
   final VoidCallback? onFillZeroInterest;
 
   const InstallmentSchemeSection({
@@ -64,7 +65,7 @@ class InstallmentSchemeSection extends ConsumerWidget {
     this.netReceivedAmount = 0,
     this.tenorCount = 1,
     required this.variableMonthly,
-    required this.startNextMonth,
+    required this.startMonthOffset,
     required this.variableMonths,
     required this.monthOffset,
     required this.startInstallmentNo,
@@ -76,11 +77,12 @@ class InstallmentSchemeSection extends ConsumerWidget {
     required this.dueDayCtrl,
     required this.monthCtrls,
     required this.onVariableMonthlyChanged,
-    required this.onStartNextMonthChanged,
+    required this.onStartMonthOffsetChanged,
     required this.onQuickTenorSelected,
     required this.onDecrementMonths,
     required this.onIncrementMonths,
     required this.onFillAllFromFirst,
+    this.onFillFromIndex,
     this.onFillZeroInterest,
   });
 
@@ -252,7 +254,7 @@ class InstallmentSchemeSection extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 SizedBox(
-                  width: 98,
+                  width: 92,
                   child: TextField(
                     controller: dueDayCtrl,
                     keyboardType: TextInputType.number,
@@ -281,35 +283,12 @@ class InstallmentSchemeSection extends ConsumerWidget {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Container(
-                    height: 48,
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      color: pal.surfaceLight,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: pal.border),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _wideSegChip(
-                            pal: pal,
-                            label: tr.thisMonthLabel,
-                            active: !startNextMonth,
-                            onTap: () => onStartNextMonthChanged(false),
-                          ),
-                        ),
-                        const SizedBox(width: 3),
-                        Expanded(
-                          child: _wideSegChip(
-                            pal: pal,
-                            label: tr.nextMonthLabel,
-                            active: startNextMonth,
-                            onTap: () => onStartNextMonthChanged(true),
-                          ),
-                        ),
-                      ],
-                    ),
+                  child: _buildStartMonthStepper(
+                    pal: pal,
+                    tr: tr,
+                    firstDueDate: firstDueDate,
+                    offset: startMonthOffset,
+                    compact: true,
                   ),
                 ),
               ],
@@ -416,47 +395,26 @@ class InstallmentSchemeSection extends ConsumerWidget {
             onDecrementMonths: onDecrementMonths,
             onIncrementMonths: onIncrementMonths,
             onFillAllFromFirst: onFillAllFromFirst,
+            onFillFromIndex: onFillFromIndex,
           ),
         if (!isOngoing || variableMonthly) ...[
           const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                tr.firstBillStartHeader,
-                style: TextStyle(
-                  color: pal.textSecondary,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.9,
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  color: pal.surfaceLight,
-                  borderRadius: BorderRadius.circular(9),
-                  border: Border.all(color: pal.border),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _segChip(
-                      pal: pal,
-                      label: tr.thisMonthLabel,
-                      active: !startNextMonth,
-                      onTap: () => onStartNextMonthChanged(false),
-                    ),
-                    _segChip(
-                      pal: pal,
-                      label: tr.nextMonthLabel,
-                      active: startNextMonth,
-                      onTap: () => onStartNextMonthChanged(true),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          Text(
+            tr.firstBillStartHeader,
+            style: TextStyle(
+              color: pal.textSecondary,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.9,
+            ),
+          ),
+          const SizedBox(height: 6),
+          _buildStartMonthStepper(
+            pal: pal,
+            tr: tr,
+            firstDueDate: firstDueDate,
+            offset: startMonthOffset,
+            compact: false,
           ),
         ],
         if (showSummaryCard) ...[
@@ -472,6 +430,117 @@ class InstallmentSchemeSection extends ConsumerWidget {
           ),
         ],
       ],
+    );
+  }
+
+  Widget _buildStartMonthStepper({
+    required AppPalette pal,
+    required AppStrings tr,
+    required DateTime firstDueDate,
+    required int offset,
+    required bool compact,
+  }) {
+    final canPrev = offset > 0;
+    final canNext = offset < 12;
+    final dateLabel = DateFormat('dd MMM yyyy').format(firstDueDate);
+    final shortLabel = DateFormat('MMM yyyy').format(firstDueDate);
+    final tag = offset == 0
+        ? (tr.isEn ? 'This month' : 'Bulan ini')
+        : offset == 1
+        ? (tr.isEn ? 'Next month' : 'Bulan depan')
+        : (tr.isEn ? '+$offset mo' : '+$offset bln');
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final dueOnly = DateTime(
+      firstDueDate.year,
+      firstDueDate.month,
+      firstDueDate.day,
+    );
+    final isPast = dueOnly.isBefore(today);
+
+    return Container(
+      height: 48,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: BoxDecoration(
+        color: pal.surfaceLight,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isPast ? pal.warning.withValues(alpha: 0.55) : pal.border,
+        ),
+      ),
+      child: Row(
+        children: [
+          InkWell(
+            onTap: canPrev
+                ? () {
+                    HapticFeedback.selectionClick();
+                    onStartMonthOffsetChanged(offset - 1);
+                  }
+                : null,
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: Icon(
+                Icons.chevron_left_rounded,
+                size: 20,
+                color: canPrev
+                    ? pal.textPrimary
+                    : pal.textSecondary.withValues(alpha: 0.3),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    compact ? shortLabel : dateLabel,
+                    maxLines: 1,
+                    style: TextStyle(
+                      color: pal.textPrimary,
+                      fontSize: compact ? 12 : 13,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    isPast ? '$tag • ${tr.isEn ? 'passed' : 'lewat'}' : tag,
+                    maxLines: 1,
+                    style: TextStyle(
+                      color: isPast ? pal.warning : pal.textSecondary,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          InkWell(
+            onTap: canNext
+                ? () {
+                    HapticFeedback.selectionClick();
+                    onStartMonthOffsetChanged(offset + 1);
+                  }
+                : null,
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: canNext
+                    ? pal.textPrimary
+                    : pal.textSecondary.withValues(alpha: 0.3),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -494,40 +563,6 @@ class InstallmentSchemeSection extends ConsumerWidget {
           label,
           style: TextStyle(
             fontSize: 10,
-            fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-            color: active ? pal.textPrimary : pal.textSecondary,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _wideSegChip({
-    required AppPalette pal,
-    required String label,
-    required bool active,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(9),
-      child: Container(
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: active ? pal.surface : Colors.transparent,
-          borderRadius: BorderRadius.circular(9),
-          border: Border.all(
-            color: active
-                ? pal.textSecondary.withValues(alpha: 0.25)
-                : Colors.transparent,
-          ),
-        ),
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 11,
             fontWeight: active ? FontWeight.w800 : FontWeight.w600,
             color: active ? pal.textPrimary : pal.textSecondary,
           ),

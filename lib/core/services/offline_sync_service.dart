@@ -262,6 +262,23 @@ class OfflineSyncService {
         );
         p['due_day'] = ((p['due_day'] as num?)?.toInt() ?? 10).clamp(1, 31);
         break;
+      case 'inst_update_contract':
+        p['title'] = _cleanText(p['title'], 120);
+        p['monthly_amount'] = _clampMoney(p['monthly_amount']);
+        p['due_day'] = ((p['due_day'] as num?)?.toInt() ?? 10).clamp(1, 31);
+        final rawUpd = p['schedules'];
+        if (rawUpd is List) {
+          p['schedules'] = [
+            for (final s in rawUpd)
+              if (s is Map && s['id'] is String && s['due_date'] is String)
+                {
+                  'id': s['id'],
+                  'amount_due': _clampMoney(s['amount_due']),
+                  'due_date': _cleanText(s['due_date'], 20),
+                },
+          ];
+        }
+        break;
     }
     return p;
   }
@@ -691,6 +708,31 @@ class OfflineSyncService {
             .from('installment_contracts')
             .delete()
             .eq('id', p['contract_id']);
+        break;
+      case 'inst_update_contract':
+        await client
+            .from('installment_contracts')
+            .update({
+              'title': p['title'],
+              'monthly_amount': p['monthly_amount'],
+              'due_day': p['due_day'],
+            })
+            .eq('id', p['contract_id']);
+        final rawUpd = p['schedules'];
+        if (rawUpd is List) {
+          for (final s in rawUpd) {
+            if (s is Map && s['id'] is String) {
+              await client
+                  .from('installment_schedules')
+                  .update({
+                    'amount_due': s['amount_due'],
+                    'due_date': s['due_date'],
+                  })
+                  .eq('id', s['id'])
+                  .eq('status', 'unpaid');
+            }
+          }
+        }
         break;
       case 'settings_update':
         final id = p['id'] as String;

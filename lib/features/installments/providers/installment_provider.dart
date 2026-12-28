@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
 import '../../../core/providers/offline_sync_provider.dart';
 import '../../../core/providers/user_prefs_provider.dart';
 import '../../../core/services/bill_notification_service.dart';
@@ -65,6 +64,7 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
     required int tenor,
     required int dueDay,
     bool startNextMonth = false,
+    int? startMonthOffset,
     int startInstallmentNo = 1,
     int? totalTenorOverride,
     int? totalPrincipalAmount,
@@ -76,6 +76,7 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
       tenor: tenor,
       dueDay: dueDay,
       startNextMonth: startNextMonth,
+      startMonthOffset: startMonthOffset,
       startInstallmentNo: startInstallmentNo,
       totalTenorOverride: totalTenorOverride,
       totalPrincipalAmount: totalPrincipalAmount,
@@ -94,6 +95,7 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
     required List<int> monthlyAmounts,
     required int dueDay,
     bool startNextMonth = false,
+    int? startMonthOffset,
     int startInstallmentNo = 1,
     int? totalTenorOverride,
     WalletModel? creditLimitWallet,
@@ -116,6 +118,7 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
       monthlyAmounts: monthlyAmounts,
       dueDay: dueDay,
       startNextMonth: startNextMonth,
+      startMonthOffset: startMonthOffset,
       startInstallmentNo: startInstallmentNo,
       totalTenorOverride: totalTenorOverride,
       principalAmounts: principals,
@@ -145,6 +148,7 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
     required List<int> monthlyAmounts,
     required int dueDay,
     bool startNextMonth = false,
+    int? startMonthOffset,
     WalletModel? creditLimitWallet,
     int? limitUsedAmount,
   }) async {
@@ -165,6 +169,7 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
       monthlyAmounts: monthlyAmounts,
       dueDay: dueDay,
       startNextMonth: startNextMonth,
+      startMonthOffset: startMonthOffset,
       principalAmounts: principals,
     );
 
@@ -204,6 +209,7 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
     required List<int> monthlyAmounts,
     required int dueDay,
     bool startNextMonth = true,
+    int? startMonthOffset,
     WalletModel? creditLimitWallet,
     int? limitUsedAmount,
   }) async {
@@ -242,7 +248,30 @@ class InstallmentsNotifier extends AsyncNotifier<ScheduleList> {
       monthlyAmounts: monthlyAmounts,
       dueDay: dueDay,
       startNextMonth: startNextMonth,
+      startMonthOffset: startMonthOffset,
       principalAmounts: principals,
+    );
+    final updated = await repo.readCachedSchedules();
+    state = AsyncData(updated);
+    _rescheduleNotifications(updated);
+    ref.read(offlineSyncProvider.notifier).refreshCount();
+  }
+
+  /// Edit aman kontrak (judul/tipe, jatuh tempo & nominal termin yang masih unpaid).
+  Future<void> updateContract({
+    required String contractId,
+    required String title,
+    required int dueDay,
+    required List<({String id, int amountDue, DateTime dueDate})> unpaidUpdates,
+    int? fallbackMonthlyAmount,
+  }) async {
+    final repo = ref.read(installmentRepositoryProvider);
+    await repo.updateContractSchedules(
+      contractId: contractId,
+      title: title,
+      dueDay: dueDay,
+      unpaidUpdates: unpaidUpdates,
+      fallbackMonthlyAmount: fallbackMonthlyAmount,
     );
     final updated = await repo.readCachedSchedules();
     state = AsyncData(updated);

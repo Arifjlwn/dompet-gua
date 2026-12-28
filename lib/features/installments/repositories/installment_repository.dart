@@ -108,6 +108,7 @@ class InstallmentRepository {
     required int tenor,
     required int dueDay,
     bool startNextMonth = false,
+    int? startMonthOffset,
     int startInstallmentNo = 1,
     int? totalTenorOverride,
     int? totalPrincipalAmount,
@@ -124,6 +125,7 @@ class InstallmentRepository {
       monthlyAmounts: monthlyAmounts,
       dueDay: dueDay,
       startNextMonth: startNextMonth,
+      startMonthOffset: startMonthOffset,
       startInstallmentNo: startInstallmentNo,
       totalTenorOverride: totalTenorOverride,
       principalAmounts: principals,
@@ -135,6 +137,7 @@ class InstallmentRepository {
     required List<int> monthlyAmounts,
     required int dueDay,
     bool startNextMonth = false,
+    int? startMonthOffset,
     int startInstallmentNo = 1,
     int? totalTenorOverride,
     List<int>? principalAmounts,
@@ -143,7 +146,10 @@ class InstallmentRepository {
 
     final contractId = OfflineSyncService.generateUuid();
     final now = DateTime.now();
-    final monthOffset = startNextMonth ? 1 : 0;
+    final monthOffset = (startMonthOffset ?? (startNextMonth ? 1 : 0)).clamp(
+      0,
+      24,
+    );
     final resolvedTotalTenor =
         totalTenorOverride ?? (startInstallmentNo - 1 + monthlyAmounts.length);
 
@@ -206,6 +212,70 @@ class InstallmentRepository {
         'total_tenor': resolvedTotalTenor,
         'due_day': dueDay,
         'schedules': remoteSchedules,
+      });
+      OfflineSyncService.triggerBackgroundFlush();
+    }
+  }
+
+  /// Edit aman kontrak tanpa mengubah termin `paid`, `principal_amount`, atau `total_tenor`.
+  Future<void> updateContractSchedules({
+    required String contractId,
+    required String title,
+    required int dueDay,
+    required List<({String id, int amountDue, DateTime dueDate})> unpaidUpdates,
+    int? fallbackMonthlyAmount,
+  }) async {
+    final safeDueDay = dueDay.clamp(1, 31);
+    final updateById = {for (final u in unpaidUpdates) u.id: u};
+    final remoteUpdates = <JsonMap>[];
+
+    final cached = await OfflineSyncService.readCacheList(
+      OfflineSyncService.installmentsCacheKey,
+    );
+    int resolvedMonthlyAmount = unpaidUpdates.isNotEmpty
+        ? unpaidUpdates.first.amountDue
+        : (fallbackMonthlyAmount ?? 0);
+
+    for (final s in cached) {
+      if (s['contract_id'] != contractId) continue;
+
+      final contractMap = s['installment_contracts'] is Map
+          ? JsonMap.from(s['installment_contracts'] as Map)
+          : <String, dynamic>{};
+      contractMap['title'] = title;
+      s['installment_contracts'] = contractMap;
+
+      if (s['status'] != 'paid') {
+        final schedId = s['id'] as String?;
+        final upd = schedId != null ? updateById[schedId] : null;
+        if (upd != null) {
+          final dueIso = upd.dueDate.toIso8601String().split('T').first;
+          s['amount_due'] = upd.amountDue;
+          s['due_date'] = dueIso;
+          if (resolvedMonthlyAmount <= 0) {
+            resolvedMonthlyAmount = upd.amountDue;
+          }
+          remoteUpdates.add({
+            'id': upd.id,
+            'amount_due': upd.amountDue,
+            'due_date': dueIso,
+          });
+        }
+      }
+    }
+
+    await OfflineSyncService.writeCacheList(
+      OfflineSyncService.installmentsCacheKey,
+      cached,
+    );
+
+    if (!OfflineSyncService.isLocalOnly) {
+      await OfflineSyncService.enqueue('inst_update_contract', {
+        'contract_id': contractId,
+        'title': title,
+        'monthly_amount': resolvedMonthlyAmount,
+        'due_day': safeDueDay,
+        'schedules': remoteUpdates,
       });
       OfflineSyncService.triggerBackgroundFlush();
     }
